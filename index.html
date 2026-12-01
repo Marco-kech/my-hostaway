@@ -1623,10 +1623,10 @@ async function renderInbox(){
     if(attachments.length) rec.pieces_jointes=attachments;
     let htResaId=null;
     if(sel.startsWith('r:')){const r=findResa(sel.slice(2));rec.reservation_id=sel.slice(2);if(r){rec.voyageur_id=r.voyageur_id;rec.canal=state.inboxNote?'interne':(r.canal||'plateforme');
-      /* Récupérer l'ID Host Tools depuis source_id (format ht_XXXXX) */
+      /* Récupérer l'ID Beds24 depuis source_id */
       if(r.source_id&&r.source_id.startsWith('ht_'))htResaId=r.source_id.slice(3);}}
     else if(sel.startsWith('v:'))rec.voyageur_id=sel.slice(2);
-    /* Envoi via Host Tools si c'est un message sortant (pas note interne, pas brouillon) et qu'on a l'ID HT */
+    /* Envoi via Beds24 si c'est un message sortant (pas note interne, pas brouillon) et qu'on a l'ID */
     if(!state.inboxNote&&!state.inboxSched&&htResaId){
       try{sb2.textContent='Envoi…';
         const res=await channelBridge('sendMessage',{reservationId:htResaId,message:corps});
@@ -2636,7 +2636,7 @@ function paintList(k){
   document.querySelectorAll("[data-voirpart]").forEach(b=>b.onclick=()=>fichePartenaire(b.dataset.voirpart));
   document.querySelectorAll("[data-voirprop]").forEach(b=>b.onclick=()=>ficheProprietaire(b.dataset.voirprop));
   /* --- Accepter / Refuser une demande --- */
-  /* Récupérer l'ID Host Tools depuis donnees_source */
+  /* Récupérer l'ID Beds24 depuis donnees_source */
   function htResaId(resa){return resa?.donnees_source?._id||resa?.donnees_source?.id||resa?.source_id?.replace('ht_','')||null;}
   document.querySelectorAll("[data-accept]").forEach(b=>b.onclick=async()=>{
     const rid=b.dataset.accept;
@@ -2648,7 +2648,7 @@ function paintList(k){
     const actionLabel=isInquiry?'pré-approuver (inquiry)':'accepter (booking request)';
     if(!confirm(`Valider la réservation de ${voyNom} pour ${bienNom} ?\n${resa.arrivee} → ${resa.depart}\n\nAction: ${actionLabel}\nLes dates seront bloquées et la réservation synchronisée vers la plateforme.`))return;
     b.disabled=true;b.textContent="⏳ Sync...";
-    /* 1. Push vers Host Tools (accepter/pré-approuver sur la plateforme) */
+    /* 1. Push vers Beds24 (accepter/pré-approuver sur la plateforme) */
     const htId=htResaId(resa);
     if(htId&&resa.canal!=='direct'){
       const bridgeAction=isInquiry?'preapproveReservation':'acceptReservation';
@@ -2690,7 +2690,7 @@ function paintList(k){
     const raison=prompt(`Refuser la demande de ${voyNom} ?\nMotif (optionnel) :`);
     if(raison===null)return; /* annulation du prompt */
     b.disabled=true;b.textContent="⏳ Sync...";
-    /* 1. Refuser côté plateforme via Host Tools */
+    /* 1. Refuser côté plateforme via Beds24 */
     const htId=htResaId(resa);
     if(htId&&resa.canal!=='direct'){
       const res=await channelBridge('declineReservation',{reservationId:htId,reason:raison||undefined});
@@ -3101,7 +3101,7 @@ async function renderDashboard(){
       <div style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div style="display:flex;align-items:center;gap:12px">
           <span style="font-size:20px">🔌</span>
-          <div><strong style="font-size:14px">Host Tools Bridge</strong>
+          <div><strong style="font-size:14px">Beds24 Bridge</strong>
             <div id="dashHTStatus" class="muted" style="font-size:12px">Vérification...</div></div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -3152,14 +3152,14 @@ async function renderDashboard(){
   const rc=document.getElementById("dashChartRev");if(rc)rc.innerHTML=svgBarChart(chartData,{color:'#C9A227',prefix:'',suffix:' MAD'});
   const oc2=document.getElementById("dashChartOcc");if(oc2)oc2.innerHTML=svgLineChart(occData,{color:'#14352A',suffix:'%'});
   _dn.innerHTML=(next&&next.length)?`<table><thead><tr><th>Bien</th><th>Voyageur</th><th>Arrivée</th><th>Départ</th><th>Total</th><th>Paiement</th></tr></thead><tbody>${next.map(r=>`<tr><td>${refName("bien",r.bien_id)}</td><td>${refName("voyageur",r.voyageur_id)}</td><td>${fdate(r.arrivee)}</td><td>${fdate(r.depart)}</td><td>${money(r.prix_total)}</td><td>${pill(r.statut_paiement)}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">Aucune arrivée programmée.</div>`;
-  /* --- Dashboard Host Tools status --- */
+  /* --- Dashboard Beds24 status --- */
   const dashHT=document.getElementById("dashHTStatus");
   const dashHTSync=document.getElementById("dashHTSync");
   if(dashHT){
     /* === AUTO-SYNC au chargement du dashboard === */
     setTimeout(async()=>{
       try{
-        dashHT.innerHTML='<span style="color:#e67e22">⏳ Connexion Host Tools...</span>';
+        dashHT.innerHTML='<span style="color:#e67e22">⏳ Connexion Beds24...</span>';
         const ctrl=new AbortController();
         const timer=setTimeout(()=>ctrl.abort(),12000);
         const res=await fetch(BRIDGE_URL,{
@@ -3172,7 +3172,7 @@ async function renderDashboard(){
         if(!r.ok){dashHT.innerHTML=`<span style="color:#c0392b">❌ ${esc((r.error||'').slice(0,60))}</span>`;return;}
         const htListings=r.data?.listings||r.data||[];
         const nb=htListings.length;
-        if(!nb){dashHT.innerHTML='<span style="color:#2a7d2a">✅ Connecté — aucune annonce sur Host Tools</span>';return;}
+        if(!nb){dashHT.innerHTML='<span style="color:#2a7d2a">✅ Connecté — aucune annonce sur Beds24</span>';return;}
         /* --- Auto-import des annonces manquantes --- */
         dashHT.innerHTML=`<span style="color:#e67e22">⏳ ${nb} annonce(s) trouvée(s) — import auto...</span>`;
         let imported=0,linked=0;
@@ -3181,7 +3181,7 @@ async function renderDashboard(){
           /* limit(1) et non maybeSingle : avec plusieurs lignes, maybeSingle renvoie une erreur, le bien passait pour absent et était recréé à chaque ouverture. */
           const {data:existingL,error:errEx}=await sb.from("canal_bien").select("id").eq("externe_id",htId).eq("tenant_id",state.tenant.id).limit(1);
           if(errEx||(existingL&&existingL.length))continue; /* déjà importé, ou doute : on ne crée rien */
-          const nom=l.nickname||l.name||l.title||'Annonce Host Tools';
+          const nom=l.nickname||l.name||l.title||'Annonce Beds24';
           const channel=l.channel||'airbnb';
           /* Chercher un bien existant avec le même nom */
           const {data:bienExistL,error:errBe}=await sb.from("bien").select("id").eq("nom",nom).eq("tenant_id",state.tenant.id).order("cree_le").limit(1);
@@ -3221,7 +3221,7 @@ async function renderDashboard(){
         if(imported)parts.push(`${imported} importé(s)`);
         if(synced)parts.push(`${synced} synchro`);
         dashHT.innerHTML=`<span style="color:#2a7d2a">✅ Connecté — ${parts.join(' · ')}</span>`;
-        if(imported||synced)toast(`Auto-sync Host Tools : ${imported?imported+' bien(s) importé(s)':''} ${synced?synced+' résa(s)':''}`);
+        if(imported||synced)toast(`Auto-sync Beds24 : ${imported?imported+' bien(s) importé(s)':''} ${synced?synced+' résa(s)':''}`);
       }catch(e){
         dashHT.innerHTML=`<span style="color:#e67e22">⏳ Bridge hors ligne — <a href="#" onclick="goRub('canaux','canauxcarte');return false" style="color:#2a5db0">tester</a></span>`;
       }
@@ -3412,7 +3412,7 @@ async function envoyerWhatsApp(phone, message, opts={}){
   const chatId=num+"@c.us";
   const r=await callGreenApi("sendMessage",{chatId, message});
   /* Log dans la table message si tenantId dispo */
-  if(currentTenant&&r.idMessage){
+  if(typeof currentTenant!=='undefined'&&currentTenant&&r.idMessage){
     sb.from("message").insert({tenant_id:currentTenant,nom:opts.nom||"Voyageur",canal:"whatsapp",sens:"sortant",sujet:opts.sujet||"",corps:message,reservation_id:opts.reservationId||null,cree_le:new Date().toISOString()}).then(()=>{});
   }
   return r;
@@ -5360,7 +5360,7 @@ const BRIDGE_URL=SUPABASE_URL+'/functions/v1/channel-bridge';
 let _htToken=null;
 async function htToken(){
   if(_htToken)return _htToken;
-  const r=await reglGet('hosttools_token');
+  const r=await reglGet('beds24');
   if(r)_htToken=r;
   return _htToken;
 }
@@ -5388,13 +5388,13 @@ function mapHTStatus(s){
 }
 
 /* ---------- CARTE DES CANAUX ---------- */
-/* ---------- Publier une annonce neuve sur Airbnb, Vrbo ou Booking (via Host Tools : POST /api/publishListing) ----------
-   Rien ne part sans confirmation. La fiche se remplit ici ; Host Tools crée l'annonce chez la plateforme. */
+/* ---------- Publier une annonce neuve sur Airbnb, Vrbo ou Booking (via Beds24) ----------
+   Rien ne part sans confirmation. La fiche se remplit ici ; Beds24 gère la connexion plateforme. */
 const PUB_CANAUX={
   airbnb:{nom:"Airbnb",ht:"Airbnb",delai:"une à deux minutes"},
   vrbo:{nom:"Vrbo",ht:"HomeAway",delai:"une à deux minutes"},
   booking:{nom:"Booking.com",ht:"Booking",delai:"jusqu'à une demi-heure"}};
-/* Ce que chaque plateforme exige avant publication (documentation Host Tools). */
+/* Ce que chaque plateforme exige avant publication (documentation Beds24). */
 function pubVerifs(b,canal){
   const p=b.parametres||{}, nom=(b.nom||"").trim(), v=[];
   const a=(ok,texte,bloquant=true)=>v.push({ok:!!ok,texte,bloquant});
@@ -5423,7 +5423,7 @@ function pubPanneau(biens,liens){
   const hote=$("#content"); if(!hote||document.getElementById("pubPanel"))return;
   hote.insertAdjacentHTML("beforeend",`<div class="panel" id="pubPanel" style="margin-top:16px">
     <div class="phead"><h3>🚀 Publier une annonce neuve sur une plateforme</h3></div>
-    <p class="phnote">Pour un bien qui n'existe pas encore sur Airbnb, Vrbo ou Booking. La fiche se remplit ici, dans My Hostaway ; Host Tools crée l'annonce chez la plateforme. Rien ne part sans votre confirmation.</p>
+    <p class="phnote">Pour un bien qui n'existe pas encore sur Airbnb, Vrbo ou Booking. La fiche se remplit ici, dans My Hostaway ; Beds24 gère la connexion plateforme. Les canaux se configurent dans le dashboard Beds24.</p>
     <div style="padding:0 16px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select id="pubBien"><option value="">— Choisir un bien —</option>${biens.map(b=>`<option value="${b.id}">${esc(b.nom)}</option>`).join("")}</select>
       <select id="pubCanal">${Object.entries(PUB_CANAUX).map(([k,c])=>`<option value="${k}">${c.nom}</option>`).join("")}</select>
@@ -5435,7 +5435,7 @@ function pubPanneau(biens,liens){
   const idHT=bienId=>{const l=liens.find(x=>x.bien_id===bienId&&x.externe_id);return l?l.externe_id:null;};
   const choix=()=>({bienId:$("#pubBien").value,canal:$("#pubCanal").value});
   const sansBien=()=>{zone.innerHTML=`<div class="muted">Choisissez d'abord un bien.</div>`;};
-  const sansCoquille=()=>{zone.innerHTML=`<div class="callout" style="border-left:3px solid #e67e22;padding:8px 12px;background:#fff8ef">Ce bien n'est pas encore relié à Host Tools. Créez d'abord l'annonce vide dans Host Tools (nom et adresse suffisent), puis revenez ici et cliquez « Importer annonces » : le bien sera relié et vous pourrez publier.</div>`;};
+  const sansCoquille=()=>{zone.innerHTML=`<div class="callout" style="border-left:3px solid #e67e22;padding:8px 12px;background:#fff8ef">Ce bien n'est pas encore relié à Beds24. Créez d'abord la propriété dans Beds24 (nom et adresse suffisent), puis revenez ici et cliquez « Importer annonces » : le bien sera relié.</div>`;};
 
   $("#pubPrep").onclick=async()=>{
     const {bienId,canal}=choix(); if(!bienId)return sansBien();
@@ -5444,7 +5444,7 @@ function pubPanneau(biens,liens){
     const {data:b,error}=await sb.from("bien").select("*").eq("id",bienId).single();
     if(error||!b){zone.innerHTML=`<div class="muted">Erreur : ${esc(error?error.message:"bien introuvable")}</div>`;return;}
     const v=pubVerifs(b,canal), manque=v.filter(x=>!x.ok&&x.bloquant);
-    /* Déjà sur la plateforme ? On le lit chez Host Tools, pas dans nos liens (le canal noté à l'import n'est pas fiable). */
+    /* Déjà sur la plateforme ? On le lit chez Beds24, pas dans nos liens (le canal noté à l'import n'est pas fiable). */
     let deja=false, enCours=false;
     const rl=await channelBridge("getListing",{listingId:lid});
     if(rl&&rl.ok!==false){const ht=rl.data||rl;deja=!!(ht.channels&&ht.channels[C.ht]);enCours=!!ht.publishing;}
@@ -5458,7 +5458,7 @@ function pubPanneau(biens,liens){
     else if(enCours)suite=`<p style="margin-top:10px"><b>Une publication est déjà en cours pour ce bien.</b> Cliquez « Suivre une publication ».</p>`;
     else if(manque.length)suite=`<p style="margin-top:10px"><b>${manque.length} information(s) manquante(s).</b> Complétez la fiche du bien, puis revenez vérifier.</p>`;
     else if(errComptes)suite=`<p style="margin-top:10px;color:#c0392b">La fiche est complète, mais la liste de vos comptes ${esc(C.nom)} n'a pas pu être lue (${esc(String(errComptes).slice(0,120))}). La publication reste bloquée tant que ce point n'est pas réglé.</p>`;
-    else if(!comptes.length)suite=`<p style="margin-top:10px;color:#c0392b">La fiche est complète, mais aucun compte ${esc(C.nom)} n'est relié à Host Tools. Reliez d'abord votre compte ${esc(C.nom)} dans Host Tools.</p>`;
+    else if(!comptes.length)suite=`<p style="margin-top:10px;color:#c0392b">La fiche est complète, mais aucun compte ${esc(C.nom)} n'est relié à Beds24. Reliez d'abord votre compte ${esc(C.nom)} dans Beds24 (Settings → Channels).</p>`;
     else suite=`<div style="margin-top:12px;display:grid;gap:8px;max-width:520px">
         <label>Compte ${esc(C.nom)}<br><select id="pubCompte">${comptes.map(a=>`<option value="${esc(a._id||a.id)}">${esc(a.name||a.nickname||a.username||a.email||a._id||a.id)}</option>`).join("")}</select></label>
         ${canal==="vrbo"?`<label>Vous louez en tant que<br><select id="pubHote"><option value="professional">Professionnel</option><option value="private">Particulier</option></select></label>
@@ -5533,7 +5533,7 @@ async function renderCanauxCarte(){
   <div class="panel" style="margin-top:16px">
     <div class="phead"><h3>🔌 Bridge API — Channel Manager</h3><span class="sp"></span>
       <span id="bridgeStatus" style="font-size:13px;color:#999">Non connecté</span></div>
-    <p style="padding:0 16px;color:#666;font-size:13px">Connexion API vers Host Tools (Airbnb, Booking, VRBO). Notre app est le PMS — Host Tools est le pont transparent vers les plateformes. Changeable sans toucher à l'app.</p>
+    <p style="padding:0 16px;color:#666;font-size:13px">Connexion API vers Beds24 (Airbnb, Booking, VRBO). Notre app est le PMS — Beds24 est le pont transparent vers les plateformes. Changeable sans toucher à l'app.</p>
     <div style="padding:0 16px 16px;display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn o sm" id="bridgeTest">🔍 Tester la connexion</button>
       <button class="btn g sm" id="bridgeImport">🏠 Importer annonces</button>
@@ -5562,7 +5562,7 @@ async function renderCanauxCarte(){
   const bStatus=document.getElementById("bridgeStatus");
   function logBridge(msg,ok){bLog.innerHTML+=`<div style="color:${ok?'#2a7d2a':'#c0392b'}">[${new Date().toLocaleTimeString('fr-FR')}] ${esc(msg)}</div>`;bLog.scrollTop=bLog.scrollHeight;}
   document.getElementById("bridgeTest").onclick=async()=>{
-    logBridge("Test connexion Host Tools...",true);
+    logBridge("Test connexion Beds24...",true);
     bStatus.textContent="⏳ Test...";bStatus.style.color="#e67e22";
     const r=await channelBridge("getListings");
     if(r.ok){
@@ -5576,17 +5576,17 @@ async function renderCanauxCarte(){
       bStatus.textContent="❌ Non connecté";bStatus.style.color="#c0392b";
     }
   };
-  /* --- Import annonces Host Tools → notre base --- */
+  /* --- Import annonces Beds24 → notre base --- */
   document.getElementById("bridgeImport").onclick=async()=>{
-    logBridge("Récupération des annonces Host Tools...",true);
+    logBridge("Récupération des annonces Beds24...",true);
     const r=await channelBridge("getListings");
     if(!r.ok){logBridge(`❌ ${r.error}`,false);return;}
     const htListings=r.data?.listings||r.data||[];
-    if(!htListings.length){logBridge("Aucune annonce trouvée sur Host Tools",false);return;}
+    if(!htListings.length){logBridge("Aucune annonce trouvée sur Beds24",false);return;}
     let imported=0,linked=0,skipped=0;
     for(const l of htListings){
       const htId=l._id;
-      const nom=l.nickname||l.name||l.title||'Annonce Host Tools';
+      const nom=l.nickname||l.name||l.title||'Annonce Beds24';
       const channel=l.channel||'airbnb';
       const addr=l.address||'';
       const ville=l.city||l.address?.city||'';
@@ -5631,14 +5631,14 @@ async function renderCanauxCarte(){
       else{linked++;logBridge(`🔗 ${nom} → canal ${channel} lié (externe_id: ${htId})`,true);}
     }
     logBridge(`Import terminé: ${imported} bien(s) créé(s), ${linked} lien(s) canal, ${skipped} déjà importé(s)`,true);
-    toast(`Import Host Tools: ${imported} bien(s), ${linked} lien(s)`);
+    toast(`Import Beds24: ${imported} bien(s), ${linked} lien(s)`);
     invalidate("bien");renderCanauxCarte();
   };
   /* --- Synchro calendrier --- */
   document.getElementById("bridgeSyncCal").onclick=async()=>{
-    logBridge("Synchro calendrier Host Tools...",true);
+    logBridge("Synchro calendrier Beds24...",true);
     const liensAvecExt=(liens||[]).filter(l=>l.externe_id);
-    if(!liensAvecExt.length){logBridge("Aucun bien lié à Host Tools (externe_id manquant). Importe d'abord les annonces.",false);return;}
+    if(!liensAvecExt.length){logBridge("Aucun bien lié à Beds24 (externe_id manquant). Importe d'abord les annonces.",false);return;}
     let synced=0;
     for(const lien of liensAvecExt){
       const bien=biens.find(b=>b.id===lien.bien_id);
@@ -5702,7 +5702,7 @@ async function renderCanauxCarte(){
       const {data:fullBien}=await sb.from("bien").select("*").eq("id",bien.id).single();
       if(!fullBien){logBridge(`⏭ ${bNom} — pas trouvé en base`,false);continue;}
       const p=fullBien.parametres||{};
-      /* Construire le payload pour Host Tools setListing (noms de champs HT) */
+      /* Construire le payload pour Beds24 (noms de champs Beds24) */
       const payload={
         listingId:lien.externe_id,
         name:fullBien.nom,
@@ -5714,7 +5714,7 @@ async function renderCanauxCarte(){
         checkInTime:parseInt(p.heure_arrivee)||15,
         checkOutTime:parseInt(p.heure_depart)||11,
       };
-      /* Description — notes multi-sections Host Tools */
+      /* Description — notes multi-sections */
       if(p.description||p.description_espace||p.description_quartier||p.description_transport){
         payload.notes={};
         if(p.description) payload.notes.description={texts:[{language:"en",value:p.description}]};
@@ -5739,7 +5739,7 @@ async function renderCanauxCarte(){
       if(fullBien.frais_menage) fees.push({name:"Cleaning fee",kind:"cleaning",feeType:"per_stay",unit:"flat",value:Number(fullBien.frais_menage),valueType:"flat"});
       if(fullBien.taxe_sejour_nuit) fees.push({name:"Tourist tax",kind:"tax",feeType:"per_night",unit:"flat",value:Number(fullBien.taxe_sejour_nuit),valueType:"flat"});
       if(fees.length) payload.fees=fees;
-      /* Équipements — mapping vers amenities Host Tools */
+      /* Équipements — mapping vers amenities Beds24 */
       if(p.equipements&&Array.isArray(p.equipements)&&p.equipements.length){
         const amenMap={"Wifi":"wifi","Climatisation":"air_conditioning","Chauffage":"heating","Piscine":"pool","Cuisine équipée":"kitchen","Parking":"parking","Parking gratuit":"free_parking","Lave-linge":"washer","Sèche-linge":"dryer","TV":"tv","Jacuzzi":"hot_tub","Balcon / Terrasse":"patio_or_balcony","Animaux acceptés":"pets_allowed","Ascenseur":"elevator","Fer à repasser":"iron","Sèche-cheveux":"hair_dryer","Machine à café":"coffee_maker","Micro-ondes":"microwave","Lave-vaisselle":"dishwasher","Barbecue":"bbq_grill","Coffre-fort":"safe","Détecteur fumée":"smoke_detector","Extincteur":"fire_extinguisher","Kit premiers secours":"first_aid_kit"};
         const mapped=p.equipements.map(e=>amenMap[e]).filter(Boolean);
@@ -5775,7 +5775,7 @@ async function renderCanauxCarte(){
         const r=await channelBridge("getListing",{listingId:lien.externe_id});
         if(!r.ok){logBridge(`❌ ${bNom} — ${r.error}`,false);continue;}
         const ht=r.data||r;
-        /* Mapping inverse Host Tools → DPM */
+        /* Mapping inverse Beds24 → DPM */
         const updates={};
         const pUpdates={};
         /* Champs directs (colonnes de la table bien) */
@@ -6037,7 +6037,7 @@ async function renderIcalSync(){
 /* ---------- CONFIG E-MAIL ---------- */
 async function renderEmailConfig(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
-  const [v,htv]=await Promise.all([reglGet("email"),reglGet("hosttools_token").then(t=>({token:t||''}))]);
+  const [v,htv]=await Promise.all([reglGet("email"),reglGet("beds24").then(t=>({token:t?.refreshToken||''}))]);
   const prov=v.provider||'resend';
   const opt=(val,lab)=>`<option value="${val}" ${prov===val?'selected':''}>${lab}</option>`;
   const etat=(v.api_key&&v.sender_email)?'<span class="pill green">configuré</span>':'<span class="pill gold">à compléter</span>';
@@ -6058,29 +6058,41 @@ async function renderEmailConfig(){
         <span class="ok" id="emOk" style="margin-left:8px"></span></div>
       <div class="phnote" style="margin-top:12px">Pour envoyer depuis votre domaine (ex. reservation@dpmconciergerie.com), il faut le vérifier chez le fournisseur (enregistrements DNS). En test, Resend n'autorise l'envoi que vers votre propre adresse tant que le domaine n'est pas vérifié.</div>
     </div></div>
-  <!-- Host Tools API -->
-  <div class="panel" style="margin-top:16px"><div class="phead"><h3>🔌 Host Tools — Channel Manager API</h3>
+  <!-- Beds24 API -->
+  <div class="panel" style="margin-top:16px"><div class="phead"><h3>🔌 Beds24 — Channel Manager API</h3>
     <span id="htStatus" style="font-size:13px;color:#999">Non vérifié</span></div>
     <div style="padding:16px">
-      <div class="phnote" style="margin-bottom:12px">Connectez votre compte Host Tools pour synchroniser automatiquement les annonces Airbnb/Booking/VRBO, les réservations, les calendriers et les prix dynamiques. Notre app est le PMS — Host Tools sert uniquement de pont API vers les plateformes.</div>
-      <div class="field"><label>Jeton API Host Tools</label><input id="htKey" type="password" value="${esc(htv.token||'')}" placeholder="Collez le jeton généré depuis app.hosttools.com > API et intégrations">
-        <span class="muted" style="font-size:12px;display:block;margin-top:4px">Générez le jeton sur <a href="https://app.hosttools.com/settings/integrations" target="_blank">Host Tools → Paramètres → API et intégrations</a></span></div>
+      <div class="phnote" style="margin-bottom:12px">Connectez votre compte Beds24 pour synchroniser automatiquement les annonces Airbnb/Booking/VRBO, les réservations, les calendriers et les prix dynamiques. Notre app est le PMS — Beds24 sert de pont API vers les plateformes.</div>
+      <div class="field"><label>Code d'invitation Beds24 (invite code)</label><input id="htKey" type="text" value="" placeholder="Collez le code d'invitation généré depuis Beds24 → Settings → Apps & Integrations → API">
+        <span class="muted" style="font-size:12px;display:block;margin-top:4px">Générez le code sur <a href="https://beds24.com/control3.php?pagetype=settings&id=integrations" target="_blank">Beds24 → Settings → Apps & Integrations → API</a>. Cochez tous les scopes (read + write). Le code ne sert qu'une fois (il est échangé contre un token permanent).</span></div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
-        <button class="btn g" id="htSave">Enregistrer</button>
+        <button class="btn g" id="htSave">Activer la connexion</button>
         <button class="btn o" id="htTest">🔍 Tester la connexion</button>
         <span id="htOk" style="margin-left:8px"></span>
       </div>
     </div></div>`;
-  /* --- Host Tools handlers --- */
-  $("#htSave").onclick=async()=>{const token=$("#htKey").value.trim();if(!token){toast("Saisis le jeton API");return;}const e=await reglSet("hosttools_token",token);if(e){$("#htOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}_htToken=token;$("#htOk").textContent="Enregistré ✓";toast("Jeton Host Tools enregistré");};
+  /* --- Beds24 handlers --- */
+  $("#htSave").onclick=async()=>{
+    const code=$("#htKey").value.trim();
+    if(!code){toast("Collez le code d'invitation Beds24");return;}
+    $("#htOk").textContent="Échange du code...";
+    const r=await channelBridge("setupAuth",{inviteCode:code});
+    if(r.ok){
+      $("#htOk").textContent="✅ Beds24 connecté";
+      toast("Beds24 connecté avec succès");
+      $("#htKey").value="";/* code usage unique */
+    }else{
+      $("#htOk").innerHTML='<span class="err">'+esc(r.error||"Erreur inconnue")+'</span>';
+      toast("Erreur connexion Beds24");
+    }
+  };
   $("#htTest").onclick=async()=>{
-    const token=$("#htKey").value.trim();if(token)_htToken=token;
     $("#htStatus").textContent="⏳ Test...";$("#htStatus").style.color="#e67e22";
     const r=await channelBridge("getListings");
     if(r.ok){const nb=(r.data?.listings||r.data||[]).length;
       $("#htStatus").textContent="✅ Connecté ("+nb+" annonce"+(nb>1?"s":"")+")";$("#htStatus").style.color="#2a7d2a";
-      toast("Host Tools connecté — "+nb+" annonce(s)");}
-    else{$("#htStatus").textContent="❌ "+r.error;$("#htStatus").style.color="#c0392b";toast("Erreur Host Tools");}
+      toast("Beds24 connecté — "+nb+" annonce(s)");}
+    else{$("#htStatus").textContent="❌ "+r.error;$("#htStatus").style.color="#c0392b";toast("Erreur Beds24");}
   };
   /* --- Email handlers --- */
   $("#emSave").onclick=async()=>{const valeur={provider:$("#emProv").value,api_key:$("#emKey").value.trim(),sender_name:$("#emName").value.trim(),sender_email:$("#emFrom").value.trim(),reply_to:$("#emReply").value.trim()};const e=await reglSet("email",valeur);if(e){$("#emOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}$("#emOk").textContent="Enregistré ✓";toast("Configuration e-mail enregistrée");renderEmailConfig();};
@@ -8774,7 +8786,7 @@ function renderAbout(){
     ["Site de réservation","Design, pages, annonces, aperçu, SEO, traductions 6 langues, cookies RGPD, Book Now","à vérifier"],
     ["Conciergerie","Commandes, prestations, partenaires, services internes, options par bien, liens voyageurs","à vérifier"],
     ["Documents","Contrat signable, facture PDF, reçu PDF, relevé PDF, rapport hebdo/mensuel","à vérifier"],
-    ["Intégrations","Email, WhatsApp Business, SMS, webhooks, API keys, Host Tools bridge","à vérifier"],
+    ["Intégrations","Email, WhatsApp Business, SMS, webhooks, API keys, Beds24 bridge","à vérifier"],
     ["Paramètres","Compte, langues, notifications (13 catégories), PayPal, CMI, assurance, marketplace","à vérifier"],
     ["Pages publiques","Page d'avis voyageur (lien unique), widget calendrier WordPress","à vérifier"],
   ];
