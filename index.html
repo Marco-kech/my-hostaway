@@ -3482,6 +3482,69 @@ async function envoyerFichierWhatsApp(phone, fileUrl, fileName, caption){
   return callGreenApi("sendFileByUrl",{chatId, urlFile:fileUrl, fileName:fileName||"fichier", caption:caption||""});
 }
 
+/* ---------- POLLING WHATSAPP ENTRANTS (Green API) ---------- */
+let _waPolling=false;
+async function pollWhatsAppIncoming(){
+  if(_waPolling)return;
+  _waPolling=true;
+  try{
+    const v=await reglGet("whatsapp");
+    if(!v||!v.idInstance||!v.apiTokenInstance){_waPolling=false;return;}
+    const baseUrl=v.apiUrl||`https://${v.idInstance.toString().slice(0,4)}.api.greenapi.com`;
+    /* Récupérer jusqu'à 10 notifications en file d'attente */
+    for(let i=0;i<10;i++){
+      const url=`${baseUrl}/waInstance${v.idInstance}/receiveNotification/${v.apiTokenInstance}`;
+      const res=await fetch(url);
+      if(!res.ok)break;
+      const notif=await res.json();
+      if(!notif||!notif.receiptId)break;/* File vide */
+      /* Traiter le message entrant */
+      if(notif.body?.typeWebhook==='incomingMessageReceived'){
+        const bd=notif.body;
+        const phone=(bd.senderData?.chatId||'').replace(/@c\.us|@g\.us/g,'');
+        const md=bd.messageData||{};
+        let texte='';
+        if(md.typeMessage==='textMessage')texte=md.textMessageData?.textMessage||'';
+        else if(md.typeMessage==='extendedTextMessage')texte=md.extendedTextMessageData?.text||'';
+        else if(md.typeMessage==='imageMessage')texte='[Image] '+(md.imageMessageData?.caption||'');
+        else if(md.typeMessage==='documentMessage')texte='[Document] '+(md.documentMessageData?.fileName||'');
+        else if(md.typeMessage==='audioMessage')texte='[Audio]';
+        else if(md.typeMessage==='videoMessage')texte='[Vidéo] '+(md.videoMessageData?.caption||'');
+        else texte='['+(md.typeMessage||'message')+']';
+        const nom=bd.senderData?.senderName||phone;
+        /* Chercher une réservation liée au numéro */
+        let resaId=null;
+        if(phone&&state.tenant){
+          const last9=phone.slice(-9);
+          const {data:voys}=await sb.from("voyageur").select("id,telephone").eq("tenant_id",state.tenant.id);
+          const match=(voys||[]).find(v=>(v.telephone||'').replace(/[\s+\-()]/g,'').endsWith(last9));
+          if(match){
+            const {data:resas}=await sb.from("reservation").select("id").eq("voyageur_id",match.id).order("cree_le",{ascending:false}).limit(1);
+            if(resas?.length)resaId=resas[0].id;
+          }
+        }
+        /* Vérifier qu'on n'a pas déjà ce message (par idMessage) */
+        const msgId=bd.idMessage;
+        const {data:exist}=await sb.from("message").select("id").eq("tenant_id",state.tenant.id).eq("canal","whatsapp").eq("sens","entrant").contains("meta",{whatsapp_msg_id:msgId}).limit(1);
+        if(!exist?.length){
+          await sb.from("message").insert({
+            tenant_id:state.tenant.id,nom,canal:"whatsapp",sens:"entrant",sujet:"",corps:texte,
+            reservation_id:resaId,statut:"recu",cree_le:new Date().toISOString(),
+            meta:{whatsapp_msg_id:msgId,phone,type:md.typeMessage}
+          });
+          creerNotif('info','WhatsApp de '+nom,texte.substring(0,80),'messages');
+        }
+      }
+      /* Supprimer la notification de la file Green API */
+      const delUrl=`${baseUrl}/waInstance${v.idInstance}/deleteNotification/${v.apiTokenInstance}/${notif.receiptId}`;
+      await fetch(delUrl,{method:'DELETE'});
+    }
+  }catch(e){console.warn("pollWhatsApp",e);}
+  _waPolling=false;
+}
+/* Polling toutes les 30 secondes */
+setInterval(()=>{if(state.tenant)pollWhatsAppIncoming();},30000);
+
 /* ---------- CONFIG SMS ---------- */
 async function renderSmsConfig(){
   const v=await reglGet("sms")||{};
