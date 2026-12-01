@@ -2575,7 +2575,7 @@ function paintList(k){
   const rows=pageRows.map(r=>{
     const tds=m.cols.map(c=>{const v=r[c[0]];return `<td>${c[2]?c[2](v,r):esc(v==null?"—":v)}</td>`;}).join("");
     return `<tr>${tds}<td><div class="act">
-      ${(m.table==='message'&&r.canal==='email')?`<button class="btn g sm" data-send="${r.id}">Envoyer</button>`:''}
+      ${(m.table==='message'&&(r.canal==='email'||r.canal==='whatsapp'))?`<button class="btn g sm" data-send="${r.id}">${r.canal==='whatsapp'?'📱 Envoyer':'Envoyer'}</button>`:''}
       ${m.table==='reservation'?`${(r.statut==='demande'||r.statut==='en_attente')?`<button class="btn g sm resa-accept" data-accept="${r.id}" title="Valider la réservation">✅ Accepter</button><button class="btn d sm resa-refuse" data-refuse="${r.id}" title="Refuser la demande">❌ Refuser</button>`:`${r.statut==='confirmee'?`<span class="pill green" style="font-size:11px">✅ Confirmée</span>`:''}`}<button class="btn o sm" data-voir="${r.id}" title="Fiche complète">👁</button><button class="btn o sm" data-contrat="${r.id}" title="Contrat PDF">📄</button>`:''}
       ${m.table==='voyageur'?`<button class="btn o sm" data-voirvoy="${r.id}" title="Fiche voyageur">👁</button>`:''}
       ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button>`:''}
@@ -2731,13 +2731,25 @@ const envoyerBrevo=envoyerEmail;
 async function sendMessageEmail(k,id){
   const msg=(state.cache[k]||[]).find(x=>x.id===id); if(!msg)return;
   const voy=(state.opts.voyageur||[]).find(x=>x.id===msg.voyageur_id);
-  const to=voy&&voy.email;
-  if(!to){toast("Pas d'e-mail voyageur sur ce message");return;}
-  toast("Envoi en cours…");
-  const html='<div style="font-family:sans-serif;white-space:pre-wrap">'+esc(msg.corps||"")+'</div>';
-  const res=await envoyerBrevo(to,"DPM Conciergerie",html);
-  if(res.error){ toast("Échec : "+res.error); await sb.from("message").update({statut:"echoue"}).eq("id",id); }
-  else { toast("E-mail envoyé ✓"); await sb.from("message").update({statut:"envoye"}).eq("id",id); logAction("email","Envoyé à "+to); }
+  /* Dispatch par canal */
+  if(msg.canal==='whatsapp'){
+    const tel=voy&&(voy.telephone||voy.tel);
+    if(!tel){toast("Pas de téléphone voyageur pour WhatsApp");return;}
+    toast("Envoi WhatsApp en cours…");
+    try{
+      const r=await envoyerWhatsApp(tel, msg.corps||"", {nom:voy.nom||"Voyageur",sujet:msg.sujet,reservationId:msg.reservation_id});
+      if(r.idMessage){toast("✅ WhatsApp envoyé");await sb.from("message").update({statut:"envoye"}).eq("id",id);logAction("whatsapp","WhatsApp envoyé à "+tel);}
+      else{toast("⚠️ Réponse inattendue");await sb.from("message").update({statut:"echoue"}).eq("id",id);}
+    }catch(err){toast("Échec WhatsApp : "+err.message);await sb.from("message").update({statut:"echoue"}).eq("id",id);}
+  } else {
+    const to=voy&&voy.email;
+    if(!to){toast("Pas d'e-mail voyageur sur ce message");return;}
+    toast("Envoi e-mail en cours…");
+    const html='<div style="font-family:sans-serif;white-space:pre-wrap">'+esc(msg.corps||"")+'</div>';
+    const res=await envoyerBrevo(to,"DPM Conciergerie",html);
+    if(res.error){ toast("Échec : "+res.error); await sb.from("message").update({statut:"echoue"}).eq("id",id); }
+    else { toast("E-mail envoyé ✓"); await sb.from("message").update({statut:"envoye"}).eq("id",id); logAction("email","Envoyé à "+to); }
+  }
   if(k==='envois'){renderEnvois();}else{renderList(k);}
 }
 async function renderEnvois(){
@@ -2749,9 +2761,9 @@ async function renderEnvois(){
   const chips=['brouillon','envoye','echoue','recu','lu'].filter(s=>byStat[s]).map(s=>`${pill(s)} ${byStat[s]}`).join(' &nbsp; ');
   const rows=msgs.map(m=>{
     const dest = m.voyageur_id? refName('voyageur',m.voyageur_id) : (m.reservation_id?refName('reservation',m.reservation_id):'—');
-    const canEmail = m.canal==='email' && (m.statut==='brouillon'||m.statut==='echoue');
+    const canSend = (m.canal==='email'||m.canal==='whatsapp') && (m.statut==='brouillon'||m.statut==='echoue');
     return `<tr><td>${esc(dest)}</td><td>${pill(m.canal)}</td><td>${esc((m.corps||'').slice(0,60))}</td><td>${pill(m.statut)}</td><td class="muted">${fdate(m.cree_le)}</td>
-      <td style="text-align:right">${canEmail?`<button class="btn g sm" data-send="${m.id}">Envoyer</button>`:''}</td></tr>`;
+      <td style="text-align:right">${canSend?`<button class="btn g sm" data-send="${m.id}">${m.canal==='whatsapp'?'📱 Envoyer':'Envoyer'}</button>`:''}</td></tr>`;
   }).join("");
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Gérer les envois</h3><span class="sp"></span><span class="muted">${msgs.length} message(s) sortant(s)</span></div>
     <div style="padding:12px 16px">${chips||'<span class="muted">Aucun envoi</span>'}</div>
@@ -3334,25 +3346,82 @@ async function renderImportTarifs(){
   };
 }
 
-/* ---------- CONFIG WHATSAPP BUSINESS ---------- */
+/* ---------- CONFIG WHATSAPP (Green API) ---------- */
 async function renderWhatsappConfig(){
   const v=await reglGet("whatsapp")||{};
-  $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>WhatsApp Business API</h3></div>
+  const connected=v.idInstance&&v.apiTokenInstance;
+  $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>WhatsApp — Green API</h3></div>
     <div style="padding:16px">
-      <div class="phnote" style="margin-bottom:12px;border-left:3px solid #e67e22"><b>Pas encore branché.</b> Ces réglages sont enregistrés mais rien ne les utilise pour l'instant. Les clés secrètes ne se saisissent pas ici.</div>
-      <div class="phnote" style="margin-bottom:12px">Connectez votre compte WhatsApp Business pour envoyer des messages automatisés aux voyageurs. Nécessite un compte Meta Business vérifié et l'accès à l'API WhatsApp Cloud.</div>
-      <div class="field"><label>Numéro WhatsApp Business</label><input id="waNum" value="${esc(v.numero||'')}" placeholder="+212 6XX XXX XXX"></div>
-      <div class="field"><label>ID du compte WhatsApp Business</label><input id="waId" value="${esc(v.waba_id||'')}" placeholder="Meta Business Account ID"></div>
-      <div class="field"><label>ID du numéro de téléphone</label><input id="waPhoneId" value="${esc(v.phone_id||'')}" placeholder="Phone Number ID"></div>
-      <div class="field"><label>Statut de vérification</label>
-        <div style="padding:8px;background:${v.verified?'#e8f5e9':'#fff3e0'};border-radius:8px;font-size:13px">${v.verified?'✅ Vérifié et actif':'⏳ En attente de vérification Meta — <a href="https://business.facebook.com" target="_blank">Vérifier sur Meta Business</a>'}</div></div>
-      <div style="margin-top:12px"><button class="btn g" id="waSave">Enregistrer</button> <span class="ok" id="waOk"></span></div>
+      <div class="phnote" style="margin-bottom:12px">Connectez votre WhatsApp via <a href="https://console.green-api.com" target="_blank">Green API</a>. Votre WhatsApp reste actif sur votre téléphone — vous voyez et pouvez intervenir dans toutes les conversations.</div>
+      <div class="field"><label>Numéro WhatsApp</label><input id="waNum" value="${esc(v.numero||'')}" placeholder="+212 6XX XXX XXX"></div>
+      <div class="field"><label>ID Instance (idInstance)</label><input id="waIdInst" value="${esc(v.idInstance||'')}" placeholder="Ex: 710722818983"></div>
+      <div class="field"><label>Token API (apiTokenInstance)</label><input id="waToken" type="password" value="${esc(v.apiTokenInstance||'')}" placeholder="Collez le token depuis la console Green API">
+        <div class="phnote" style="font-size:11px;margin-top:4px">Trouvez-le sur <a href="https://console.green-api.com" target="_blank">console.green-api.com</a> → votre instance → cliquez l'œil à côté de apiTokenInstance</div></div>
+      <div class="field"><label>URL API</label><input id="waApiUrl" value="${esc(v.apiUrl||'')}" placeholder="Ex: https://7107.api.greenapi.com (auto-détecté si vide)"></div>
+      <div class="field"><label>Statut</label>
+        <div id="waStatus" style="padding:8px;background:${connected?'#e8f5e9':'#fff3e0'};border-radius:8px;font-size:13px">${connected?'✅ Configuré':'⏳ En attente de configuration'}</div></div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn g" id="waSave">Enregistrer</button>
+        <button class="btn" id="waTest" ${connected?'':'disabled'}>📡 Tester la connexion</button>
+        <button class="btn" id="waSendTest" ${connected?'':'disabled'}>📱 Envoyer un message test</button>
+        <span class="ok" id="waOk"></span>
+      </div>
     </div></div>`;
   document.getElementById("waSave").onclick=async()=>{
-    const val={numero:$("#waNum").value,waba_id:$("#waId").value,phone_id:$("#waPhoneId").value,verified:v.verified||false};
+    const val={numero:$("#waNum").value,idInstance:$("#waIdInst").value,apiTokenInstance:$("#waToken").value,apiUrl:$("#waApiUrl").value};
     const e=await reglSet("whatsapp",val);if(e){$("#waOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}
     $("#waOk").textContent="Enregistré ✓";toast("Configuration WhatsApp enregistrée");
+    renderWhatsappConfig();
   };
+  document.getElementById("waTest").onclick=async()=>{
+    $("#waOk").textContent="Vérification…";
+    try{
+      const r=await callGreenApi("getStateInstance",{});
+      if(r.stateInstance==="authorized") {$("#waOk").innerHTML='<span style="color:green">✅ Connecté et autorisé</span>';toast("WhatsApp connecté !");}
+      else {$("#waOk").innerHTML='<span class="err">État : '+(r.stateInstance||JSON.stringify(r))+'</span>';}
+    }catch(err){$("#waOk").innerHTML='<span class="err">Erreur : '+esc(err.message)+'</span>';}
+  };
+  document.getElementById("waSendTest").onclick=async()=>{
+    const to=prompt("Envoyer un message test WhatsApp à quel numéro ?\n(format international, ex: 212660432554)");
+    if(!to)return;
+    $("#waOk").textContent="Envoi…";
+    try{
+      const r=await envoyerWhatsApp(to,"✅ Test My Hostaway — Votre WhatsApp est bien connecté via Green API ! 🎉");
+      if(r.idMessage){$("#waOk").innerHTML='<span style="color:green">✅ Message envoyé (ID: '+esc(r.idMessage)+')</span>';toast("Message test envoyé !");}
+      else {$("#waOk").innerHTML='<span class="err">'+esc(JSON.stringify(r))+'</span>';}
+    }catch(err){$("#waOk").innerHTML='<span class="err">Erreur : '+esc(err.message)+'</span>';}
+  };
+}
+
+/* ---------- FONCTIONS WHATSAPP GREEN API ---------- */
+async function callGreenApi(action, params){
+  const v=await reglGet("whatsapp");
+  if(!v||!v.idInstance||!v.apiTokenInstance) throw new Error("WhatsApp non configuré — allez dans Paramètres > WhatsApp");
+  const baseUrl=v.apiUrl||`https://${v.idInstance.toString().slice(0,4)}.api.greenapi.com`;
+  const url=`${baseUrl}/waInstance${v.idInstance}/${action}/${v.apiTokenInstance}`;
+  const method=(action==="getStateInstance")?"GET":"POST";
+  const opts=method==="GET"?{method}:{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(params)};
+  const res=await fetch(url,opts);
+  if(!res.ok) throw new Error(`Green API ${action} : ${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+async function envoyerWhatsApp(phone, message, opts={}){
+  /* Normalise le numéro : retire +, espaces, tirets */
+  const num=phone.replace(/[\s+\-()]/g,"");
+  const chatId=num+"@c.us";
+  const r=await callGreenApi("sendMessage",{chatId, message});
+  /* Log dans la table message si tenantId dispo */
+  if(currentTenant&&r.idMessage){
+    sb.from("message").insert({tenant_id:currentTenant,nom:opts.nom||"Voyageur",canal:"whatsapp",sens:"sortant",sujet:opts.sujet||"",corps:message,reservation_id:opts.reservationId||null,cree_le:new Date().toISOString()}).then(()=>{});
+  }
+  return r;
+}
+
+async function envoyerFichierWhatsApp(phone, fileUrl, fileName, caption){
+  const num=phone.replace(/[\s+\-()]/g,"");
+  const chatId=num+"@c.us";
+  return callGreenApi("sendFileByUrl",{chatId, urlFile:fileUrl, fileName:fileName||"fichier", caption:caption||""});
 }
 
 /* ---------- CONFIG SMS ---------- */
