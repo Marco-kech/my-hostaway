@@ -890,7 +890,18 @@ const MODULES = {
       ["__s9","Informations légales & plateformes",{section:1}],
       ["licence_numero","N° de licence / autorisation 🌐",{p:1,placeholder:"Obligatoire selon la réglementation locale"}],
       ["age_min_locataire","Âge minimum du locataire 🏷 VRBO",{type:"number",p:1}],
-      ["langue_communication","Langue de communication 🏷 Booking",{opts:["fr","en","ar","es","de"],def:"fr",p:1}]]},
+      ["langue_communication","Langue de communication 🏷 Booking",{opts:["fr","en","ar","es","de"],def:"fr",p:1}],
+      ["__s10","Réservation & paiement 🌐",{section:1}],
+      ["reservation_instantanee","Réservation instantanée (auto-accept)",{opts:["oui","non"],def:"oui",p:1}],
+      ["mode_paiement","Mode de paiement voyageur",{opts:["plateforme","sur_place","les_deux"],def:"plateforme",p:1}],
+      ["rib_proprietaire","IBAN / RIB propriétaire (reversement)",{p:1}],
+      ["rib_conciergerie","IBAN / RIB conciergerie (commission)",{p:1}],
+      ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
+      ["beds24_prop_id","ID Beds24 (auto-rempli à la création)",{p:1,placeholder:"Se remplit automatiquement"}],
+      ["diffusion_airbnb","Diffuser sur Airbnb",{opts:["oui","non"],def:"oui",p:1}],
+      ["diffusion_booking","Diffuser sur Booking.com",{opts:["oui","non"],def:"oui",p:1}],
+      ["diffusion_vrbo","Diffuser sur VRBO",{opts:["oui","non"],def:"oui",p:1}],
+      ["diffusion_site","Diffuser sur site DPM",{opts:["oui","non"],def:"oui",p:1}]]},
   reservations:{title:"Réservations",add:"Nouvelle réservation",table:"reservation",
     cols:[["bien_id","Bien",v=>refName("bien",v)],["voyageur_id","Voyageur",(v,r)=>{
       if(!v)return'—';const voy=(state.opts.voyageur||[]).find(x=>x.id===v);if(!voy)return'…';
@@ -2966,6 +2977,53 @@ async function openForm(k,row){
           if(rid){await sb.from('reservation').update({unite_id:uid}).eq('id',rid);toast('Chambre attribuée : '+uid.slice(0,8));}}}catch(e){}
     }
     invalidate(m.table); fermer(); toast("Enregistré"); logAction(row.id?'modification':'creation',m.table,null,m.add||m.table);
+    /* --- Auto-sync Beds24 : créer ou mettre à jour la propriété dans Beds24 --- */
+    if(m.table==='bien'){
+      const bienId=row.id||(Array.isArray(res.data)?res.data[0]?.id:res.data?.id);
+      if(bienId){
+        const P=d.parametres||params||{};
+        const beds24Id=P.beds24_prop_id;
+        const payload={
+          name:d.nom||'',address:d.adresse||'',city:P.ville||'Marrakech',country:P.pays||'MA',
+          basePrice:d.prix_nuit_base||0,maxGuests:d.capacite||4,
+          bedrooms:d.nb_chambres||1,bathrooms:d.nb_sdb||1,currency:d.devise||'MAD'
+        };
+        if(beds24Id){
+          /* Update */
+          payload.listingId=beds24Id;
+          channelBridge('pushListing',payload).then(r=>{
+            if(r.ok) toast('📡 Beds24 mis à jour');
+            else console.warn('Beds24 push:',r.error);
+          });
+        }else{
+          /* Créer dans Beds24 */
+          channelBridge('createProperty',payload).then(async r=>{
+            if(r.ok){
+              const created=r.data;
+              /* Extraire le propId de la réponse Beds24 */
+              let propId=null;
+              if(created&&created.data){
+                const arr=Array.isArray(created.data)?created.data:(created.data.data||[]);
+                if(arr[0])propId=String(arr[0].propId||arr[0].id||'');
+              }
+              if(propId){
+                /* Sauvegarder l'ID Beds24 dans les parametres du bien */
+                const{data:bCur}=await sb.from('bien').select('parametres').eq('id',bienId).single();
+                const pUp={...(bCur?.parametres||{}),beds24_prop_id:propId};
+                await sb.from('bien').update({parametres:pUp}).eq('id',bienId);
+                /* Créer le lien canal_bien */
+                await sb.from('canal_bien').upsert({tenant_id:state.tenant.id,bien_id:bienId,canal:'beds24',actif:true,externe_id:propId},{onConflict:'tenant_id,bien_id,canal'});
+                toast('📡 Propriété créée dans Beds24 (ID: '+propId+')');
+              }else{
+                toast('📡 Beds24 : propriété créée (vérifier l\\'ID)');
+              }
+            }else{
+              console.warn('Beds24 create:',r.error);
+            }
+          });
+        }
+      }
+    }
     /* Détection d'écart : avertir si le montant payé dépasse le prix total après modification */
     if(m.table==='reservation'&&res.data){
       const r2=Array.isArray(res.data)?res.data[0]:res.data;
