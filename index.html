@@ -6037,7 +6037,7 @@ async function renderIcalSync(){
 /* ---------- CONFIG E-MAIL ---------- */
 async function renderEmailConfig(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
-  const [v,htv]=await Promise.all([reglGet("email"),reglGet("beds24").then(t=>({token:t?.refreshToken||''}))]);
+  const [v,htv]=await Promise.all([reglGet("email"),reglGet("beds24").then(t=>{const o=t||{};return {token:o.refreshToken||''};})]);
   const prov=v.provider||'resend';
   const opt=(val,lab)=>`<option value="${val}" ${prov===val?'selected':''}>${lab}</option>`;
   const etat=(v.api_key&&v.sender_email)?'<span class="pill green">configuré</span>':'<span class="pill gold">à compléter</span>';
@@ -6063,28 +6063,25 @@ async function renderEmailConfig(){
     <span id="htStatus" style="font-size:13px;color:#999">Non vérifié</span></div>
     <div style="padding:16px">
       <div class="phnote" style="margin-bottom:12px">Connectez votre compte Beds24 pour synchroniser automatiquement les annonces Airbnb/Booking/VRBO, les réservations, les calendriers et les prix dynamiques. Notre app est le PMS — Beds24 sert de pont API vers les plateformes.</div>
-      <div class="field"><label>Code d'invitation Beds24 (invite code)</label><input id="htKey" type="text" value="" placeholder="Collez le code d'invitation généré depuis Beds24 → Settings → Apps & Integrations → API">
-        <span class="muted" style="font-size:12px;display:block;margin-top:4px">Générez le code sur <a href="https://beds24.com/control3.php?pagetype=settings&id=integrations" target="_blank">Beds24 → Settings → Apps & Integrations → API</a>. Cochez tous les scopes (read + write). Le code ne sert qu'une fois (il est échangé contre un token permanent).</span></div>
+      <div class="field"><label>Refresh Token Beds24</label><input id="htKey" type="text" value="${esc(htv.token||'')}" placeholder="Collez le refresh token Beds24">
+        <span class="muted" style="font-size:12px;display:block;margin-top:4px">Le refresh token est obtenu en échangeant un code d'invitation via l'API Beds24. <a href="https://beds24.com/control3.php?pagetype=apiv2" target="_blank">Beds24 → API</a></span></div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
-        <button class="btn g" id="htSave">Activer la connexion</button>
+        <button class="btn g" id="htSave">Enregistrer</button>
         <button class="btn o" id="htTest">🔍 Tester la connexion</button>
         <span id="htOk" style="margin-left:8px"></span>
       </div>
     </div></div>`;
   /* --- Beds24 handlers --- */
   $("#htSave").onclick=async()=>{
-    const code=$("#htKey").value.trim();
-    if(!code){toast("Collez le code d'invitation Beds24");return;}
-    $("#htOk").textContent="Échange du code...";
-    const r=await channelBridge("setupAuth",{inviteCode:code});
-    if(r.ok){
-      $("#htOk").textContent="✅ Beds24 connecté";
-      toast("Beds24 connecté avec succès");
-      $("#htKey").value="";/* code usage unique */
-    }else{
-      $("#htOk").innerHTML='<span class="err">'+esc(r.error||"Erreur inconnue")+'</span>';
-      toast("Erreur connexion Beds24");
-    }
+    const token=$("#htKey").value.trim();
+    if(!token){toast("Collez le refresh token Beds24");return;}
+    $("#htOk").textContent="Enregistrement...";
+    const cfg={refreshToken:token};
+    const e=await reglSet("beds24",cfg);
+    if(e){$("#htOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}
+    _htToken=cfg;
+    $("#htOk").textContent="✅ Enregistré";
+    toast("Token Beds24 enregistré");
   };
   $("#htTest").onclick=async()=>{
     $("#htStatus").textContent="⏳ Test...";$("#htStatus").style.color="#e67e22";
