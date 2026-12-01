@@ -5366,21 +5366,11 @@ async function htToken(){
 }
 async function channelBridge(action,params){
   try{
-    const res=await fetch(BRIDGE_URL,{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPABASE_KEY},
-      body:JSON.stringify({action,tenant_id:state.tenant.id,params})
-    });
-    const data=await res.json();
-    /* L'Edge Function renvoie {ok, action, data, error, provider, timestamp} */
-    if(data.ok===false&&action==='getReservations'&&!params?.listingId){
-      /* Si le bridge a renvoyé les résas mais pas la synchro locale, on la fait côté front */
-      return data;
-    }
-    /* Pour getReservations sans listingId, la synchro est faite côté serveur (Edge Function) */
-    /* Pour l'import des annonces, on doit traiter côté front (création bien + canal_bien) */
-    return data;
-  }catch(e){return {ok:false,error:'Edge Function inaccessible : '+e.message,provider:'none'};}
+    /* Appel via RPC PostgreSQL (fonction beds24_bridge) — plus fiable que l'Edge Function */
+    const {data,error}=await sb.rpc('beds24_bridge',{p_action:action,p_tenant_id:state.tenant.id,p_params:params||{}});
+    if(error) return {ok:false,error:error.message,provider:'beds24'};
+    return data||{ok:false,error:'Réponse vide',provider:'beds24'};
+  }catch(e){return {ok:false,error:'Bridge inaccessible : '+e.message,provider:'none'};}
 }
 function mapHTStatus(s){
   const m={'confirmed':'confirmée','pending':'en_attente','cancelled':'annulée','checked_in':'en_cours','checked_out':'terminée','inquiry':'demande'};
