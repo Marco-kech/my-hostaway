@@ -440,6 +440,107 @@ async function setupAuth(params: any, tenantId: string, sb: any) {
   return { ok: true, data: { message: "Beds24 configuré avec succès" }, provider: "beds24" };
 }
 
+/* ════════════════════════════════════════════════════════════════════════
+ * AJOUTS 3 déc. 2026 — pilotage étendu de Beds24 depuis My Hostaway
+ * ⚠️ CODE PRÉPARÉ, NON TESTÉ : Beds24 est encore bloqué en mode essai.
+ * À déployer + tester quand le compte Beds24 sera actif.
+ * Ces actions utilisent le helper beds24(token, method, path, body) existant.
+ * ════════════════════════════════════════════════════════════════════════ */
+
+// createBooking → POST /bookings : pousser une réservation directe dans Beds24
+// pour bloquer automatiquement Airbnb/Booking/VRBO sur ces dates.
+// C'est LA fonction qui fait de My Hostaway le pilote : une résa saisie dans
+// My Hostaway se propage à toutes les plateformes via Beds24.
+async function createBooking(token: string, params: any) {
+  const propId = params.listingId || params.propId;
+  if (!propId) throw new Error("listingId (propId Beds24) requis");
+  // Récupérer la première room de la propriété (ou roomId fourni)
+  let roomId = params.roomId;
+  if (!roomId) {
+    const roomData = await beds24(token, "GET", `/properties/${propId}/rooms`);
+    const rooms = Array.isArray(roomData) ? roomData : (roomData.data || []);
+    if (!rooms.length) throw new Error("Aucune room pour cette propriété");
+    roomId = rooms[0].roomId || rooms[0].id;
+  }
+  const booking: any = {
+    roomId: Number(roomId),
+    status: params.status || "confirmed", // confirmed | request | cancelled | black (blocage)
+    arrival: params.arrivee,              // YYYY-MM-DD
+    departure: params.depart,             // YYYY-MM-DD
+    numAdult: params.nb_personnes || 1,
+    firstName: params.prenom || "",
+    lastName: params.nom || "Voyageur",
+    email: params.email || "",
+    phone: params.tel || "",
+    price: params.prix_total || 0,
+    notes: params.notes || "Réservation créée depuis My Hostaway",
+  };
+  // POST /bookings accepte un tableau
+  const result = await beds24(token, "POST", "/bookings", [booking]);
+  return { ok: true, data: result, provider: "beds24" };
+}
+
+// cancelBooking → POST /bookings avec statut cancelled (on n'efface pas, on annule)
+async function cancelBooking(token: string, params: any) {
+  const bookId = params.beds24_booking_id || params.bookId;
+  if (!bookId) throw new Error("beds24_booking_id requis");
+  const result = await beds24(token, "POST", "/bookings", [
+    { id: Number(bookId), status: "cancelled" },
+  ]);
+  return { ok: true, data: result, provider: "beds24" };
+}
+
+// pushAvailability → POST /inventory/rooms/calendar : pousser le nombre de
+// chambres disponibles par jour (numAvail). Essentiel pour un hôtel / riad
+// multi-chambres où N chambres identiques se louent séparément.
+async function pushAvailability(token: string, params: any) {
+  const propId = params.listingId || params.propId;
+  if (!propId) throw new Error("listingId requis");
+  const roomData = await beds24(token, "GET", `/properties/${propId}/rooms`);
+  const rooms = Array.isArray(roomData) ? roomData : (roomData.data || []);
+  if (!rooms.length) throw new Error("Aucune room trouvée");
+  // params.availability = [{date:'YYYY-MM-DD', numAvail:2, ...}]
+  const avail = params.availability || [];
+  if (!avail.length) throw new Error("Aucune disponibilité à pousser");
+  let updated = 0;
+  for (const room of rooms) {
+    const roomId = room.roomId || room.id;
+    const calendarUpdates = avail.map((a: any) => ({
+      date: a.date,
+      numAvail: a.numAvail,
+      ...(a.minStay ? { minStay: a.minStay } : {}),
+      ...(a.maxStay ? { maxStay: a.maxStay } : {}),
+    }));
+    try {
+      await beds24(token, "POST", `/inventory/rooms/${roomId}/calendar`, calendarUpdates);
+      updated++;
+    } catch (e: any) {
+      console.error(`Push availability room ${roomId}:`, e.message);
+    }
+  }
+  return { ok: true, data: { updated, rooms: rooms.length }, provider: "beds24" };
+}
+
+// getAvailability → GET /inventory/rooms/availability : lire la dispo par date
+async function getAvailability(token: string, params: any) {
+  const propId = params.listingId || params.propId;
+  if (!propId) throw new Error("listingId requis");
+  const qs = new URLSearchParams();
+  if (propId) qs.set("propId", String(propId));
+  if (params.startDate) qs.set("startDate", params.startDate);
+  if (params.endDate) qs.set("endDate", params.endDate);
+  const data = await beds24(token, "GET", `/inventory/rooms/availability?${qs.toString()}`);
+  return { ok: true, data, provider: "beds24" };
+}
+
+// deleteProperty → DELETE /properties : retirer une propriété de Beds24
+async function deleteProperty(token: string, params: any) {
+  const propId = params.listingId || params.propId;
+  if (!propId) throw new Error("listingId requis");
+  const data = await beds24(token, "DELETE", `/properties?id=${propId}`);
+  return { ok: true, data, provider: "beds24" };
+}
+
 /* ───────── Handler principal ───────── */
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -491,6 +592,22 @@ Deno.serve(async (req: Request) => {
         break;
       case "getErrors":
         result = await getErrors(token);
+        break;
+      // ── Ajouts 3 déc. 2026 : pilotage étendu (à tester quand Beds24 actif) ──
+      case "createBooking":
+        result = await createBooking(token, params || {});
+        break;
+      case "cancelBooking":
+        result = await cancelBooking(token, params || {});
+        break;
+      case "pushAvailability":
+        result = await pushAvailability(token, params || {});
+        break;
+      case "getAvailability":
+        result = await getAvailability(token, params || {});
+        break;
+      case "deleteProperty":
+        result = await deleteProperty(token, params || {});
         break;
       default:
         result = { ok: false, error: `Action inconnue : ${action}` };
