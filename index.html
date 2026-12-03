@@ -3533,6 +3533,37 @@ async function pollWhatsAppIncoming(){
             meta:{whatsapp_msg_id:msgId,phone,type:md.typeMessage}
           });
           creerNotif('info','WhatsApp de '+nom,texte.substring(0,80),'messages');
+          /* --- IA AUTO-REPONSE WHATSAPP --- */
+          try{
+            const iaCfg=await reglGet("ia");
+            if(iaCfg&&iaCfg.anthropic_key&&iaCfg.auto==='auto'&&texte&&!/^\[/.test(texte)){
+              /* Construire le contexte du bien/séjour */
+              let ctx='';
+              if(resaId){
+                const {data:resa}=await sb.from("reservation").select("*,bien(nom,parametres),voyageur(prenom,nom)").eq("id",resaId).maybeSingle();
+                if(resa){
+                  const b=resa.bien||{},pm=b.parametres||{};
+                  ctx=`Bien : ${b.nom||''}. Check-in : ${pm.heure_checkin||'15h'}. Check-out : ${pm.heure_checkout||'11h'}. WiFi : ${pm.wifi_nom||''} / ${pm.wifi_mdp||''}. Arrivée voyageur : ${resa.arrivee||''}. Départ : ${resa.depart||''}.`;
+                }
+              }
+              const iaRes=await genererReponseIA(texte,ctx);
+              if(iaRes.reply&&!iaRes.error){
+                if(iaCfg.auto==='auto'){
+                  /* Envoyer directement par WhatsApp */
+                  await envoyerWhatsApp(phone,iaRes.reply,{nom:'IA DPM',reservationId:resaId});
+                  console.log('[IA-WA] Réponse auto envoyée à',phone);
+                } else {
+                  /* Créer un brouillon */
+                  await sb.from("message").insert({
+                    tenant_id:state.tenant.id,nom:'IA (brouillon)',canal:"whatsapp",sens:"sortant",
+                    sujet:"Réponse IA",corps:iaRes.reply,reservation_id:resaId,statut:"brouillon",
+                    cree_le:new Date().toISOString()
+                  });
+                  creerNotif('info','Brouillon IA prêt','Réponse IA générée pour '+nom,'messages');
+                }
+              }
+            }
+          }catch(iaErr){console.warn('[IA-WA] Erreur auto-réponse:',iaErr);}
         }
       }
       /* Supprimer la notification de la file Green API */
