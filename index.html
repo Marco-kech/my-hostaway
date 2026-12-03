@@ -4365,6 +4365,35 @@ async function calcSaisonAuto(secteur){
   return moyennes.map(m=>m>0?Math.round(m/moyGlobale*100)/100:1.00);
 }
 
+/* ========== COURBE DE RÉSERVATION — distribution du délai de réservation (lead time) ========== */
+/* À quelle avance les voyageurs réservent, à partir de l'historique. Aide à régler les tranches last-minute. */
+async function calcCourbeReservation(bienId){
+  let q=sb.from("reservation").select("arrivee,cree_le,statut,bien_id").in("statut",["confirmee","terminee"]);
+  if(bienId) q=q.eq("bien_id",bienId);
+  const {data}=await q;
+  if(!data||!data.length) return null;
+  /* Tranches alignées sur les tranches de pricing last-minute */
+  const tranches=[
+    {lib:"≤2 j",min:0,max:2,n:0},
+    {lib:"3-7 j",min:3,max:7,n:0},
+    {lib:"8-14 j",min:8,max:14,n:0},
+    {lib:"15-30 j",min:15,max:30,n:0},
+    {lib:"31-60 j",min:31,max:60,n:0},
+    {lib:"60 j+",min:61,max:99999,n:0},
+  ];
+  let total=0, sommeLead=0;
+  data.forEach(r=>{
+    if(!r.cree_le||!r.arrivee) return;
+    const lead=Math.round((new Date(r.arrivee)-new Date(r.cree_le))/864e5);
+    if(lead<0) return;
+    sommeLead+=lead; total++;
+    const t=tranches.find(x=>lead>=x.min&&lead<=x.max);
+    if(t) t.n++;
+  });
+  if(!total) return null;
+  return {tranches,total,leadMoyen:Math.round(sommeLead/total)};
+}
+
 /* ========== ÉVÉNEMENTS MARRAKECH PRÉ-REMPLIS ========== */
 /* ========== AMÉLIORATION 2 : ALERTE PLANCHER PROPRIÉTAIRE ========== */
 /* Vérifie si le prix dynamique touche le plancher plus de N jours d'affilée → crée une notif */
@@ -4559,6 +4588,12 @@ async function renderTarifDyn(){
       <p style="color:#666;font-size:13px;margin-bottom:8px">Calcul basé sur la médiane de tes réservations passées et des biens similaires (même nombre de chambres ±1). Utilise tes propres données, pas de source externe.</p>
       <button class="btn sm" id="basePriceSuggest">📊 Calculer pour chaque bien</button>
       <div id="basePriceResult" style="margin-top:8px"></div>
+    </div>
+    <div style="padding:0 16px 16px">
+      <div class="fsec" style="margin-bottom:8px">📈 Courbe de réservation (délai moyen)</div>
+      <p style="color:#666;font-size:13px;margin-bottom:8px">À quelle avance tes voyageurs réservent, depuis ton historique. Si la plupart réservent à la dernière minute, tes réductions last-minute sont trop généreuses ; s'ils réservent longtemps à l'avance, tu peux ajouter une prime d'anticipation.</p>
+      <button class="btn sm" id="bookingCurveBtn">📊 Analyser mes réservations</button>
+      <div id="bookingCurveResult" style="margin-top:8px"></div>
     </div>
     <div id="tdSimulResult" style="padding:0 16px 16px"></div>
   </div>
@@ -4915,6 +4950,33 @@ async function renderTarifDyn(){
     html+='</tbody></table>';
     document.getElementById("basePriceResult").innerHTML=html;
     bpBtn.disabled=false;
+  };
+  /* Courbe de réservation — distribution du délai de réservation */
+  const bcBtn=document.getElementById("bookingCurveBtn");
+  if(bcBtn) bcBtn.onclick=async()=>{
+    bcBtn.disabled=true;
+    const res=await calcCourbeReservation(null);
+    const div=document.getElementById("bookingCurveResult");
+    if(!res){div.innerHTML='<div class="muted">Pas assez de réservations confirmées pour tracer la courbe.</div>';bcBtn.disabled=false;return;}
+    const maxN=Math.max(1,...res.tranches.map(t=>t.n));
+    const barres=res.tranches.map(t=>{
+      const pct=Math.round(t.n/res.total*100);
+      return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0">
+        <span style="min-width:60px;font-size:12px">${t.lib}</span>
+        <div style="flex:1;height:18px;background:var(--line);border-radius:4px;overflow:hidden"><div style="height:18px;background:var(--dpm-vert,#14352a);border-radius:4px;width:${Math.round(t.n/maxN*100)}%"></div></div>
+        <span style="min-width:70px;text-align:right;font-size:12px">${t.n} (${pct}%)</span></div>`;
+    }).join("");
+    /* Diagnostic automatique */
+    const lastMin=res.tranches[0].n+res.tranches[1].n; /* ≤7j */
+    const anticipe=res.tranches[4].n+res.tranches[5].n; /* 31j+ */
+    const pctLastMin=Math.round(lastMin/res.total*100);
+    const pctAnticipe=Math.round(anticipe/res.total*100);
+    let diag='';
+    if(pctLastMin>50) diag=`<div style="margin-top:8px;padding:8px 12px;background:#fff5f5;border-radius:6px;font-size:13px;color:#c0392b"><strong>⚠️ ${pctLastMin}% des réservations se font à ≤7 jours.</strong> Tes réductions last-minute sont peut-être trop généreuses — tu brades des nuits qui se rempliraient de toute façon. Pense à réduire la réduction last-minute.</div>`;
+    else if(pctAnticipe>50) diag=`<div style="margin-top:8px;padding:8px 12px;background:#f0fff0;border-radius:6px;font-size:13px;color:#2a7d2a"><strong>✅ ${pctAnticipe}% des réservations se font à 31 jours ou plus.</strong> Tes voyageurs anticipent — tu peux activer une prime d'anticipation (prix plus élevé pour les réservations très en avance).</div>`;
+    else diag=`<div style="margin-top:8px;padding:8px 12px;background:#f0f4ff;border-radius:6px;font-size:13px;color:#2a5db0">Distribution équilibrée — tes tranches last-minute par défaut sont cohérentes.</div>`;
+    div.innerHTML=`<div style="padding:4px 0"><span class="muted" style="font-size:12px">${res.total} réservations analysées · délai moyen <strong>${res.leadMoyen} jours</strong></span></div>${barres}${diag}`;
+    bcBtn.disabled=false;
   };
   /* Pré-remplir événements annuels Marrakech */
   const evMkBtn=document.getElementById("eventMkPrefill");
