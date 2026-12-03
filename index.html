@@ -3020,7 +3020,7 @@ async function openForm(k,row){
                 await sb.from('canal_bien').upsert({tenant_id:state.tenant.id,bien_id:bienId,canal:'beds24',actif:true,externe_id:propId},{onConflict:'tenant_id,bien_id,canal'});
                 toast('📡 Propriété créée dans Beds24 (ID: '+propId+')');
               }else{
-                toast('📡 Beds24 : propriété créée (vérifier l\\'ID)');
+                toast("📡 Beds24 : propriété créée (vérifier l'ID)");
               }
             }else{
               console.warn('Beds24 create:',r.error);
@@ -8437,17 +8437,96 @@ async function majPropreteAuto(){
 }
 
 /* ---------- STATISTIQUES PAR BIEN ---------- */
+/* ========== COMPARATIF DE PERFORMANCE — tous les biens côte à côte (market dashboard interne) ========== */
+async function renderComparatifBiens(){
+  const cont=document.getElementById("sbContent");
+  if(!cont)return;
+  cont.innerHTML='<div class="center"><span class="spin"></span></div>';
+  const biens=(state.opts.bien||[]).filter(b=>b.type_unite!=='enfant');
+  if(!biens.length){cont.innerHTML='<div class="empty">Aucun bien à comparer.</div>';return;}
+  const today=new Date(), an=today.getFullYear();
+  const debutAn=an+"-01-01";
+  /* Charger toutes les réservations de l'année + dépenses + avis en une fois */
+  const bienIds=biens.map(b=>b.id);
+  const [{data:resas},{data:deps},{data:avis}]=await Promise.all([
+    sb.from("reservation").select("bien_id,arrivee,depart,prix_total,statut").in("bien_id",bienIds).neq("statut","annulee").gte("depart",debutAn),
+    sb.from("depense").select("bien_id,montant").in("bien_id",bienIds),
+    sb.from("avis").select("bien_id,note_globale").in("bien_id",bienIds)
+  ]);
+  const nts=(a,d)=>a&&d?Math.max(0,Math.round((new Date(d)-new Date(a))/864e5)):0;
+  /* Nb de jours écoulés dans l'année (pour occupation et RevPAR réalistes) */
+  const joursEcoules=Math.max(1,Math.round((today-new Date(debutAn))/864e5));
+  const lignes=biens.map(b=>{
+    const rb=(resas||[]).filter(r=>r.bien_id===b.id&&(r.statut==='confirmee'||r.statut==='terminee'));
+    const rev=rb.reduce((s,r)=>s+Number(r.prix_total||0),0);
+    const nuits=rb.reduce((s,r)=>s+nts(r.arrivee,r.depart),0);
+    const adr=nuits?Math.round(rev/nuits):0;
+    const revpar=Math.round(rev/joursEcoules);
+    const occ=Math.round(nuits/joursEcoules*100);
+    const dep=(deps||[]).filter(d=>d.bien_id===b.id).reduce((s,d)=>s+Number(d.montant||0),0);
+    const net=rev-dep;
+    const notes=(avis||[]).filter(a=>a.bien_id===b.id).map(a=>Number(a.note_globale)).filter(n=>n>0);
+    const note=notes.length?(notes.reduce((a,v)=>a+v,0)/notes.length).toFixed(1):null;
+    return {b,rev,nuits,adr,revpar,occ,net,note,nbResa:rb.length};
+  });
+  /* Moyennes du parc pour repérer les sous-performants */
+  const moyRevpar=Math.round(lignes.reduce((s,l)=>s+l.revpar,0)/lignes.length);
+  const moyOcc=Math.round(lignes.reduce((s,l)=>s+l.occ,0)/lignes.length);
+  const moyAdr=Math.round(lignes.filter(l=>l.adr).reduce((s,l)=>s+l.adr,0)/Math.max(1,lignes.filter(l=>l.adr).length));
+  /* Tri par RevPAR décroissant (le meilleur indicateur de perf globale) */
+  lignes.sort((a,b)=>b.revpar-a.revpar);
+  const rows=lignes.map(l=>{
+    const occBadge=l.occ<moyOcc*0.7?`<span style="color:#c0392b">${l.occ}% ▼</span>`:(l.occ>moyOcc*1.2?`<span style="color:#2a7d2a">${l.occ}% ▲</span>`:`${l.occ}%`);
+    const rpBadge=l.revpar<moyRevpar*0.7?`<span style="color:#c0392b;font-weight:bold">${money(l.revpar)}</span>`:(l.revpar>moyRevpar*1.2?`<span style="color:#2a7d2a;font-weight:bold">${money(l.revpar)}</span>`:`<b>${money(l.revpar)}</b>`);
+    const sousPerf=l.revpar<moyRevpar*0.7;
+    return `<tr style="${sousPerf?'background:#fff5f5':''}">
+      <td><b>${esc(l.b.nom)}</b><br><span class="muted" style="font-size:11px">${l.b.nb_chambres||'?'} ch · ${l.b.capacite||'?'} voy · ${esc(l.b.type||'')}</span></td>
+      <td style="text-align:right">${rpBadge}</td>
+      <td style="text-align:right">${l.adr?money(l.adr):'—'}</td>
+      <td style="text-align:center">${occBadge}</td>
+      <td style="text-align:right">${money(l.rev)}</td>
+      <td style="text-align:right;color:${l.net>=0?'var(--ok)':'var(--danger)'}">${money(l.net)}</td>
+      <td style="text-align:center">${l.nuits}</td>
+      <td style="text-align:center">${l.nbResa}</td>
+      <td style="text-align:center">${l.note?l.note+' ★':'—'}</td>
+    </tr>`;}).join("");
+  cont.innerHTML=`
+    <div class="kpis">
+      <div class="kpi" style="border-left:3px solid var(--dpm-vert)"><div class="l">RevPAR moyen parc</div><div class="v" style="font-size:22px;color:var(--dpm-vert)">${money(moyRevpar)}</div><div class="s">revenu / nuit dispo</div></div>
+      <div class="kpi" style="border-left:3px solid #2a5db0"><div class="l">ADR moyen parc</div><div class="v" style="font-size:22px;color:#2a5db0">${money(moyAdr)}</div><div class="s">prix moyen / nuit vendue</div></div>
+      <div class="kpi" style="border-left:3px solid #e67e22"><div class="l">Occupation moyenne</div><div class="v" style="font-size:22px;color:#e67e22">${moyOcc}%</div><div class="s">${an} à ce jour</div></div>
+      <div class="kpi"><div class="l">Biens comparés</div><div class="v">${lignes.length}</div></div>
+    </div>
+    <div class="panel"><div class="phead"><h3>Performance comparée ${an}</h3><span class="sp"></span><button class="btn o sm" id="cbCsv">⬇ CSV</button></div>
+      <p class="phnote">Classé par RevPAR (meilleur indicateur de rentabilité globale). <span style="color:#c0392b">Rouge</span> = sous la moyenne du parc (−30%), <span style="color:#2a7d2a">vert</span> = au-dessus (+20%). Les lignes sur fond rosé sont les biens à regarder en priorité.</p>
+      <div style="overflow:auto"><table><thead><tr>
+        <th>Bien</th><th style="text-align:right">RevPAR</th><th style="text-align:right">ADR</th><th style="text-align:center">Occup.</th><th style="text-align:right">Revenus</th><th style="text-align:right">Net</th><th style="text-align:center">Nuits</th><th style="text-align:center">Résas</th><th style="text-align:center">Note</th>
+      </tr></thead><tbody>${rows}</tbody></table></div>
+    </div>
+    <div class="phnote" style="margin-top:12px">💡 RevPAR = Revenue Per Available Room : le seul indicateur qui combine prix ET taux de remplissage. Un bien peut avoir un ADR élevé mais un mauvais RevPAR s'il reste souvent vide. C'est l'indicateur de référence du secteur.</div>`;
+  const csvBtn=document.getElementById("cbCsv");
+  if(csvBtn) csvBtn.onclick=()=>{
+    const q=v=>{v=(v==null?'':''+v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+    const head=["Bien","Chambres","Type","RevPAR","ADR","Occupation %","Revenus","Net","Nuits","Reservations","Note"];
+    const data=lignes.map(l=>[l.b.nom,l.b.nb_chambres||'',l.b.type||'',l.revpar,l.adr,l.occ,l.rev,l.net,l.nuits,l.nbResa,l.note||'']);
+    const csv='﻿'+[head,...data].map(r=>r.map(q).join(';')).join('\n');
+    const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download="performance_biens_"+an+".csv";document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Export CSV généré');
+  };
+}
+
 async function renderStatsBien(){
   $("#topAdd").hidden=true;
   const biens=await loadOpts("bien");
   const sel=state.statsBienSel||"";
   const biOpts=(biens||[]).map(b=>`<option value="${b.id}" ${b.id===sel?"selected":""}>${esc(b.nom)}</option>`).join("");
   $("#content").innerHTML=`<div style="display:flex;gap:12px;align-items:center;margin-bottom:16px">
-    <select id="sbBien" style="min-width:200px"><option value="">— Choisir un bien —</option>${biOpts}</select>
-  </div><div id="sbContent"><p class="muted">Sélectionnez un bien pour voir ses statistiques.</p></div>`;
+    <select id="sbBien" style="min-width:200px"><option value="">📊 Comparatif de tous les biens</option>${biOpts}</select>
+  </div><div id="sbContent"><div class="center"><span class="spin"></span></div></div>`;
   const load=async()=>{
     const bid=document.getElementById("sbBien").value;state.statsBienSel=bid;
-    if(!bid){document.getElementById("sbContent").innerHTML='<p class="muted">Sélectionnez un bien.</p>';return;}
+    if(!bid){await renderComparatifBiens();return;}
     document.getElementById("sbContent").innerHTML='<div class="center"><span class="spin"></span></div>';
     const bien=(biens||[]).find(b=>b.id===bid);
     const [{data:resas},{data:avis},{data:depenses}]=await Promise.all([
@@ -8463,7 +8542,7 @@ async function renderStatsBien(){
     const prixMoyNuit=nuitsTotal?revTotal/nuitsTotal:0;
     const totDep=(depenses||[]).reduce((s,d)=>s+Number(d.montant||0),0);
     const net=revTotal-totDep;
-    const notes=(avis||[]).map(a=>Number(a.note)).filter(n=>n>0);
+    const notes=(avis||[]).map(a=>Number(a.note_globale)).filter(n=>n>0);
     const noteMoy=notes.length?(notes.reduce((a,b)=>a+b,0)/notes.length).toFixed(1):'—';
     const today=new Date();const y=today.getFullYear();
     const MOISFR_SHORT=["Jan","Fév","Mar","Avr","Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc"];
