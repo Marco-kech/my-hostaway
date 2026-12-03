@@ -2225,7 +2225,9 @@ async function renderMultiUnites(){
   const rows=list.map((u,i)=>`<tr data-uid="${u.id}">
     <td style="font-weight:600">${i+1}</td>
     <td><input class="mu-nom" value="${esc(u.nom)}" style="width:140px"></td>
+    <td><select class="mu-cat" style="font-size:12px;padding:2px 4px"><option value="standard" ${(u.categorie||'standard')==='standard'?'selected':''}>Standard</option><option value="superieure" ${u.categorie==='superieure'?'selected':''}>Supérieure</option><option value="suite" ${u.categorie==='suite'?'selected':''}>Suite</option><option value="economique" ${u.categorie==='economique'?'selected':''}>Économique</option></select></td>
     <td><input class="mu-prix" type="number" value="${u.prix_nuit||''}" style="width:80px" placeholder="Tarif parent"></td>
+    <td style="text-align:center;font-size:12px;color:var(--dpm-vert)">${u.prix_nuit?money(u.prix_nuit):money(prixParCategorieChambre(bien.prix_nuit_base||0,u.categorie||'standard'))}</td>
     <td>${pill(u.actif?'actif':'inactif')}</td>
     <td>${(resas||[]).filter(r=>r.unite_id===u.id).length}</td>
     <td><button class="btn o sm mu-toggle" data-uid="${u.id}" data-actif="${u.actif}">${u.actif?'Désactiver':'Activer'}</button>
@@ -2235,7 +2237,7 @@ async function renderMultiUnites(){
     <button class="btn g" id="muAdd">+ Ajouter une chambre</button>
     <button class="btn o" id="muConvert">${list.length?'Modifier le nombre':'Convertir en multi-unité'}</button>
     <span class="muted">${list.length} chambre(s) · ${(resas||[]).length} réservation(s) à venir</span></div>
-    ${list.length?`<table class="tbl" style="font-size:13px"><thead><tr><th>#</th><th>Nom</th><th>Prix/nuit</th><th>Statut</th><th>Résas</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    ${list.length?`<table class="tbl" style="font-size:13px"><thead><tr><th>#</th><th>Nom</th><th>Catégorie</th><th>Prix/nuit</th><th>Prix effectif</th><th>Statut</th><th>Résas</th><th></th></tr></thead><tbody>${rows}</tbody></table>
     <div style="margin-top:8px"><button class="btn g" id="muSaveAll">💾 Enregistrer</button> <span class="ok" id="muOk"></span></div>`:''}
     ${unassigned.length?`<div class="phnote" style="margin-top:12px">⚠️ ${unassigned.length} réservation(s) sans chambre attribuée. <button class="btn o sm" id="muAutoAssign">Attribuer automatiquement</button></div>`:''}`;
   document.getElementById('muAdd').onclick=async()=>{
@@ -2265,8 +2267,8 @@ async function renderMultiUnites(){
     saveAll.disabled=true;
     const trs=[...document.querySelectorAll('tr[data-uid]')];
     for(const tr of trs){
-      const uid=tr.dataset.uid,nom=tr.querySelector('.mu-nom').value.trim(),pv=tr.querySelector('.mu-prix').value;
-      await sb.from('bien_unite').update({nom,prix_nuit:pv?Number(pv):null}).eq('id',uid);
+      const uid=tr.dataset.uid,nom=tr.querySelector('.mu-nom').value.trim(),pv=tr.querySelector('.mu-prix').value,cat=tr.querySelector('.mu-cat')?.value||'standard';
+      await sb.from('bien_unite').update({nom,prix_nuit:pv?Number(pv):null,categorie:cat}).eq('id',uid);
     }
     saveAll.disabled=false;document.getElementById('muOk').textContent='✅';toast('Enregistré');
   };
@@ -4364,6 +4366,37 @@ async function calcSaisonAuto(secteur){
 }
 
 /* ========== ÉVÉNEMENTS MARRAKECH PRÉ-REMPLIS ========== */
+/* ========== AMÉLIORATION 2 : ALERTE PLANCHER PROPRIÉTAIRE ========== */
+/* Vérifie si le prix dynamique touche le plancher plus de N jours d'affilée → crée une notif */
+async function verifierAlertePlancher(bienId,bienNom,cfg,proprietaireId){
+  if(!cfg||!cfg.min||!cfg.actif) return;
+  /* Simuler les 14 prochains jours */
+  let joursAuPlancher=0;
+  const occupJ14=0.5; /* estimation moyenne */
+  for(let i=0;i<14;i++){
+    const d=new Date(Date.now()+i*864e5);
+    const res=calcDynPrice(cfg.base||0,cfg,{occupJ14,jourSem:d.getDay(),joursAvant:i,prixMarche:null,coefSaison:1,coefEvent:1,isOrphan:false,pacing:null,pickup:0});
+    if(res.prix<=cfg.min) joursAuPlancher++;
+  }
+  if(joursAuPlancher>=5){
+    /* Créer une notification d'alerte */
+    creerNotif('warning',
+      'Plancher touché '+joursAuPlancher+'j/14 — '+bienNom,
+      'Le prix dynamique de '+bienNom+' touche le plancher ('+cfg.min+' MAD) sur '+joursAuPlancher+' des 14 prochains jours. Le plancher est peut-être trop haut pour la saison actuelle.',
+      'tarif');
+    return {alerte:true,jours:joursAuPlancher};
+  }
+  return {alerte:false};
+}
+
+/* ========== AMÉLIORATION 3 : TARIF DIFFÉRENCIÉ PAR CATÉGORIE DE CHAMBRE ========== */
+/* Coefficient par catégorie : suite = +30%, supérieure = +15%, standard = ×1, économique = -15% */
+const COEF_CATEGORIE_CHAMBRE={suite:1.30,superieure:1.15,standard:1.00,economique:0.85};
+function prixParCategorieChambre(prixBase,categorie){
+  const coef=COEF_CATEGORIE_CHAMBRE[(categorie||'standard').toLowerCase()]||1;
+  return Math.round(prixBase*coef);
+}
+
 const EVENTS_MARRAKECH_ANNUELS=[
   {nom:"Marathon de Marrakech",mois:1,jour:28,duree:3,coef:1.25},
   {nom:"Festival International du Film (FIFM)",mois:11,jour:29,duree:8,coef:1.35},
@@ -4611,6 +4644,14 @@ async function renderTarifDyn(){
     });
     const e=await reglSet("tarif_dyn",out);
     if(e){$("#tdOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}
+    /* Amélioration 2 : vérifier les alertes plancher pour chaque bien */
+    for(const b of biens){
+      const bcfg=out[b.id];
+      if(bcfg&&bcfg.actif&&bcfg.min){
+        bcfg.base=b.prix_nuit_base;
+        await verifierAlertePlancher(b.id,b.nom,bcfg,b.proprietaire_id);
+      }
+    }
     $("#tdOk").textContent="Enregistré ✓"; toast("Tarification dynamique enregistrée");
   };
   /* --- CRUD Concurrents --- */
@@ -5272,9 +5313,20 @@ async function renderCgStats(){
       <div style="display:flex;gap:4px;padding:14px 16px 6px">${barres}</div>
       <p class="phnote">Barre claire : ventes du mois. Partie foncée : part de la conciergerie. Chiffre : nombre de commandes.</p></div>
     <div class="panel"><div class="phead"><h3>Répartition par statut</h3></div><div style="padding:10px 16px 14px">${periode.length?statuts:`<div class="empty">Aucune commande sur la période.</div>`}</div></div>
+    <div class="panel" style="border:2px solid var(--brand)"><div class="phead"><h3>💰 Rentabilité par circuit de commission</h3></div>
+      <p class="phnote">Vue exclusive DPM — combien rapporte chaque circuit à la conciergerie, et quel est le ratio effort/revenu.</p>
+      <div class="kpis">${gType.map(g=>{
+        const pct=ventes?Math.round(g.v/ventes*100):0;
+        const margin=g.v?Math.round(g.pc/g.v*100):0;
+        return `<div class="kpi"><div class="l">${esc(g.nom)}</div><div class="v" style="font-size:20px">${money(g.pc)}</div>
+        <div class="s">${g.n} cmd · ${money(g.v)} vendus · marge ${margin}%</div>
+        <div style="height:6px;background:var(--line);border-radius:3px;margin-top:6px"><div style="height:6px;background:var(--brand);border-radius:3px;width:${pct}%"></div></div>
+        <div class="s">${pct}% du CA total</div></div>`;}).join('')}
+      </div>
+    </div>
     ${tab("Par type de prestation",gType,["Type","Part conciergerie","pc"])}
     ${tab("Prestations les plus vendues",gPresta.slice(0,15),["Prestation","Part conciergerie","pc"])}
-    ${tab("Par partenaire",gPart,["Partenaire","À lui reverser","rev"])}
+    ${tab("Top partenaires par CA reversé",gPart,["Partenaire","À lui reverser","rev"])}
     ${tab("Par bien",gBien,["Bien","Part conciergerie","pc"])}
     ${tab("Par propriétaire",gProp,["Propriétaire (du bien)","Sa part","pp"])}`;
   document.querySelectorAll(".cgsM").forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;if(st.mode==="mois"&&st.ref.length<7)st.ref=st.ref.slice(0,4)+"-"+String(auj.getMonth()+1).padStart(2,"0");renderCgStats();});
@@ -7980,7 +8032,6 @@ async function genererReponseIA(message, contexte){
   /* Vérifier le délai humain des escalades : si un message entrant récent attend une réponse humaine, on ne génère pas */
   try{const escCfg=await reglGet('ia_escalades');
     if(escCfg&&escCfg.actif&&escCfg.delai_humain>0){
-      /* Vérifier les mots-clés d'escalade */
       const mots=(escCfg.mots_cles||'').split(',').map(m=>m.trim().toLowerCase()).filter(Boolean);
       const msgLow=message.toLowerCase();
       const motTrouve=mots.some(m=>msgLow.includes(m));
@@ -7990,17 +8041,46 @@ async function genererReponseIA(message, contexte){
       }
     }
   }catch(e){}
+  /* ===== AMÉLIORATION 5 : enrichir le contexte IA avec les upsells partenaires ===== */
+  let ctxUpsells='';
+  try{
+    /* Chercher le bien_id du contexte pour charger les prestations disponibles */
+    const matchBien=contexte.match(/bien_id[:\s]*([0-9a-f-]{36})/i);
+    if(!matchBien){
+      /* Essayer de trouver via le nom du bien dans le contexte */
+      const matchNom=contexte.match(/Bien\s*:\s*([^.]+)/);
+      if(matchNom){
+        const {data:bienTrouve}=await sb.from("bien").select("id").ilike("nom","%"+matchNom[1].trim()+"%").limit(1).maybeSingle();
+        if(bienTrouve) matchBien[1]=bienTrouve.id;
+      }
+    }
+    const bienIdCtx=matchBien?matchBien[1]:null;
+    if(bienIdCtx){
+      const {data:prestas}=await sb.from("prestation").select("nom,description,prix,type,partenaire_id").eq("statut","actif").limit(20);
+      if(prestas&&prestas.length){
+        const {data:partsData}=await sb.from("partenaire").select("id,nom");
+        const partMap={};(partsData||[]).forEach(p=>{partMap[p.id]=p.nom;});
+        const surPlace=prestas.filter(p=>p.type==='externe'||p.type==='dpm');
+        if(surPlace.length){
+          ctxUpsells='\n\nPrestations disponibles pour recommander au voyageur (si pertinent) :\n'+surPlace.map(p=>
+            `- ${p.nom} (${p.prix?p.prix+' MAD':'prix sur demande'})${p.partenaire_id?' — par '+esc(partMap[p.partenaire_id]||'partenaire'):''}${p.description?' : '+p.description.slice(0,80):''}`
+          ).join('\n')+'\nSi le voyageur cherche un restaurant, une activité ou un service, propose les prestations ci-dessus en priorité.';
+        }
+      }
+    }
+  }catch(e){/* silencieux — le contexte upsell est un bonus, pas critique */}
   const langue='français';
   const system=`Tu es l'assistant IA de DPM Conciergerie, une société de gestion locative haut de gamme à Marrakech.
 Tu réponds aux messages des voyageurs de manière ${ton.toLowerCase()}.
 Langue de réponse : ${langue}.
-${contexte?'Informations sur le bien et le séjour :\n'+contexte:''}
+${contexte?'Informations sur le bien et le séjour :\n'+contexte:''}${ctxUpsells}
 Règles :
 - Sois concis (2-4 phrases max)
 - Utilise le vouvoiement
 - Signe "L'équipe DPM Conciergerie"
 - Ne donne jamais d'information que tu n'as pas dans le contexte
 - Si tu ne sais pas, propose de contacter l'équipe
+- Si le voyageur demande un restaurant, une activité, un transport ou un service, propose en priorité les prestations partenaires DPM listées ci-dessus
 ${cfg.signature?'Instructions supplémentaires : '+cfg.signature:''}`;
   try{
     const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":cfg.anthropic_key,"anthropic-version":"2023-06-01","Content-Type":"application/json"},body:JSON.stringify({model:"claude-haiku-4-5",max_tokens:300,system,messages:[{role:"user",content:message}]})});
@@ -8698,9 +8778,21 @@ async function renderDashProp(){
         <div class="kpi"><div class="l">Net propriétaire</div><div class="v" style="font-size:22px;color:${netProp>=0?'var(--ok)':'var(--danger)'}">${money(netProp)}</div></div>
         <div class="kpi"><div class="l">Réservations</div><div class="v">${conf.length}</div></div>
       </div>
-      <div class="panel"><div class="phead"><h3>Biens de ${esc(prop.nom)}</h3></div><div style="overflow:auto"><table><thead><tr><th>Bien</th><th>Type</th><th>Prix/nuit</th><th>Statut</th></tr></thead><tbody>
-        ${biensProp.map(b=>`<tr><td><b>${esc(b.nom)}</b></td><td>${esc(b.type||'—')}</td><td>${money(b.prix_nuit_base)}</td><td>${pill(b.statut)}</td></tr>`).join("")}
-      </tbody></table></div></div>
+      <div class="panel"><div class="phead"><h3>Biens de ${esc(prop.nom)}</h3></div><div style="overflow:auto"><table><thead><tr><th>Bien</th><th>Type</th><th>Ch.</th><th>Prix/nuit</th><th>Prix dynamique</th><th>Prix marché</th><th>Position</th><th>Statut</th></tr></thead><tbody>
+        ${await Promise.all(biensProp.map(async b=>{
+          const cfg=(await reglGet("tarif_dyn"))||{};const bcfg=cfg[b.id]||{};
+          const concRaw=await reglGet("concurrents");const concurrents=Array.isArray(concRaw)?concRaw:(concRaw?Object.values(concRaw):[]);
+          const concFilt=filtrerConcurrentsParBien(concurrents,b);
+          const prixConc=concFilt.filter(c=>c.prix&&c.prix>0).map(c=>c.prix);
+          let pmMed=null;
+          if(prixConc.length){const s=[...prixConc].sort((a,v)=>a-v);const mid=Math.floor(s.length/2);pmMed=Math.round(s.length%2?s[mid]:(s[mid-1]+s[mid])/2);}
+          const pDyn=bcfg.actif?calcDynPrice(b.prix_nuit_base,{...bcfg,actif:true},{occupJ14:0.5,jourSem:new Date().getDay(),joursAvant:null,prixMarche:pmMed,coefSaison:1,coefEvent:1,isOrphan:false,pacing:null,pickup:0}).prix:b.prix_nuit_base;
+          let pos='<span class="muted">—</span>';
+          if(pmMed){const ecart=Math.round((pDyn-pmMed)/pmMed*100);pos=ecart>10?`<span style="color:#c0392b">+${ecart}% au-dessus</span>`:(ecart<-10?`<span style="color:#2a7d2a">${ecart}% en-dessous</span>`:`<span style="color:var(--dpm-vert)">≈ aligné (${ecart>0?'+':''}${ecart}%)</span>`);}
+          return `<tr><td><b>${esc(b.nom)}</b></td><td>${esc(b.type||'—')}</td><td>${b.nb_chambres||'—'}</td><td>${money(b.prix_nuit_base)}</td><td style="font-weight:bold;color:var(--dpm-vert)">${money(pDyn)}</td><td>${pmMed?money(pmMed):'<span class="muted">pas de comp.</span>'}</td><td>${pos}</td><td>${pill(b.statut)}</td></tr>`;
+        })).then(arr=>arr.join(""))}
+      </tbody></table></div>
+      <p class="phnote">Le prix marché est la médiane des concurrents comparables (même nombre de chambres ±1, même type, même secteur). La colonne « Position » montre si le bien est au-dessus, en-dessous ou aligné avec le marché.</p></div>
       <div class="panel"><div class="phead"><h3>Derniers relevés</h3></div><div style="overflow:auto">
         ${(releves&&releves.length)?`<table><thead><tr><th>Période</th><th>Brut</th><th>Commission</th><th>Dépenses</th><th>Net</th><th>Statut</th></tr></thead><tbody>${relRows}</tbody></table>`:'<div class="empty">Aucun relevé.</div>'}
       </div></div>`;
