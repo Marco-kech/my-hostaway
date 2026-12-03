@@ -2268,7 +2268,11 @@ async function renderMultiUnites(){
     const trs=[...document.querySelectorAll('tr[data-uid]')];
     for(const tr of trs){
       const uid=tr.dataset.uid,nom=tr.querySelector('.mu-nom').value.trim(),pv=tr.querySelector('.mu-prix').value,cat=tr.querySelector('.mu-cat')?.value||'standard';
-      await sb.from('bien_unite').update({nom,prix_nuit:pv?Number(pv):null,categorie:cat}).eq('id',uid);
+      let up=await sb.from('bien_unite').update({nom,prix_nuit:pv?Number(pv):null,categorie:cat}).eq('id',uid);
+      /* Si la colonne categorie n'existe pas encore en base, on enregistre au moins nom + prix */
+      if(up.error&&/categorie/.test(up.error.message||'')){
+        await sb.from('bien_unite').update({nom,prix_nuit:pv?Number(pv):null}).eq('id',uid);
+      }
     }
     saveAll.disabled=false;document.getElementById('muOk').textContent='✅';toast('Enregistré');
   };
@@ -4820,7 +4824,8 @@ async function renderTarifDyn(){
     try{
       const biensData=biens.map(b=>{
         const p=b.parametres||{};
-        return {id:b.id,nom:b.nom,ville:p.ville||'Marrakech',secteur:(p.ville||b.ville||'marrakech-gueliz').toLowerCase(),lat:p.latitude||31.6302,lng:p.longitude||-8.0062};
+        return {id:b.id,nom:b.nom,ville:p.ville||'Marrakech',secteur:(p.ville||b.ville||'marrakech-gueliz').toLowerCase(),lat:p.latitude||31.6302,lng:p.longitude||-8.0062,
+          nb_chambres:b.nb_chambres||null,capacite:b.capacite||null,type:b.type||null};
       });
       const res=await fetch(SUPABASE_URL+"/functions/v1/market-scan",{
         method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+SUPABASE_KEY},
@@ -4984,17 +4989,21 @@ async function renderTarifDyn(){
     evMkBtn.disabled=true;
     const year=new Date().getFullYear();
     let n=0;
+    /* Check-then-insert : ne dépend pas d'une contrainte d'unicité (tenant_id,nom) en base */
+    const {data:dejaLa}=await sb.from("evenement_local").select("nom").eq("tenant_id",state.tenant.id);
+    const nomsExistants=new Set((dejaLa||[]).map(e=>e.nom));
     for(const ev of EVENTS_MARRAKECH_ANNUELS){
+      if(nomsExistants.has(ev.nom)) continue; /* déjà présent, on ne duplique pas */
       const debut=new Date(year,ev.mois-1,ev.jour);
       const fin=new Date(debut.getTime()+ev.duree*864e5);
-      const {error}=await sb.from("evenement_local").upsert({
+      const {error}=await sb.from("evenement_local").insert({
         tenant_id:state.tenant.id,nom:ev.nom,type:'festival',
         date_debut:debut.toISOString().slice(0,10),date_fin:fin.toISOString().slice(0,10),
         coef_prix:ev.coef,recurrent:true,secteur:'marrakech'
-      },{onConflict:'tenant_id,nom'});
+      });
       if(!error) n++;
     }
-    toast(n+" événements Marrakech ajoutés ("+year+")");
+    toast(n+" événement(s) Marrakech ajouté(s) ("+year+")");
     evMkBtn.disabled=false;renderTarifDyn();
   };
   document.getElementById("saisonSave").onclick=async()=>{
