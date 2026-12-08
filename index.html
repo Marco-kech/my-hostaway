@@ -810,7 +810,7 @@ const MODULES = {
       ["__s1","Informations générales",{section:1}],
       ["nom","Nom de l'annonce",{req:1}],
       ["type","Type de bien",{opts:["Appartement","Villa","Riad","Studio","Maison","Chambre"]}],
-      ["proprietaire_id","Propriétaire",{ref:"proprietaire"}],
+      ["proprietaire_id","Propriétaire",{ref:"proprietaire",quickAdd:1}],
       ["commission_prestation_pct","Conciergerie : commission sur les services vendus par le propriétaire (%)",{type:"number",def:20,req:1}],
       ["statut","Statut",{opts:["en_ligne","masque","brouillon"],def:"en_ligne"}],
       ["proprete","État de propreté",{opts:["propre","en_nettoyage","a_nettoyer"],def:"propre"}],
@@ -2533,6 +2533,22 @@ function refName(table,id){
   return esc(r.nom||r.id.slice(0,6));
 }
 function invalidate(table){ delete state.opts[table]; }
+/* Création rapide d'un propriétaire (ou autre ref) directement depuis une fiche */
+function qaToggle(key){const b=document.getElementById('qa_'+key);if(b)b.style.display=(b.style.display==='none'?'block':'none');}
+async function qaCreate(key,ref){
+  const nomEl=document.getElementById('qa_'+key+'_nom');const m=document.getElementById('qa_'+key+'_m');
+  const nom=((nomEl&&nomEl.value)||'').trim();
+  if(!nom){if(m)m.textContent='Nom requis';return;}
+  const email=((document.getElementById('qa_'+key+'_email')||{}).value||'').trim()||null;
+  const tel=((document.getElementById('qa_'+key+'_tel')||{}).value||'').trim()||null;
+  const {data,error}=await sb.from(ref).insert({tenant_id:state.tenant.id,nom:nom,email:email,tel:tel}).select().single();
+  if(error){if(m)m.textContent='Erreur: '+error.message;return;}
+  invalidate(ref);await loadOpts(ref);
+  const sel=document.getElementById('f_'+key);
+  if(sel){const opt=document.createElement('option');opt.value=data.id;opt.textContent=data.nom;sel.appendChild(opt);sel.value=data.id;}
+  const b=document.getElementById('qa_'+key);if(b)b.style.display='none';
+  if(typeof toast==='function')toast('Propriétaire créé : '+data.nom);
+}
 
 /* ---------- LIST ---------- */
 function exportCSV(k,rows){
@@ -2878,6 +2894,7 @@ async function openForm(k,row){
       inp=`<select id="f_${key}"><option value="">—</option>`+list.map(x=>{
         const lab=o.ref==="reservation"?(refName("bien",x.bien_id)+" · "+fdate(x.arrivee)):(x.nom||x.id.slice(0,8));
         return `<option value="${x.id}" ${v===x.id?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
+      if(o.quickAdd){inp+=`<button type="button" class="btn o" style="margin-left:6px;padding:3px 9px;font-size:12px" onclick="qaToggle('${key}')">+ Nouveau</button><div id="qa_${key}" style="display:none;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fafafa"><input id="qa_${key}_nom" placeholder="Nom du propriétaire *" style="width:100%;margin-bottom:6px"><input id="qa_${key}_email" placeholder="E-mail (optionnel)" style="width:100%;margin-bottom:6px"><input id="qa_${key}_tel" placeholder="Téléphone (optionnel)" style="width:100%;margin-bottom:6px"><button type="button" class="btn" style="padding:4px 10px" onclick="qaCreate('${key}','${o.ref}')">Créer</button> <span id="qa_${key}_m" class="muted" style="font-size:12px"></span></div>`;}
     }else if(o.multi){
       const arr=Array.isArray(v)?v:[];
       inp=`<div class="chk">`+o.opts.map((op,i)=>`<label><input type="checkbox" id="f_${key}__${i}" ${arr.includes(op)?"checked":""}>${esc(op)}</label>`).join("")+`</div>`;
