@@ -815,7 +815,7 @@ const MODULES = {
       ["commission_prestation_pct","Conciergerie : commission sur les services vendus par le propriétaire (%)",{type:"number",def:20,req:1}],
       ["statut","Statut",{opts:["en_ligne","masque","brouillon"],def:"en_ligne"}],
       ["proprete","État de propreté",{opts:["propre","en_nettoyage","a_nettoyer"],def:"propre"}],
-      ["type_unite","Type d'unité",{opts:["simple","parent","enfant"],def:"simple"}],
+      ["type_unite","Type d'unité",{opts:[["simple","Logement entier"],["parent","Bien à chambres (riad / hôtel)"],["enfant","Chambre (sous-unité du bien)"]],def:"simple"}],
       ["parent_id","Annonce parente (si unité enfant)",{ref:"bien"}],
       ["__s2","Description & contenu 🌐 Airbnb · Booking · VRBO",{section:1}],
       ["description","Description principale",{long:1,p:1,placeholder:"Description détaillée du bien (envoyée à toutes les plateformes)"}],
@@ -2916,7 +2916,7 @@ async function openForm(k,row,opts){
       inp=`<div class="chk">`+o.opts.map((op,i)=>`<label><input type="checkbox" id="f_${key}__${i}" ${arr.includes(op)?"checked":""}>${esc(op)}</label>`).join("")+`</div>`;
     }else if(o.opts){
       const blank=(!o.req&&o.def==null)?'<option value="">—</option>':'';
-      inp=`<select id="f_${key}">${blank}`+o.opts.map(op=>`<option ${String(v==null?o.def:v)===op?"selected":""}>${esc(op)}</option>`).join("")+`</select>`;
+      inp=`<select id="f_${key}">${blank}`+o.opts.map(op=>{const val=Array.isArray(op)?op[0]:op;const lab=Array.isArray(op)?op[1]:op;return `<option value="${esc(val)}" ${String(v==null?o.def:v)===String(val)?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
     }else if(o.file){ inp=`<input id="f_${key}" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx">${v?` <a href="${esc(v)}" target="_blank" class="muted" style="font-size:11px">📎 fichier actuel</a>`:''}`; }
     else if(o.horaires){ inp=cgHorairesHtml(key,v); }
     else if(o.interloc){ inp=cgInterHtml(key,v); }
