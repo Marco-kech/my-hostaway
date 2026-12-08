@@ -3562,19 +3562,60 @@ async function prefillFromMandat(){
   }).join('')+'</div>';
   z.querySelectorAll('button[data-mi]').forEach(b=>{ b.onclick=()=>applyMandat(window._mandatsCache[Number(b.dataset.mi)]); });
 }
-/* Crée ou retrouve le propriétaire à partir des données du mandat */
+/* Crée ou complète le propriétaire à partir des données du mandat (nom, coordonnées, RIB, reversement…) */
 async function ensureProprioFromMandat(d){
+  const pay=(d.ann&&d.ann.pay)||{};
   const nom=((d.nom||d.signataire||'')+'').trim();
   const email=((d.email||'')+'').trim();
   if(!nom && !email) return null;
+  const ribLines=[];
+  if(pay.rib) ribLines.push('RIB / IBAN : '+pay.rib);
+  if(pay.bank) ribLines.push('Banque : '+pay.bank);
+  if(pay.swift) ribLines.push('SWIFT / BIC : '+pay.swift);
+  if(pay.holder) ribLines.push('Titulaire du compte : '+pay.holder);
+  const regl=[];
+  if(pay.mode) regl.push('Mode : '+pay.mode);
+  if(pay.freq) regl.push('Fréquence de reversement : '+pay.freq);
+  const notes=[];
+  if(d.nationalite) notes.push('Nationalité : '+d.nationalite);
+  if(d.qualite) notes.push('Qualité : '+d.qualite);
+  if(d.fiscal) notes.push('Statut fiscal : '+d.fiscal+(d.pays_fiscal?(' ('+d.pays_fiscal+')'):''));
+  if(d.registre) notes.push('Registre : '+d.registre);
+  if(d.tf) notes.push('Titre foncier : '+d.tf);
+  notes.push('Importé depuis le mandat conciergerie');
+  const payload={
+    nom:nom||email,
+    email:email||null,
+    tel:((d.tel||'')+'').trim()||null,
+    adresse:((d.adresse||'')+'').trim()||null,
+    commission_pct:(d.taux?Number(d.taux):null),
+    mode_paiement:(pay.mode||null),
+    rib:(ribLines.length?ribLines.join('\n'):null),
+    reglement:(regl.length?regl.join(' · '):null),
+    notes:notes.join('\n')
+  };
+  const LABELS={email:'e-mail',tel:'téléphone',adresse:'adresse',commission_pct:'commission',mode_paiement:'mode de paiement',rib:'RIB',reglement:'reversement',notes:'notes'};
   await loadOpts('proprietaire');
   const existing=(state.opts.proprietaire||[]).find(p=> (email&&p.email&&p.email.toLowerCase()===email.toLowerCase()) || (nom&&p.nom&&p.nom.toLowerCase()===nom.toLowerCase()));
-  if(existing) return existing;
-  const ins={tenant_id:state.tenant.id, nom:nom||email, email:email||null, tel:((d.tel||'')+'').trim()||null, adresse:((d.adresse||'')+'').trim()||null, commission_pct:(d.taux?Number(d.taux):null)};
-  const {data,error}=await sb.from('proprietaire').insert(ins).select().single();
-  if(error){ console.warn('proprio mandat',error); return null; }
-  invalidate('proprietaire'); await loadOpts('proprietaire');
-  return data;
+  let rec=null, filled=[];
+  if(existing){
+    const patch={};
+    for(const k of ['email','tel','adresse','commission_pct','mode_paiement','rib','reglement','notes']){
+      const cur=existing[k];
+      if((cur==null||cur==='') && payload[k]!=null && payload[k]!==''){ patch[k]=payload[k]; if(LABELS[k])filled.push(LABELS[k]); }
+    }
+    if(Object.keys(patch).length){
+      const {data,error}=await sb.from('proprietaire').update(patch).eq('id',existing.id).select().single();
+      rec=(!error&&data)?data:existing; if(error)console.warn('maj proprio',error);
+      invalidate('proprietaire'); await loadOpts('proprietaire');
+    } else rec=existing;
+  } else {
+    const {data,error}=await sb.from('proprietaire').insert({tenant_id:state.tenant.id, ...payload}).select().single();
+    if(error){ console.warn('proprio mandat',error); return null; }
+    rec=data; filled=Object.keys(LABELS).filter(k=>payload[k]!=null&&payload[k]!=='').map(k=>LABELS[k]);
+    invalidate('proprietaire'); await loadOpts('proprietaire');
+  }
+  return {rec, filled, existed:!!existing};
 }
 /* Recopie les champs du mandat dans la fiche bien ouverte */
 async function applyMandat(m){
@@ -3600,9 +3641,17 @@ async function applyMandat(m){
     setDiff('f_diffusion_booking', pf.includes('booking'));
     if(pf.includes('vrbo')||pf.includes('abritel')) setDiff('f_diffusion_vrbo',true);
   }
-  const prop=await ensureProprioFromMandat(d);
-  if(prop){ const sel=document.getElementById('f_proprietaire_id'); if(sel){ if(!sel.querySelector('option[value="'+prop.id+'"]')){const o=document.createElement('option');o.value=prop.id;o.textContent=prop.nom;sel.appendChild(o);} sel.value=prop.id; } }
-  const z=document.getElementById('mandatPickZone'); if(z) z.innerHTML='<div class="phnote" style="color:#2a7d2a;font-size:12px">✅ Fiche pré-remplie depuis le mandat : '+esc(d.bien_nom||m.fichier_pdf||'')+'. Complétez les champs manquants puis Enregistrez.</div>';
+  const pr=await ensureProprioFromMandat(d);
+  let propTxt='';
+  if(pr&&pr.rec){
+    const prop=pr.rec;
+    const sel=document.getElementById('f_proprietaire_id');
+    if(sel){ if(!sel.querySelector('option[value="'+prop.id+'"]')){const o=document.createElement('option');o.value=prop.id;o.textContent=prop.nom;sel.appendChild(o);} sel.value=prop.id; }
+    const verbe=pr.existed?'complété':'créé';
+    propTxt='<br>👤 Propriétaire '+verbe+' : <b>'+esc(prop.nom)+'</b>'+(pr.filled.length?' — rempli : '+esc(pr.filled.join(', ')):' (déjà complet)');
+  }
+  const z=document.getElementById('mandatPickZone');
+  if(z) z.innerHTML='<div class="phnote" style="color:#2a7d2a;font-size:12px">✅ Fiche bien pré-remplie depuis le mandat : <b>'+esc(d.bien_nom||m.fichier_pdf||'')+'</b>.'+propTxt+'<br>Vérifiez / complétez (détail du propriétaire dans l\'onglet Propriétaires), puis Enregistrez.</div>';
   if(typeof toast==='function') toast('Fiche pré-remplie depuis le mandat');
 }
 
