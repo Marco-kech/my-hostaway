@@ -810,7 +810,7 @@ const MODULES = {
       ["__s1","Informations générales",{section:1}],
       ["nom","Nom de l'annonce",{req:1}],
       ["type","Type de bien",{opts:["Appartement","Villa","Riad","Studio","Maison","Chambre"]}],
-      ["proprietaire_id","Propriétaire",{ref:"proprietaire",quickAdd:1}],
+      ["proprietaire_id","Propriétaire",{ref:"proprietaire",quickAdd:"proprietaires_liste"}],
       ["commission_prestation_pct","Conciergerie : commission sur les services vendus par le propriétaire (%)",{type:"number",def:20,req:1}],
       ["statut","Statut",{opts:["en_ligne","masque","brouillon"],def:"en_ligne"}],
       ["proprete","État de propreté",{opts:["propre","en_nettoyage","a_nettoyer"],def:"propre"}],
@@ -2533,21 +2533,32 @@ function refName(table,id){
   return esc(r.nom||r.id.slice(0,6));
 }
 function invalidate(table){ delete state.opts[table]; }
-/* Création rapide d'un propriétaire (ou autre ref) directement depuis une fiche */
-function qaToggle(key){const b=document.getElementById('qa_'+key);if(b)b.style.display=(b.style.display==='none'?'block':'none');}
-async function qaCreate(key,ref){
-  const nomEl=document.getElementById('qa_'+key+'_nom');const m=document.getElementById('qa_'+key+'_m');
-  const nom=((nomEl&&nomEl.value)||'').trim();
-  if(!nom){if(m)m.textContent='Nom requis';return;}
-  const email=((document.getElementById('qa_'+key+'_email')||{}).value||'').trim()||null;
-  const tel=((document.getElementById('qa_'+key+'_tel')||{}).value||'').trim()||null;
-  const {data,error}=await sb.from(ref).insert({tenant_id:state.tenant.id,nom:nom,email:email,tel:tel}).select().single();
-  if(error){if(m)m.textContent='Erreur: '+error.message;return;}
-  invalidate(ref);await loadOpts(ref);
-  const sel=document.getElementById('f_'+key);
-  if(sel){const opt=document.createElement('option');opt.value=data.id;opt.textContent=data.nom;sel.appendChild(opt);sel.value=data.id;}
-  const b=document.getElementById('qa_'+key);if(b)b.style.display='none';
-  if(typeof toast==='function')toast('Propriétaire créé : '+data.nom);
+/* Création d'un enregistrement lié (ex. propriétaire) via sa FICHE COMPLÈTE,
+   sans perdre la fiche en cours : on mémorise les valeurs saisies, on ouvre
+   la fiche complète du module lié, et au retour on restaure + sélectionne le nouvel enregistrement. */
+async function addRefFull(key, moduleName, ref){
+  // 1. Mémoriser les valeurs en cours de la fiche ouverte (bien, etc.)
+  const snap={};
+  document.querySelectorAll('#dlg [id^="f_"]').forEach(function(el){ snap[el.id]=(el.type==='checkbox'?el.checked:el.value); });
+  const back = state._of ? {k:state._of.k, row:state._of.row} : null;
+  // 2. Ouvrir la fiche complète du module lié, avec un callback au moment de l'enregistrement
+  await openForm(moduleName, {}, { onSaved: async function(res){
+    const d = res && res.data;
+    const newId = Array.isArray(d) ? (d[0]&&d[0].id) : (d&&d.id);
+    // 3. Revenir à la fiche précédente et restaurer les valeurs saisies
+    if(back){ await openForm(back.k, back.row); }
+    Object.keys(snap).forEach(function(id){ const el=document.getElementById(id); if(el){ if(el.type==='checkbox') el.checked=snap[id]; else el.value=snap[id]; } });
+    // 4. Rafraîchir la liste déroulante et sélectionner le nouvel enregistrement
+    invalidate(ref); await loadOpts(ref);
+    const sel=document.getElementById('f_'+key);
+    if(sel){
+      if(newId && !sel.querySelector('option[value="'+newId+'"]')){
+        const rec=(state.opts[ref]||[]).find(function(x){return x.id===newId;});
+        const o=document.createElement('option'); o.value=newId; o.textContent=(rec&&rec.nom)||'Nouveau'; sel.appendChild(o);
+      }
+      if(newId) sel.value=newId;
+    }
+  }});
 }
 
 /* ---------- LIST ---------- */
@@ -2853,11 +2864,12 @@ function jaReadValues(divId,fieldKey){
   });
 }
 
-async function openForm(k,row){
+async function openForm(k,row,opts){
   const m=MODULES[k];
   if(k==="depense"||k==="depenses_auto"){try{await chargerCatDep();}catch(e){}}
   await Promise.all([...new Set(m.fields.filter(f=>f[2]&&f[2].ref).map(f=>f[2].ref))].map(loadOpts));
   row=row||{};
+  state._of={k:k,row:row};
   const P=row.parametres||{};
   const gv=(key,o)=> o.p ? P[key] : row[key];
   const body=m.fields.map(f=>{
@@ -2894,7 +2906,7 @@ async function openForm(k,row){
       inp=`<select id="f_${key}"><option value="">—</option>`+list.map(x=>{
         const lab=o.ref==="reservation"?(refName("bien",x.bien_id)+" · "+fdate(x.arrivee)):(x.nom||x.id.slice(0,8));
         return `<option value="${x.id}" ${v===x.id?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
-      if(o.quickAdd){inp+=`<button type="button" class="btn o" style="margin-left:6px;padding:3px 9px;font-size:12px" onclick="qaToggle('${key}')">+ Nouveau</button><div id="qa_${key}" style="display:none;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fafafa"><input id="qa_${key}_nom" placeholder="Nom du propriétaire *" style="width:100%;margin-bottom:6px"><input id="qa_${key}_email" placeholder="E-mail (optionnel)" style="width:100%;margin-bottom:6px"><input id="qa_${key}_tel" placeholder="Téléphone (optionnel)" style="width:100%;margin-bottom:6px"><button type="button" class="btn" style="padding:4px 10px" onclick="qaCreate('${key}','${o.ref}')">Créer</button> <span id="qa_${key}_m" class="muted" style="font-size:12px"></span></div>`;}
+      if(o.quickAdd){const _mod=(o.quickAdd===true?o.ref:o.quickAdd);inp+=`<button type="button" class="btn o" style="margin-left:6px;padding:3px 9px;font-size:12px" onclick="addRefFull('${key}','${_mod}','${o.ref}')">+ Nouveau</button>`;}
     }else if(o.multi){
       const arr=Array.isArray(v)?v:[];
       inp=`<div class="chk">`+o.opts.map((op,i)=>`<label><input type="checkbox" id="f_${key}__${i}" ${arr.includes(op)?"checked":""}>${esc(op)}</label>`).join("")+`</div>`;
@@ -3005,8 +3017,8 @@ async function openForm(k,row){
     }
     $("#fSave").disabled=true;
     let res;
-    if(row.id) res=await sb.from(m.table).update(d).eq("id",row.id);
-    else res=await sb.from(m.table).insert(d);
+    if(row.id) res=await sb.from(m.table).update(d).eq("id",row.id).select();
+    else res=await sb.from(m.table).insert(d).select();
     $("#fSave").disabled=false;
     if(res.error){$("#fErr").textContent=res.error.message;return;}
     if(chgAnnonce){try{const rt=await sb.from('tache').update({bien_id:d.bien_id}).eq('reservation_id',row.id).in('statut',['a_faire','accepte','en_cours']);if(rt.error)toast('Réservation déplacée, mais tâches non basculées : '+rt.error.message);}catch(e){}invalidate('tache');}
@@ -3017,6 +3029,7 @@ async function openForm(k,row){
           if(rid){await sb.from('reservation').update({unite_id:uid}).eq('id',rid);toast('Chambre attribuée : '+uid.slice(0,8));}}}catch(e){}
     }
     invalidate(m.table); fermer(); toast("Enregistré"); logAction(row.id?'modification':'creation',m.table,null,m.add||m.table);
+    if(opts&&opts.onSaved){try{await opts.onSaved(res);}catch(e){console.warn('onSaved',e);} return;}
     /* --- Auto-sync Beds24 : créer ou mettre à jour la propriété dans Beds24 --- */
     if(m.table==='bien'){
       const bienId=row.id||(Array.isArray(res.data)?res.data[0]?.id:res.data?.id);
