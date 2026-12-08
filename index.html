@@ -2947,7 +2947,7 @@ async function openForm(k,row,opts){
   $("#fSave").onclick=async()=>{
     const d={}; const params={...(row.parametres||{})};
     for(const f of m.fields){const[key,,o]=f;
-      if(o.section)continue;
+      if(o.section||o.mandatBtn)continue;
       /* json_array → lire le tableau dynamique */
       if(o.type==='json_array'){ d[key]=jaReadValues('ja_'+key,key); continue; }
       /* Dotted keys → stocker dans l'objet parent */
@@ -2967,8 +2967,8 @@ async function openForm(k,row,opts){
       else { val=$("#f_"+key).value; if(val==="")val=null; if(val!=null&&o.type==="number")val=Number(val); if(val==="true")val=true; if(val==="false")val=false; }
       if(o.p) params[key]=val; else d[key]=val;
     }
-    const missing=m.fields.filter(f=>f[2]&&f[2].req).some(f=>{const o=f[2];const val=o.p?params[f[0]]:d[f[0]];return val==null||val==="";});
-    if(missing){$("#fErr").textContent="Remplissez les champs obligatoires (*).";return;}
+    const missingList=m.fields.filter(f=>f[2]&&f[2].req&&!f[2].section&&!f[2].mandatBtn).filter(f=>{const o=f[2];const val=o.p?params[f[0]]:d[f[0]];return val==null||val==="";}).map(f=>f[1]);
+    if(missingList.length){$("#fErr").textContent="Champs obligatoires manquants : "+missingList.join(", ");return;}
     if(Object.keys(params).length) d.parametres=params;
     if(m.valide){const msgV=m.valide(d);if(msgV){$("#fErr").textContent=msgV;return;}}
     d.tenant_id=state.tenant.id;
