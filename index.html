@@ -807,6 +807,7 @@ const MODULES = {
   biens:{title:"Biens",add:"Ajouter un bien",table:"bien",
     cols:[["nom","Nom",(v,r)=>{let n=r&&r.type_unite==='enfant'?'<span class="muted" style="padding-left:18px">↳ '+esc(v)+'</span>':(r&&r.type_unite==='parent'?'<strong>'+esc(v)+'</strong>':esc(v));const tags=(r?._etiquettes||[]);if(tags.length){n+='<br>'+tags.map(e=>`<span style="background:${esc(e.couleur||'#C9A227')}22;color:${esc(e.couleur||'#C9A227')};border:1px solid ${esc(e.couleur||'#C9A227')}44;padding:1px 6px;border-radius:10px;font-size:10px">${esc(e.nom)}</span>`).join(' ');}return n;}],["id","Réf",v=>'<span class="muted" style="font-size:11px">'+esc(String(v||'').slice(0,8))+'</span>'],["type","Type"],["type_unite","Unité",v=>pill(v)],["parametres","Emplacement",v=>{const p=v||{};const loc=[p.ville,p.pays].filter(Boolean).join(', ');return loc?esc(loc):'<span class="muted">—</span>';}],["capacite","Capacité"],["prix_nuit_base","Prix/nuit",v=>money(v)],["statut","Statut",v=>pill(v)],["proprete","Propreté",v=>pill(v)]],
     fields:[
+      ["__mandatbtn","Pré-remplir depuis un mandat",{mandatBtn:1}],
       ["__s1","Informations générales",{section:1}],
       ["nom","Nom de l'annonce",{req:1}],
       ["type","Type de bien",{opts:["Appartement","Villa","Riad","Studio","Maison","Chambre"]}],
@@ -1316,6 +1317,7 @@ const RUBRIQUES=[
     ["lang","Langues",{paramlangues:1}],
     ["integ","Intégrations",{emailcfg:1}],
     ["whatsapp","WhatsApp Business",{whatsappcfg:1}],
+    ["mandats","Passerelle Mandats",{mandatscfg:1}],
     ["sms","SMS",{smscfg:1}],
     ["webhook","Webhooks",{webhooks:1}],
     ["api","API",{apikeys:1}],
@@ -1967,6 +1969,7 @@ function goRub(rk,sk){
   if(t.rapportmensuel)return renderRapportMensuel();
   if(t.importtarifs)return renderImportTarifs();
   if(t.whatsappcfg)return renderWhatsappConfig();
+  if(t.mandatscfg)return renderMandatsConfig();
   if(t.smscfg)return renderSmsConfig();
   if(t.aboutapp)return renderAbout();
   if(t.assurance)return renderAssurance();
@@ -2875,6 +2878,7 @@ async function openForm(k,row,opts){
   const body=m.fields.map(f=>{
     const[key,label,o]=f;
     if(o.section) return `<div class="fsec">${esc(label)}</div>`;
+    if(o.mandatBtn){ return row.id?'' : `<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #C9A227;background:#C9A22712;color:#14352A;font-weight:600" onclick="prefillFromMandat()">📋 Pré-remplir depuis un mandat (conciergerie)</button><div id="mandatPickZone" style="margin-top:8px"></div></div>`; }
     /* Support dotted keys: majoration_canaux.airbnb → row.majoration_canaux?.airbnb */
     const gvDot=(key,o)=>{
       if(key.includes('.')){const[parent,child]=key.split('.');const obj=o.p?P:row;return(obj[parent]||{})[child];}
@@ -3502,6 +3506,104 @@ async function renderWhatsappConfig(){
       else {$("#waOk").innerHTML='<span class="err">'+esc(JSON.stringify(r))+'</span>';}
     }catch(err){$("#waOk").innerHTML='<span class="err">Erreur : '+esc(err.message)+'</span>';}
   };
+}
+
+/* ---------- PASSERELLE MANDATS (DPM Conciergerie, lecture seule) ---------- */
+async function renderMandatsConfig(){
+  const v=await reglGet("mandats")||{};
+  const configured=v.site_url&&v.user&&v.app_password;
+  $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Passerelle Mandats — DPM Conciergerie</h3></div>
+    <div style="padding:16px">
+      <div class="phnote" style="margin-bottom:12px">Permet de pré-remplir une fiche bien à partir d'un mandat saisi dans vos documents internes (site DPM Conciergerie). <b>Lecture seule</b> — rien n'est modifié côté mandats.</div>
+      <div class="field"><label>URL du site conciergerie</label><input id="mdUrl" value="${esc(v.site_url||'https://dpmconciergerie-group.com')}" placeholder="https://dpmconciergerie-group.com"></div>
+      <div class="field"><label>Identifiant WordPress</label><input id="mdUser" value="${esc(v.user||'')}" placeholder="Votre identifiant du site (ex: Amelconcierge)"></div>
+      <div class="field"><label>Mot de passe d'application</label><input id="mdPass" type="password" value="${esc(v.app_password||'')}" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx">
+        <div class="phnote" style="font-size:11px;margin-top:4px">Généré dans WordPress → Utilisateurs → Profil → « Mots de passe d'application ». Collez-le ici (les espaces sont acceptés).</div></div>
+      <div class="field"><label>Statut</label><div id="mdStatus" style="padding:8px;background:${configured?'#e8f5e9':'#fff3e0'};border-radius:8px;font-size:13px">${configured?'✅ Configuré':'⏳ En attente de configuration'}</div></div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn g" id="mdSave">Enregistrer</button>
+        <button class="btn" id="mdTest" ${configured?'':'disabled'}>📡 Tester (lister les mandats)</button>
+        <span class="ok" id="mdOk"></span>
+      </div>
+    </div></div>`;
+  document.getElementById("mdSave").onclick=async()=>{
+    const val={site_url:(($("#mdUrl").value)||'').trim().replace(/\/+$/,''),user:(($("#mdUser").value)||'').trim(),app_password:(($("#mdPass").value)||'').trim()};
+    const e=await reglSet("mandats",val); if(e){$("#mdOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}
+    $("#mdOk").textContent="Enregistré ✓"; toast("Passerelle Mandats enregistrée"); renderMandatsConfig();
+  };
+  const tb=document.getElementById("mdTest");
+  if(tb) tb.onclick=async()=>{
+    $("#mdOk").textContent="Vérification…";
+    const r=await mandatsList();
+    if(r&&r.ok){ const n=(r.mandats||[]).length; $("#mdOk").innerHTML='<span style="color:green">✅ '+n+' mandat(s) accessible(s)</span>'; }
+    else { $("#mdOk").innerHTML='<span class="err">'+esc((r&&r.error)||'Erreur')+'</span>'; }
+  };
+}
+/* Récupère la liste des mandats via la RPC Postgres (pont lecture seule vers l'API WordPress) */
+async function mandatsList(){
+  try{
+    const {data,error}=await sb.rpc('mandats_list',{p_tenant_id:state.tenant.id});
+    if(error) return {ok:false,error:error.message};
+    return data||{ok:false,error:'Réponse vide'};
+  }catch(e){ return {ok:false,error:e.message}; }
+}
+/* Bouton « Pré-remplir depuis un mandat » : affiche la liste directement dans la fiche bien */
+async function prefillFromMandat(){
+  const z=document.getElementById('mandatPickZone'); if(!z) return;
+  z.innerHTML='<span class="muted" style="font-size:12px">Chargement des mandats…</span>';
+  const r=await mandatsList();
+  if(!r||!r.ok){ z.innerHTML='<div class="phnote" style="color:#b00000;font-size:12px">⚠ '+esc((r&&r.error)||'Erreur')+' — vérifiez la configuration dans Paramètres › Passerelle Mandats.</div>'; return; }
+  const list=r.mandats||[];
+  if(!list.length){ z.innerHTML='<div class="phnote" style="font-size:12px">Aucun mandat trouvé.</div>'; return; }
+  window._mandatsCache=list;
+  z.innerHTML='<div style="border:1px solid var(--line);border-radius:8px;overflow:hidden">'+list.map((m,i)=>{
+    const d=m.data||{}; const titre=d.bien_nom||d.nom||m.fichier_pdf||('Mandat '+(i+1)); const sous=[d.nom||d.signataire,d.bien_adresse].filter(Boolean).join(' · ');
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)"><div><strong style="font-size:13px">'+esc(titre)+'</strong><div class="muted" style="font-size:11px">'+esc(sous)+'</div></div><button type="button" class="btn sm" data-mi="'+i+'">Choisir</button></div>';
+  }).join('')+'</div>';
+  z.querySelectorAll('button[data-mi]').forEach(b=>{ b.onclick=()=>applyMandat(window._mandatsCache[Number(b.dataset.mi)]); });
+}
+/* Crée ou retrouve le propriétaire à partir des données du mandat */
+async function ensureProprioFromMandat(d){
+  const nom=((d.nom||d.signataire||'')+'').trim();
+  const email=((d.email||'')+'').trim();
+  if(!nom && !email) return null;
+  await loadOpts('proprietaire');
+  const existing=(state.opts.proprietaire||[]).find(p=> (email&&p.email&&p.email.toLowerCase()===email.toLowerCase()) || (nom&&p.nom&&p.nom.toLowerCase()===nom.toLowerCase()));
+  if(existing) return existing;
+  const ins={tenant_id:state.tenant.id, nom:nom||email, email:email||null, tel:((d.tel||'')+'').trim()||null, adresse:((d.adresse||'')+'').trim()||null, commission_pct:(d.taux?Number(d.taux):null)};
+  const {data,error}=await sb.from('proprietaire').insert(ins).select().single();
+  if(error){ console.warn('proprio mandat',error); return null; }
+  invalidate('proprietaire'); await loadOpts('proprietaire');
+  return data;
+}
+/* Recopie les champs du mandat dans la fiche bien ouverte */
+async function applyMandat(m){
+  if(!m) return;
+  const d=m.data||{};
+  const setF=(id,val)=>{ const el=document.getElementById(id); if(el && val!=null && val!=='') el.value=val; };
+  setF('f_nom', d.bien_nom||'');
+  setF('f_adresse', d.bien_adresse||'');
+  setF('f_description', d.description||'');
+  setF('f_capacite', d.capacite||'');
+  setF('f_frais_menage', d.frais_menage||'');
+  setF('f_caution', d.depot||'');
+  if(d.annulation_type) setF('f_politique_annulation', d.annulation_type);
+  if(d.taux) setF('f_commission_prestation_pct', d.taux);
+  const blob=(((d.bien_nom||'')+' '+(d.description||''))+'').toLowerCase();
+  const typeEl=document.getElementById('f_type');
+  if(typeEl){ let t=null; if(blob.includes('villa'))t='Villa'; else if(blob.includes('riad'))t='Riad'; else if(blob.includes('studio'))t='Studio'; else if(blob.includes('appart')||/\bt[1-5]\b/.test(blob))t='Appartement'; if(t)typeEl.value=t; }
+  if(/marrakech/i.test((d.bien_adresse||'')+'')) setF('f_ville','Marrakech');
+  const pf=((d.plateformes||'')+'').toLowerCase();
+  if(pf){
+    const setDiff=(id,on)=>{const el=document.getElementById(id); if(el) el.value=(on?'oui':'non');};
+    setDiff('f_diffusion_airbnb', pf.includes('airbnb'));
+    setDiff('f_diffusion_booking', pf.includes('booking'));
+    if(pf.includes('vrbo')||pf.includes('abritel')) setDiff('f_diffusion_vrbo',true);
+  }
+  const prop=await ensureProprioFromMandat(d);
+  if(prop){ const sel=document.getElementById('f_proprietaire_id'); if(sel){ if(!sel.querySelector('option[value="'+prop.id+'"]')){const o=document.createElement('option');o.value=prop.id;o.textContent=prop.nom;sel.appendChild(o);} sel.value=prop.id; } }
+  const z=document.getElementById('mandatPickZone'); if(z) z.innerHTML='<div class="phnote" style="color:#2a7d2a;font-size:12px">✅ Fiche pré-remplie depuis le mandat : '+esc(d.bien_nom||m.fichier_pdf||'')+'. Complétez les champs manquants puis Enregistrez.</div>';
+  if(typeof toast==='function') toast('Fiche pré-remplie depuis le mandat');
 }
 
 /* ---------- FONCTIONS WHATSAPP GREEN API ---------- */
