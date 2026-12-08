@@ -902,9 +902,21 @@ const MODULES = {
       ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
       ["beds24_prop_id","ID Beds24 (auto-rempli à la création)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["diffusion_airbnb","Diffuser sur Airbnb",{opts:["oui","non"],def:"oui",p:1}],
+      ["compte_airbnb","↳ Compte Airbnb utilisé",{ref:"compte_ota",filter:{canal:"airbnb"},p:1}],
       ["diffusion_booking","Diffuser sur Booking.com",{opts:["oui","non"],def:"oui",p:1}],
+      ["compte_booking","↳ Compte Booking utilisé",{ref:"compte_ota",filter:{canal:"booking"},p:1}],
       ["diffusion_vrbo","Diffuser sur VRBO",{opts:["oui","non"],def:"oui",p:1}],
+      ["compte_vrbo","↳ Compte VRBO utilisé",{ref:"compte_ota",filter:{canal:"vrbo"},p:1}],
       ["diffusion_site","Diffuser sur site DPM",{opts:["oui","non"],def:"oui",p:1}]]},
+  comptes_ota:{title:"Comptes OTA",add:"Ajouter un compte OTA",table:"compte_ota",
+    cols:[["nom","Nom"],["canal","Plateforme",v=>pill(v)],["proprietaire_id","Propriétaire",v=>v?refName("proprietaire",v):'<span class="muted">—</span>'],["identifiant_compte","Identifiant"],["reference_beds24","Réf. Beds24"],["actif","Actif",v=>v?pill("actif"):pill("inactif")]],
+    fields:[["nom","Nom du compte (ex. « Hôtel Atlas — Booking »)",{req:1}],
+      ["canal","Plateforme",{opts:["airbnb","booking","vrbo","expedia","agoda","trip","google","autre"],def:"booking",req:1}],
+      ["proprietaire_id","Propriétaire rattaché (optionnel)",{ref:"proprietaire"}],
+      ["identifiant_compte","Identifiant côté plateforme (hotel id, username…)",{}],
+      ["reference_beds24","Référence Beds24 (remplie au branchement)",{}],
+      ["notes","Notes",{long:1}],
+      ["actif","Actif",{opts:["true","false"],def:"true"}]]},
   reservations:{title:"Réservations",add:"Nouvelle réservation",table:"reservation",
     cols:[["bien_id","Bien",v=>refName("bien",v)],["voyageur_id","Voyageur",(v,r)=>{
       if(!v)return'—';const voy=(state.opts.voyageur||[]).find(x=>x.id===v);if(!voy)return'…';
@@ -1244,6 +1256,7 @@ const RUBRIQUES=[
     ["dyn","Tarification dynamique",{tarifdyn:1}],
     ["minnuits","Minimum de nuits",{minnuits:1}]]},
   {k:"gcanaux",label:"Gestionnaire de canaux",icon:"⇄",subs:[
+    ["comptes","Comptes OTA",{m:"comptes_ota"}],
     ["liste","Canaux connectés",{m:"canaux"}],
     ["carte","Carte des annonces",{canauxcarte:1}],
     ["ical","Synchronisation iCal",{icalsync:1}],
@@ -2860,7 +2873,8 @@ async function openForm(k,row){
       tbl+=`<button class="btn o" style="margin-top:4px;font-size:12px" onclick="jaAddRow('${fid}','${key}')">${esc(o.label_add||'+ Ajouter')}</button></div>`;
       inp=tbl;
     }else if(o.ref){
-      const list=state.opts[o.ref]||[];
+      let list=state.opts[o.ref]||[];
+      if(o.filter){list=list.filter(x=>Object.keys(o.filter).every(k2=>x[k2]===o.filter[k2]));}
       inp=`<select id="f_${key}"><option value="">—</option>`+list.map(x=>{
         const lab=o.ref==="reservation"?(refName("bien",x.bien_id)+" · "+fdate(x.arrivee)):(x.nom||x.id.slice(0,8));
         return `<option value="${x.id}" ${v===x.id?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
