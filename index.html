@@ -10560,5 +10560,55 @@ async function renderSerrHist(){
 init();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
+<script>
+/* ---------- Dictée vocale globale (Web Speech API) ----------
+   Micro flottant qui écrit dans le champ texte actif (inputs texte + textarea), en français. */
+(function(){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var SEL = 'input[type="text"],input[type="search"],input[type="email"],input[type="tel"],input[type="url"],input:not([type]),textarea';
+  var lastField=null, rec=null, listening=false;
+  function dictable(el){ return !!(el && el.matches && el.matches(SEL) && !el.disabled && !el.readOnly); }
+  document.addEventListener('focusin', function(e){ if(dictable(e.target)) lastField=e.target; });
+  var css=document.createElement('style');
+  css.textContent='@keyframes dictpulse{0%{box-shadow:0 0 0 0 rgba(163,58,42,.5)}70%{box-shadow:0 0 0 14px rgba(163,58,42,0)}100%{box-shadow:0 0 0 0 rgba(163,58,42,0)}}#dictMic:hover{transform:scale(1.06)}';
+  document.head.appendChild(css);
+  var btn=document.createElement('button');
+  btn.id='dictMic'; btn.type='button'; btn.title='Dicter : cliquez dans un champ texte puis sur le micro';
+  btn.setAttribute('aria-label','Dictée vocale'); btn.textContent='🎤';
+  btn.style.cssText='position:fixed;right:18px;bottom:18px;z-index:99999;width:54px;height:54px;border-radius:50%;border:1px solid #C9A227;background:#14352A;color:#C9A227;font-size:23px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;transition:transform .1s;line-height:1';
+  function setState(on){ listening=on; btn.style.background=on?'#A33A2A':'#14352A'; btn.style.color=on?'#fff':'#C9A227'; btn.style.animation=on?'dictpulse 1.1s infinite':''; btn.title=on?'Dictée en cours — cliquez pour arrêter':'Dicter : cliquez dans un champ texte puis sur le micro'; }
+  function insertText(el,text){
+    if(!el||!text) return;
+    try{
+      var s=el.selectionStart, e=el.selectionEnd;
+      if(typeof s==='number' && typeof e==='number'){
+        var v=el.value||'', pre=v.slice(0,s), post=v.slice(e);
+        var sep=(pre && !/\s$/.test(pre))?' ':'';
+        el.value=pre+sep+text+post;
+        var np=(pre+sep+text).length; try{el.setSelectionRange(np,np);}catch(_){}
+      } else { el.value=(el.value?el.value+' ':'')+text; }
+    }catch(_){ el.value=(el.value?el.value+' ':'')+text; }
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function start(){
+    if(!SR){ if(typeof toast==='function')toast('Dictée non supportée par ce navigateur (utilisez Chrome)'); return; }
+    var target=lastField||(dictable(document.activeElement)?document.activeElement:null);
+    if(!target){ if(typeof toast==='function')toast('Cliquez d’abord dans un champ texte, puis sur le micro'); return; }
+    try{
+      rec=new SR(); rec.lang='fr-FR'; rec.interimResults=false; rec.continuous=true; rec.maxAlternatives=1;
+      rec.onresult=function(ev){ for(var i=ev.resultIndex;i<ev.results.length;i++){ if(ev.results[i].isFinal){ insertText(target,(ev.results[i][0].transcript||'').trim()); } } };
+      rec.onerror=function(ev){ if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){ if(typeof toast==='function')toast('Micro refusé — autorisez le micro pour ce site dans Chrome'); setState(false);} else if(ev.error==='no-speech'){ /* on laisse tourner */ } };
+      rec.onend=function(){ if(listening){ try{rec.start();}catch(_){ setState(false); } } };
+      rec.start(); setState(true); try{target.focus();}catch(_){}
+      if(typeof toast==='function')toast('🎤 Dictée activée — parlez');
+    }catch(_){ setState(false); }
+  }
+  function stop(){ var was=listening; setState(false); if(rec){ try{rec.stop();}catch(_){} rec=null; } if(was&&typeof toast==='function')toast('Dictée arrêtée'); }
+  btn.addEventListener('click', function(){ listening?stop():start(); });
+  function mount(){ if(document.body && !document.getElementById('dictMic')) document.body.appendChild(btn); }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',mount); else mount();
+})();
+</script>
 </body>
 </html>
