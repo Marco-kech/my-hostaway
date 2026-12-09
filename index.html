@@ -2979,6 +2979,9 @@ async function openForm(k,row,opts){
     else if(o.liste){ inp=`<input id="f_${key}" value="${esc(Array.isArray(v)?v.join(", "):"")}" placeholder="Séparés par des virgules">`; }
     else if(o.long){ inp=`<textarea id="f_${key}" rows="3">${esc(v||"")}</textarea>`; }
     else { inp=`<input id="f_${key}" type="${o.type||"text"}" value="${v!=null?esc(v):(o.def!=null?o.def:"")}" ${o.req?"required":""}>`; }
+    const _textType=(!o.type||["text","email","tel","search","url"].includes(o.type));
+    const _dict = !o.section && !o.mandatBtn && !o.mapPicker && !o.opts && !o.ref && !o.multi && !o.file && !o.horaires && !o.interloc && !o.liste && !key.includes('.') && (o.long || _textType);
+    if(_dict){ return `<div class="field"><label>${esc(label)}${o.req?" *":""}</label><div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
     return `<div class="field"><label>${esc(label)}${o.req?" *":""}</label>${inp}</div>`;
   });
   ouvrir(`<div class="h"><h3>${row.id?"Modifier":m.add}</h3><button class="x" onclick="fermer()">×</button></div>
@@ -10619,54 +10622,51 @@ init();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
 <script>
-/* ---------- Dictée vocale globale (Web Speech API) ----------
-   Micro flottant qui écrit dans le champ texte actif (inputs texte + textarea), en français. */
+/* ---------- Dictée vocale par champ (Web Speech API) ---------- */
 (function(){
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var SEL = 'input[type="text"],input[type="search"],input[type="email"],input[type="tel"],input[type="url"],input:not([type]),textarea';
-  var lastField=null, rec=null, listening=false;
-  function dictable(el){ return !!(el && el.matches && el.matches(SEL) && !el.disabled && !el.readOnly); }
-  document.addEventListener('focusin', function(e){ if(dictable(e.target)) lastField=e.target; });
-  var css=document.createElement('style');
-  css.textContent='@keyframes dictpulse{0%{box-shadow:0 0 0 0 rgba(163,58,42,.5)}70%{box-shadow:0 0 0 14px rgba(163,58,42,0)}100%{box-shadow:0 0 0 0 rgba(163,58,42,0)}}#dictMic:hover{transform:scale(1.06)}';
-  document.head.appendChild(css);
-  var btn=document.createElement('button');
-  btn.id='dictMic'; btn.type='button'; btn.title='Dicter : cliquez dans un champ texte puis sur le micro';
-  btn.setAttribute('aria-label','Dictée vocale'); btn.textContent='🎤';
-  btn.style.cssText='position:fixed;right:18px;bottom:18px;z-index:99999;width:54px;height:54px;border-radius:50%;border:1px solid #C9A227;background:#14352A;color:#C9A227;font-size:23px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;transition:transform .1s;line-height:1';
-  function setState(on){ listening=on; btn.style.background=on?'#A33A2A':'#14352A'; btn.style.color=on?'#fff':'#C9A227'; btn.style.animation=on?'dictpulse 1.1s infinite':''; btn.title=on?'Dictée en cours — cliquez pour arrêter':'Dicter : cliquez dans un champ texte puis sur le micro'; }
-  function insertText(el,text){
-    if(!el||!text) return;
-    try{
-      var s=el.selectionStart, e=el.selectionEnd;
-      if(typeof s==='number' && typeof e==='number'){
-        var v=el.value||'', pre=v.slice(0,s), post=v.slice(e);
-        var sep=(pre && !/\s$/.test(pre))?' ':'';
-        el.value=pre+sep+text+post;
-        var np=(pre+sep+text).length; try{el.setSelectionRange(np,np);}catch(_){}
-      } else { el.value=(el.value?el.value+' ':'')+text; }
-    }catch(_){ el.value=(el.value?el.value+' ':'')+text; }
-    el.dispatchEvent(new Event('input',{bubbles:true}));
-    el.dispatchEvent(new Event('change',{bubbles:true}));
-  }
-  function start(){
-    if(!SR){ if(typeof toast==='function')toast('Dictée non supportée par ce navigateur (utilisez Chrome)'); return; }
-    var target=lastField||(dictable(document.activeElement)?document.activeElement:null);
-    if(!target){ if(typeof toast==='function')toast('Cliquez d’abord dans un champ texte, puis sur le micro'); return; }
-    try{
-      rec=new SR(); rec.lang='fr-FR'; rec.interimResults=false; rec.continuous=true; rec.maxAlternatives=1;
-      rec.onresult=function(ev){ for(var i=ev.resultIndex;i<ev.results.length;i++){ if(ev.results[i].isFinal){ insertText(target,(ev.results[i][0].transcript||'').trim()); } } };
-      rec.onerror=function(ev){ if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){ if(typeof toast==='function')toast('Micro refusé — autorisez le micro pour ce site dans Chrome'); setState(false);} else if(ev.error==='no-speech'){ /* on laisse tourner */ } };
-      rec.onend=function(){ if(listening){ try{rec.start();}catch(_){ setState(false); } } };
-      rec.start(); setState(true); try{target.focus();}catch(_){}
-      if(typeof toast==='function')toast('🎤 Dictée activée — parlez');
-    }catch(_){ setState(false); }
-  }
-  function stop(){ var was=listening; setState(false); if(rec){ try{rec.stop();}catch(_){} rec=null; } if(was&&typeof toast==='function')toast('Dictée arrêtée'); }
-  btn.addEventListener('click', function(){ listening?stop():start(); });
-  function mount(){ if(document.body && !document.getElementById('dictMic')) document.body.appendChild(btn); }
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',mount); else mount();
+  var st=document.createElement('style');
+  st.textContent='@keyframes dictpulse{0%{box-shadow:0 0 0 0 rgba(163,58,42,.5)}70%{box-shadow:0 0 0 10px rgba(163,58,42,0)}100%{box-shadow:0 0 0 0 rgba(163,58,42,0)}}'
+    +'.inpwrap{display:flex;gap:6px;align-items:flex-start}'
+    +'.inpwrap>input,.inpwrap>textarea{flex:1;min-width:0}'
+    +'.micf{flex:0 0 auto;width:34px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg,#fff);color:var(--ink,#14352A);cursor:pointer;font-size:15px;line-height:1;padding:0}'
+    +'.micf:hover{border-color:var(--gold,#C9A227)}'
+    +'.micf.dicton{background:#A33A2A;color:#fff;border-color:#A33A2A;animation:dictpulse 1.1s infinite}';
+  document.head.appendChild(st);
 })();
+function dictField(fieldId, btn){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ if(typeof toast==='function')toast('Dictée non supportée — utilisez Google Chrome'); return; }
+  var el=document.getElementById(fieldId); if(!el) return;
+  if(window.__dictRec){
+    var sameBtn=(window.__dictBtn===btn);
+    try{window.__dictRec.onend=null;window.__dictRec.stop();}catch(_){}
+    window.__dictRec=null;
+    if(window.__dictBtn){ window.__dictBtn.classList.remove('dicton'); window.__dictBtn.textContent='🎤'; }
+    window.__dictBtn=null;
+    if(sameBtn) return;
+  }
+  var rec=new SR(); rec.lang='fr-FR'; rec.interimResults=false; rec.continuous=true; rec.maxAlternatives=1;
+  window.__dictRec=rec; window.__dictBtn=btn;
+  btn.classList.add('dicton'); btn.textContent='⏹';
+  rec.onresult=function(ev){
+    var txt=''; for(var i=ev.resultIndex;i<ev.results.length;i++){ if(ev.results[i].isFinal) txt+=ev.results[i][0].transcript+' '; }
+    txt=(txt||'').trim(); if(!txt) return;
+    try{
+      var s=el.selectionStart,e=el.selectionEnd;
+      if(typeof s==='number'&&typeof e==='number'){ var v=el.value||'',pre=v.slice(0,s),post=v.slice(e),sep=(pre&&!/\s$/.test(pre))?' ':''; el.value=pre+sep+txt+post; var np=(pre+sep+txt).length; try{el.setSelectionRange(np,np);}catch(_){ } }
+      else el.value=(el.value?el.value+' ':'')+txt;
+    }catch(_){ el.value=(el.value?el.value+' ':'')+txt; }
+    el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  rec.onerror=function(ev){
+    if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){ if(typeof toast==='function')toast('Micro bloqué — cliquez sur le 🔒 dans la barre d’adresse de Chrome et autorisez le micro pour ce site'); }
+    else if(ev.error==='no-speech'){ if(typeof toast==='function')toast('Rien entendu — réessayez'); }
+    else if(typeof toast==='function'){ toast('Dictée : '+ev.error); }
+  };
+  rec.onend=function(){ if(window.__dictBtn){ window.__dictBtn.classList.remove('dicton'); window.__dictBtn.textContent='🎤'; } if(window.__dictRec===rec){ window.__dictRec=null; window.__dictBtn=null; } };
+  try{ el.focus(); rec.start(); if(typeof toast==='function')toast('🎤 Parlez… (recliquez le micro pour arrêter)'); }
+  catch(_){ if(typeof toast==='function')toast('Impossible de démarrer la dictée'); btn.classList.remove('dicton'); btn.textContent='🎤'; window.__dictRec=null; window.__dictBtn=null; }
+}
 </script>
 </body>
 </html>
