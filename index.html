@@ -830,6 +830,7 @@ const MODULES = {
       ["code_postal","Code postal",{p:1}],
       ["latitude","Latitude GPS 🌐",{type:"number",placeholder:"ex: 31.6295"}],
       ["longitude","Longitude GPS 🌐",{type:"number",placeholder:"ex: -7.9811"}],
+      ["__map","Emplacement sur la carte",{mapPicker:1}],
       ["__s4","Capacité & surface",{section:1}],
       ["capacite","Voyageurs max",{type:"number"}],
       ["nb_chambres","Chambres",{type:"number"}],
@@ -2535,6 +2536,61 @@ function refName(table,id){
   return esc(r.nom||r.id.slice(0,6));
 }
 function invalidate(table){ delete state.opts[table]; }
+
+/* ---------- Carte de localisation du bien (Leaflet + OpenStreetMap, sans clé API) ---------- */
+let _leafletLoading=null, _bienMap=null, _bienMarker=null;
+function loadLeaflet(){
+  if(window.L) return Promise.resolve();
+  if(_leafletLoading) return _leafletLoading;
+  _leafletLoading=new Promise((resolve,reject)=>{
+    const css=document.createElement('link'); css.rel='stylesheet'; css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+    const js=document.createElement('script'); js.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+    js.onload=()=>resolve(); js.onerror=()=>reject(new Error('Leaflet indisponible'));
+    document.head.appendChild(js);
+  });
+  return _leafletLoading;
+}
+function setLatLng(lat,lng){
+  const la=document.getElementById('f_latitude'), lo=document.getElementById('f_longitude');
+  if(la){ la.value=Number(lat).toFixed(6); la.dispatchEvent(new Event('input',{bubbles:true})); la.dispatchEvent(new Event('change',{bubbles:true})); }
+  if(lo){ lo.value=Number(lng).toFixed(6); lo.dispatchEvent(new Event('input',{bubbles:true})); lo.dispatchEvent(new Event('change',{bubbles:true})); }
+}
+function _bienMarkerDrag(){ if(_bienMarker){ const p=_bienMarker.getLatLng(); setLatLng(p.lat,p.lng); } }
+async function initBienMap(){
+  const el=document.getElementById('f_map'); if(!el) return;
+  try{ await loadLeaflet(); }catch(e){ el.innerHTML='<div style="padding:12px;font-size:13px;color:#A33A2A">Carte indisponible (connexion). Vous pouvez saisir Latitude/Longitude à la main.</div>'; return; }
+  const la=parseFloat((document.getElementById('f_latitude')||{}).value), lo=parseFloat((document.getElementById('f_longitude')||{}).value);
+  const hasPt=!isNaN(la)&&!isNaN(lo);
+  const center=hasPt?[la,lo]:[31.6295,-7.9811];
+  const map=L.map(el).setView(center, hasPt?15:12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  _bienMarker=hasPt?L.marker(center,{draggable:true}).addTo(map):null;
+  if(_bienMarker) _bienMarker.on('dragend',_bienMarkerDrag);
+  map.on('click',(e)=>{
+    if(!_bienMarker){ _bienMarker=L.marker(e.latlng,{draggable:true}).addTo(map); _bienMarker.on('dragend',_bienMarkerDrag); }
+    else _bienMarker.setLatLng(e.latlng);
+    setLatLng(e.latlng.lat,e.latlng.lng);
+  });
+  _bienMap=map;
+  setTimeout(()=>{ try{map.invalidateSize();}catch(_){}}, 250);
+}
+async function mapGeocode(){
+  const q=((document.getElementById('mapSearch')||{}).value||'').trim() ||
+          [ (document.getElementById('f_adresse')||{}).value, (document.getElementById('f_ville')||{}).value, (document.getElementById('f_pays')||{}).value ].filter(Boolean).join(', ');
+  if(!q){ if(typeof toast==='function')toast('Tapez une adresse ou un lieu à rechercher'); return; }
+  try{
+    const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q),{headers:{'Accept':'application/json'}});
+    const j=await r.json();
+    if(!j||!j.length){ if(typeof toast==='function')toast('Lieu introuvable — placez le repère à la main sur la carte'); return; }
+    const lat=parseFloat(j[0].lat), lng=parseFloat(j[0].lon);
+    if(_bienMap){
+      _bienMap.setView([lat,lng],16);
+      if(_bienMarker) _bienMarker.setLatLng([lat,lng]); else { _bienMarker=L.marker([lat,lng],{draggable:true}).addTo(_bienMap); _bienMarker.on('dragend',_bienMarkerDrag); }
+    }
+    setLatLng(lat,lng);
+    if(typeof toast==='function')toast('Repère placé — ajustez si besoin');
+  }catch(e){ if(typeof toast==='function')toast('Recherche indisponible — placez le repère à la main'); }
+}
 /* Création d'un enregistrement lié (ex. propriétaire) via sa FICHE COMPLÈTE,
    sans perdre la fiche en cours : on mémorise les valeurs saisies, on ouvre
    la fiche complète du module lié, et au retour on restaure + sélectionne le nouvel enregistrement. */
@@ -2878,6 +2934,7 @@ async function openForm(k,row,opts){
     const[key,label,o]=f;
     if(o.section) return `<div class="fsec">${esc(label)}</div>`;
     if(o.mandatBtn){ return row.id?'' : `<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #C9A227;background:#C9A22712;color:#14352A;font-weight:600" onclick="prefillFromMandat()">📋 Pré-remplir depuis un mandat (conciergerie)</button><div id="mandatPickZone" style="margin-top:8px"></div></div>`; }
+    if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div></div>`; }
     /* Support dotted keys: majoration_canaux.airbnb → row.majoration_canaux?.airbnb */
     const gvDot=(key,o)=>{
       if(key.includes('.')){const[parent,child]=key.split('.');const obj=o.p?P:row;return(obj[parent]||{})[child];}
@@ -2927,6 +2984,7 @@ async function openForm(k,row,opts){
   ouvrir(`<div class="h"><h3>${row.id?"Modifier":m.add}</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b">${body.join("")}<div class="err" id="fErr"></div></div>
     <div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn" id="fSave">Enregistrer</button></div>`);
+  if(document.getElementById('f_map')) initBienMap();
   /* Auto-calcul prix réservation */
   if(m.table==='reservation'){
     const calcPrix=async()=>{
@@ -2947,7 +3005,7 @@ async function openForm(k,row,opts){
   $("#fSave").onclick=async()=>{
     const d={}; const params={...(row.parametres||{})};
     for(const f of m.fields){const[key,,o]=f;
-      if(o.section||o.mandatBtn)continue;
+      if(o.section||o.mandatBtn||o.mapPicker)continue;
       /* json_array → lire le tableau dynamique */
       if(o.type==='json_array'){ d[key]=jaReadValues('ja_'+key,key); continue; }
       /* Dotted keys → stocker dans l'objet parent */
