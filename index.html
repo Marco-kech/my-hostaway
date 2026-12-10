@@ -3116,13 +3116,10 @@ async function openForm(k,row,opts){
           /* Créer dans Beds24 */
           channelBridge('createProperty',payload).then(async r=>{
             if(r.ok){
-              const created=r.data;
-              /* Extraire le propId de la réponse Beds24 */
+              /* Extraire le propId de la réponse Beds24 : data est un tableau, l'ID est dans new.id (ou info[0].id) */
+              const arr=Array.isArray(r.data)?r.data:((r.data&&r.data.data)||[]);
               let propId=null;
-              if(created&&created.data){
-                const arr=Array.isArray(created.data)?created.data:(created.data.data||[]);
-                if(arr[0])propId=String(arr[0].propId||arr[0].id||'');
-              }
+              if(arr[0]){ const it=arr[0]; propId=String((it.new&&it.new.id)||(it.info&&it.info[0]&&it.info[0].id)||it.propId||it.id||''); }
               if(propId){
                 /* Sauvegarder l'ID Beds24 dans les parametres du bien */
                 const{data:bCur}=await sb.from('bien').select('parametres').eq('id',bienId).single();
