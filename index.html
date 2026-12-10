@@ -840,6 +840,8 @@ const MODULES = {
       ["superficie","Superficie (m²)",{type:"number",p:1}],
       ["__s5","Tarifs & conditions financières",{section:1}],
       ["prix_nuit_base","Prix de base / nuit",{type:"number"}],
+      ["prix_barre","Prix barré / de référence 🌐",{type:"number",p:1}],
+      ["tva_pct","TVA (%) 🌐",{type:"number",p:1}],
       ["devise","Devise",{opts:["MAD","EUR","USD"],def:"MAD"}],
       ["nuits_min","Nuits minimum",{type:"number"}],
       ["nuits_max","Nuits maximum",{type:"number",p:1}],
@@ -864,8 +866,9 @@ const MODULES = {
       ["frais_personnalises","",{type:"json_array",label_add:"+ Ajouter un frais",fields:[["nom","Nom du frais"],["montant","Montant",{type:"number"}],["type","Type",{opts:["par_sejour","par_nuit","par_personne"]}],["obligatoire","Obligatoire",{opts:["oui","non"],def:"oui"}]]}],
       ["ventes_incitatives","",{type:"json_array",label_add:"+ Ajouter une vente incitative",fields:[["nom","Nom"],["montant","Montant",{type:"number"}],["type","Type",{opts:["par_sejour","par_nuit","par_personne"]}]]}],
       ["__s6","Arrivée & accès",{section:1}],
-      ["heure_arrivee","Heure d'arrivée",{type:"time",p:1}],
-      ["heure_depart","Heure de départ",{type:"time",p:1}],
+      ["heure_arrivee","Heure d'arrivée (début) 🌐",{type:"time",p:1}],
+      ["heure_arrivee_fin","Heure d'arrivée (fin) 🌐",{type:"time",p:1}],
+      ["heure_depart","Heure de départ 🌐",{type:"time",p:1}],
       ["methode_checkin","Méthode de check-in 🏷 Airbnb",{opts:["boite_a_cles","serrure_connectee","concierge","en_personne","instructions"],p:1}],
       ["code_porte","Code de porte / boîte à clés",{p:1}],
       ["wifi_nom","Wifi — nom du réseau",{p:1}],
@@ -883,7 +886,9 @@ const MODULES = {
       ["arrivees_jours","Jours d'arrivée autorisés",{multi:1,p:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
       ["departs_jours","Jours de départ autorisés",{multi:1,p:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
       ["__s8","Conditions & règlement",{section:1}],
-      ["reglement_interieur","Règlement intérieur",{long:1,p:1}],
+      ["reglement_interieur","Règlement intérieur 🌐",{long:1,p:1}],
+      ["conditions_generales","Conditions générales 🌐",{long:1,p:1}],
+      ["texte_annulation","Politique d'annulation — texte affiché 🌐",{long:1,p:1}],
       ["enfants_acceptes","Enfants acceptés 🏷 Booking",{opts:["oui","non"],def:"oui",p:1}],
       ["fumeur_autorise","Fumeur autorisé 🏷 Booking",{opts:["oui","non"],def:"non",p:1}],
       ["animaux_politique","Politique animaux 🏷 Booking",{opts:["non","sur_demande","oui"],def:"non",p:1}],
@@ -6127,6 +6132,7 @@ function buildBeds24FromBien(d,P){
     latitude:b24Num(d.latitude),
     longitude:b24Num(d.longitude),
     checkInStart:b24Time(P.heure_arrivee),
+    checkInEnd:b24Time(P.heure_arrivee_fin),
     checkOutEnd:b24Time(P.heure_depart),
     permit:P.licence_numero||undefined
   };
@@ -6134,6 +6140,16 @@ function buildBeds24FromBien(d,P){
   if(P.contact_email) prop.email=P.contact_email;
   if(P.contact_tel) prop.phone=P.contact_tel;
   prop.bookingRules={bookingType:(P.reservation_instantanee==='non'?'requestWithManualConfirmation':'autoConfirmed')};
+  /* Textes propriété (descriptions) — format Beds24 texts[] par langue */
+  const ptxt={language:'fr'};
+  if(P.description) ptxt.propertyDescription=P.description;
+  if(P.description_courte) ptxt.headline=P.description_courte;
+  if(P.reglement_interieur) ptxt.houseRules=P.reglement_interieur;
+  if(P.description_transport) ptxt.directions=P.description_transport;
+  if(P.description_quartier) ptxt.locationDescription=P.description_quartier;
+  if(P.conditions_generales) ptxt.generalPolicy=P.conditions_generales;
+  if(P.texte_annulation) ptxt.cancellationPolicy=P.texte_annulation;
+  if(Object.keys(ptxt).length>1) prop.texts=[ptxt];
   const room={
     name:d.nom||'Logement',
     qty:1,
@@ -6143,12 +6159,16 @@ function buildBeds24FromBien(d,P){
     minStay:b24Num(d.nuits_min)||1,
     maxStay:b24Num(P.nuits_max),
     minPrice:b24Num(d.prix_nuit_base),
+    rackRate:b24Num(P.prix_barre),
     roomSize:b24Num(P.superficie),
     cleaningFee:b24Num(d.frais_menage),
     securityDeposit:b24Num(P.caution),
     taxPerson:b24Num(d.taxe_sejour_nuit),
+    taxPercentage:b24Num(P.tva_pct),
     blockAfterCheckOutDays:b24Num(P.jours_preparation)
   };
+  /* Texte chambre (l'espace Airbnb) */
+  if(P.description_espace) room.texts=[{language:'fr',roomDescription:P.description_espace}];
   if(P.beds24_prop_id) prop.id=Number(P.beds24_prop_id);
   if(P.beds24_room_id) room.id=Number(P.beds24_room_id);
   Object.keys(prop).forEach(k=>prop[k]===undefined&&delete prop[k]);
