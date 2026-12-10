@@ -820,6 +820,7 @@ const MODULES = {
       ["__s2","Description & contenu 🌐 Airbnb · Booking · VRBO",{section:1}],
       ["description","Description principale",{long:1,p:1,placeholder:"Description détaillée du bien (envoyée à toutes les plateformes)"}],
       ["description_courte","Résumé court",{p:1,placeholder:"1-2 phrases d'accroche (Booking / VRBO)"}],
+      ["description_secondaire","Description secondaire 🌐",{long:1,p:1,placeholder:"Texte complémentaire (Beds24 propertyDescription2)"}],
       ["description_espace","L'espace 🏷 Airbnb",{long:1,p:1,placeholder:"Décrivez les pièces, la disposition (champ Airbnb 'The Space')"}],
       ["description_quartier","Le quartier 🏷 Airbnb",{long:1,p:1,placeholder:"Décrivez le quartier, les commodités (champ Airbnb 'Neighborhood')"}],
       ["description_transport","Transports 🏷 Airbnb",{p:1,placeholder:"Comment se rendre au logement (champ Airbnb 'Transit')"}],
@@ -828,11 +829,13 @@ const MODULES = {
       ["ville","Ville",{p:1}],
       ["pays","Pays",{p:1,def:"Maroc"}],
       ["code_postal","Code postal",{p:1}],
+      ["region","Région / État 🌐",{p:1,placeholder:"ex: Marrakech-Safi"}],
       ["latitude","Latitude GPS 🌐",{type:"number",placeholder:"ex: 31.6295"}],
       ["longitude","Longitude GPS 🌐",{type:"number",placeholder:"ex: -7.9811"}],
       ["__map","Emplacement sur la carte",{mapPicker:1}],
       ["__s4","Capacité & surface",{section:1}],
       ["capacite","Voyageurs max",{type:"number"}],
+      ["categorie_chambre","Catégorie de chambre (Beds24) 🌐",{p:1,opts:[["apartment","Logement entier / appartement"],["double","Chambre double"],["twin","Chambre twin (2 lits simples)"],["triple","Chambre triple"],["quadruple","Chambre quadruple"],["family","Chambre familiale"],["single","Chambre simple"],["suite","Suite"]],def:"apartment"}],
       ["enfants_max","Dont enfants (max) 🌐",{type:"number",p:1}],
       ["voyageurs_inclus","Voyageurs inclus dans le prix (pour le prix pers. supp.) 🌐",{type:"number",p:1}],
       ["nb_chambres","Chambres",{type:"number"}],
@@ -847,6 +850,7 @@ const MODULES = {
       ["nuits_min","Nuits minimum",{type:"number"}],
       ["nuits_max","Nuits maximum",{type:"number",p:1}],
       ["prix_personne_supp","Prix par personne supplémentaire / nuit",{type:"number"}],
+      ["prix_enfant_supp","Prix par enfant supplémentaire / nuit 🌐",{type:"number",p:1}],
       ["frais_menage","Frais de ménage",{type:"number"}],
       ["taxe_sejour_nuit","Taxe de séjour / nuit",{type:"number"}],
       ["caution","Caution demandée",{type:"number",p:1}],
@@ -908,9 +912,12 @@ const MODULES = {
       ["mode_paiement_booking","Booking : qui reçoit le paiement ?",{opts:["proprietaire","conciergerie"],def:"proprietaire",p:1}],
       ["mode_paiement_vrbo","VRBO : qui reçoit le paiement ?",{opts:["proprietaire","conciergerie"],def:"proprietaire",p:1}],
       ["__sContact","Contact de l'annonce (transmis aux plateformes) 🌐",{section:1}],
-      ["contact_nom","Nom du contact",{p:1}],
+      ["contact_nom","Prénom / nom du contact",{p:1}],
+      ["contact_nom_famille","Nom de famille du contact 🌐",{p:1}],
       ["contact_email","E-mail du contact",{p:1}],
       ["contact_tel","Téléphone du contact",{p:1}],
+      ["contact_mobile","Mobile du contact 🌐",{p:1}],
+      ["site_web","Site web de l'annonce 🌐",{p:1,placeholder:"https://…"}],
       ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
       ["beds24_prop_id","ID propriété Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["beds24_room_id","ID chambre Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
@@ -6151,9 +6158,13 @@ function buildBeds24FromBien(d,P){
     checkOutEnd:b24Time(P.heure_depart),
     permit:P.licence_numero||undefined
   };
+  if(P.region) prop.state=P.region;
+  if(P.site_web) prop.web=P.site_web;
   if(P.contact_nom) prop.contactFirstName=P.contact_nom;
+  if(P.contact_nom_famille) prop.contactLastName=P.contact_nom_famille;
   if(P.contact_email) prop.email=P.contact_email;
   if(P.contact_tel) prop.phone=P.contact_tel;
+  if(P.contact_mobile) prop.mobile=P.contact_mobile;
   prop.bookingRules={bookingType:(P.reservation_instantanee==='non'?'requestWithManualConfirmation':'autoConfirmed')};
   /* Équipements -> featureCodes Beds24 (tableau de tableaux [["CODE"]]) */
   const _eq=Array.isArray(P.equipements)?P.equipements:[];
@@ -6162,6 +6173,7 @@ function buildBeds24FromBien(d,P){
   /* Textes propriété (descriptions) — format Beds24 texts[] par langue */
   const ptxt={language:'fr'};
   if(P.description){ ptxt.propertyDescription=P.description; ptxt.propertyDescription1=P.description; }
+  if(P.description_secondaire) ptxt.propertyDescription2=P.description_secondaire;
   if(P.description_courte) ptxt.headline=P.description_courte;
   if(P.reglement_interieur) ptxt.houseRules=P.reglement_interieur;
   if(P.description_transport) ptxt.directions=P.description_transport;
@@ -6172,6 +6184,7 @@ function buildBeds24FromBien(d,P){
   const room={
     name:d.nom||'Logement',
     qty:1,
+    roomType:P.categorie_chambre||'apartment',
     maxPeople:b24Num(d.capacite)||2,
     maxAdult:b24Num(d.capacite),
     maxChildren:b24Num(P.enfants_max),
@@ -6191,12 +6204,17 @@ function buildBeds24FromBien(d,P){
   /* Règles de prix : base (slot 1, + prix pers. supp.) + remises durée-de-séjour (slots 2 et 3) */
   const _cap=b24Num(d.capacite)||2;
   const _extra=b24Num(d.prix_personne_supp);
+  const _extraC=b24Num(d.prix_enfant_supp);
   const _inclus=(_extra&&b24Num(P.voyageurs_inclus))?b24Num(P.voyageurs_inclus):_cap;
   const _rhp=b24Num(d.remise_hebdo_pct), _rhs=b24Num(d.remise_hebdo_seuil)||7;
   const _rmp=b24Num(d.remise_mensuelle_pct), _rms=b24Num(d.remise_mensuelle_seuil)||30;
-  if(_extra||_rhp||_rmp){
+  const _dmin=b24Num(P.delai_reservation_min), _dmax=b24Num(P.delai_reservation_max);
+  if(_extra||_extraC||_rhp||_rmp||_dmin||_dmax){
     const _pf={type:'upToPerson',upToPersonValue:_inclus};
-    const _pr=[Object.assign({id:1,name:'Tarif standard',priceFor:_pf}, _extra?{extraPerson:_extra}:{})];
+    const _r1=Object.assign({id:1,name:'Tarif standard',priceFor:_pf}, _extra?{extraPerson:_extra}:{}, _extraC?{extraChild:_extraC}:{});
+    if(_dmin) _r1.minDaysUntilCheckin=_dmin;
+    if(_dmax) _r1.maxDaysUntilCheckin=_dmax;
+    const _pr=[_r1];
     if(_rhp) _pr.push({id:2,name:'Remise '+_rhs+' nuits et +',minimumStay:_rhs,priceFor:_pf});
     if(_rmp) _pr.push({id:3,name:'Remise '+_rms+' nuits et +',minimumStay:_rms,priceFor:_pf});
     room.priceRules=_pr;
