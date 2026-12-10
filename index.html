@@ -918,6 +918,16 @@ const MODULES = {
       ["contact_tel","Téléphone du contact",{p:1}],
       ["contact_mobile","Mobile du contact 🌐",{p:1}],
       ["site_web","Site web de l'annonce 🌐",{p:1,placeholder:"https://…"}],
+      ["__sB24adv","Réglages Beds24 avancés (pilotés depuis My Hostaway) 🌐",{section:1}],
+      ["b24_sell_priority","Priorité de vente (1–100 · vide = masqué)",{type:"number",p:1}],
+      ["b24_control_priority","Priorité de contrôle (1–100)",{type:"number",p:1}],
+      ["b24_overbooking","Protection surbooking",{opts:[["property","Au niveau de la propriété"],["room","Au niveau de la chambre"]],p:1}],
+      ["b24_room_charge_display","Affichage des frais",{opts:[["onePerBooking","Une fois par réservation"],["onePerDate","Une fois par nuit"]],p:1}],
+      ["b24_webhook_url","Webhook — URL de notification",{p:1,placeholder:"https://… (notification temps réel)"}],
+      ["b24_webhook_version","Webhook — version",{opts:[["one","v1"],["twoNoPersonalData","v2 sans données perso"],["twoWithPersonalData","v2 avec données perso"]],def:"one",p:1}],
+      ["b24_webhook_header","Webhook — en-tête personnalisé",{p:1,placeholder:"nom-entete: valeur"}],
+      ["b24_bons","",{type:"json_array",p:1,label_add:"+ Ajouter un bon de réduction",fields:[["code","Code / phrase du bon"],["remise","Remise",{type:"number"}],["type","Type",{opts:[["percentage","% de réduction"],["fixedAmount","Montant fixe"]]}]]}],
+      ["b24_modeles_email","",{type:"json_array",p:1,label_add:"+ Ajouter un modèle d'e-mail",fields:[["nom","Nom du modèle (repère interne)"],["texte","Texte de l'e-mail",{type:"text"}]]}],
       ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
       ["beds24_prop_id","ID propriété Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["beds24_room_id","ID chambre Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
@@ -3028,8 +3038,8 @@ async function openForm(k,row,opts){
     const d={}; const params={...(row.parametres||{})};
     for(const f of m.fields){const[key,,o]=f;
       if(o.section||o.mandatBtn||o.mapPicker)continue;
-      /* json_array → lire le tableau dynamique */
-      if(o.type==='json_array'){ d[key]=jaReadValues('ja_'+key,key); continue; }
+      /* json_array → lire le tableau dynamique (vers parametres si p:1) */
+      if(o.type==='json_array'){ const _ja=jaReadValues('ja_'+key,key); if(o.p)params[key]=_ja; else d[key]=_ja; continue; }
       /* Dotted keys → stocker dans l'objet parent */
       if(key.includes('.')){const[parent,child]=key.split('.');if(!d[parent])d[parent]={...(row[parent]||{})};const elD=document.getElementById("f_"+key);let v=elD?elD.value:null;if(v==="")v=null;if(v!=null&&o.type==="number")v=Number(v);d[parent][child]=v;continue;}
       if(o.file){const el=document.getElementById('f_'+key);const file=el&&el.files&&el.files[0];
@@ -6181,6 +6191,21 @@ function buildBeds24FromBien(d,P){
   if(P.conditions_generales) ptxt.generalPolicy=P.conditions_generales;
   if(P.texte_annulation) ptxt.cancellationPolicy=P.texte_annulation;
   if(Object.keys(ptxt).length>1) prop.texts=[ptxt];
+  /* Réglages Beds24 avancés (pilotés depuis My Hostaway) */
+  if(b24Num(P.b24_sell_priority)) prop.sellPriority=b24Num(P.b24_sell_priority);
+  if(b24Num(P.b24_control_priority)) prop.controlPriority=b24Num(P.b24_control_priority);
+  if(P.b24_room_charge_display) prop.roomChargeDisplay=P.b24_room_charge_display;
+  if(P.b24_webhook_url){
+    prop.webhooks={url:P.b24_webhook_url, version:P.b24_webhook_version||'one', additionalData:'none'};
+    if(P.b24_webhook_header) prop.webhooks.customHeader=P.b24_webhook_header;
+  }
+  /* Bons de réduction : enregistrés dans My Hostaway (P.b24_bons) mais NON poussés pour l'instant —
+     Beds24 rejette discountVouchers via l'API V2 sur ce compte (warning "Invalid", probablement l'essai),
+     et un bon invalide fait échouer tout l'envoi. À réactiver et tester une fois l'abonnement Beds24 actif. */
+  if(Array.isArray(P.b24_modeles_email) && P.b24_modeles_email.length){
+    const _tpl={}; P.b24_modeles_email.slice(0,8).forEach((m,i)=>{ if(m&&m.texte) _tpl['template'+(i+1)]=String(m.texte); });
+    if(Object.keys(_tpl).length) prop.templates=_tpl;
+  }
   const room={
     name:d.nom||'Logement',
     qty:1,
@@ -6197,7 +6222,8 @@ function buildBeds24FromBien(d,P){
     securityDeposit:b24Num(P.caution),
     taxPerson:b24Num(d.taxe_sejour_nuit),
     taxPercentage:b24Num(P.tva_pct),
-    blockAfterCheckOutDays:b24Num(P.jours_preparation)
+    blockAfterCheckOutDays:b24Num(P.jours_preparation),
+    overbookingProtection:P.b24_overbooking||undefined
   };
   /* Texte chambre (l'espace Airbnb) */
   if(P.description_espace) room.texts=[{language:'fr',roomDescription:P.description_espace}];
