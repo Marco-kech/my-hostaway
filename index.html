@@ -3110,6 +3110,7 @@ async function openForm(k,row,opts){
       const bienId=row.id||(Array.isArray(res.data)?res.data[0]?.id:res.data?.id);
       if(bienId){
         const P=d.parametres||params||{};
+        const wasNewRoom=!P.beds24_room_id;
         const obj=buildBeds24FromBien(d,P);
         channelBridge('upsertRaw',obj).then(async r=>{
           if(!r.ok){console.warn('Beds24 upsert:',r.error);toast('⚠️ Beds24 : '+(r.error||'échec de la synchro'));return;}
@@ -3128,6 +3129,16 @@ async function openForm(k,row,opts){
             if(roomId)pUp.beds24_room_id=String(roomId);
             await sb.from('bien').update({parametres:pUp}).eq('id',bienId);
             if(propId)await sb.from('canal_bien').upsert({tenant_id:state.tenant.id,bien_id:bienId,canal:'beds24',actif:true,externe_id:String(propId)},{onConflict:'tenant_id,bien_id,canal'});
+          }
+          /* Prix de vente -> calendrier Beds24 (price1). Sans ça, l'OTA n'a pas de prix. */
+          if(roomId && Number(d.prix_nuit_base)>0){
+            const _d0=new Date(), _d1=new Date(); _d1.setDate(_d1.getDate()+540);
+            const _f=x=>x.toISOString().slice(0,10);
+            const _entry={from:_f(_d0), to:_f(_d1), price1:Number(d.prix_nuit_base)};
+            if(Number(d.nuits_min)>0)_entry.minStay=Number(d.nuits_min);
+            if(wasNewRoom)_entry.numAvail=1; /* ouvre la dispo seulement à la création, n'écrase jamais les blocages ensuite */
+            const _body=JSON.stringify([{roomId:Number(roomId), calendar:[_entry]}]);
+            channelBridge('pushCal',{body:_body}).then(rc=>{ if(rc&&rc.ok) toast('📅 Prix Beds24 mis à jour'); else console.warn('Beds24 calendrier:',rc&&rc.error); });
           }
           const okFull=item&&item.success!==false;
           const ignores=(item&&Array.isArray(item.warnings)&&item.warnings.length)?(' ('+item.warnings.map(w=>w.field).join(', ')+' ignoré·s)'):'';
