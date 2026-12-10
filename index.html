@@ -928,6 +928,8 @@ const MODULES = {
       ["b24_webhook_header","Webhook — en-tête personnalisé",{p:1,placeholder:"nom-entete: valeur"}],
       ["b24_bons","",{type:"json_array",p:1,label_add:"+ Ajouter un bon de réduction",fields:[["code","Code / phrase du bon"],["remise","Remise",{type:"number"}],["type","Type",{opts:[["percentage","% de réduction"],["fixedAmount","Montant fixe"]]}]]}],
       ["b24_modeles_email","",{type:"json_array",p:1,label_add:"+ Ajouter un modèle d'e-mail",fields:[["nom","Nom du modèle (repère interne)"],["texte","Texte de l'e-mail",{type:"text"}]]}],
+      ["__b24rpnote","Rate plans (tarifs multiples) — à créer dans Beds24, notés ici pour mémoire. L'API Beds24 ne permet pas de les pousser depuis My Hostaway.",{section:1}],
+      ["b24_rate_plans","",{type:"json_array",p:1,label_add:"+ Ajouter un rate plan (pour mémoire)",fields:[["nom","Nom du tarif (ex. Non remboursable)"],["tarif","Tarif (ex. -10% ou 800 MAD/nuit)"],["annulation","Annulation",{opts:[["flexible","Flexible"],["non_remboursable","Non remboursable"],["avec_pdj","Avec petit-déjeuner"],["autre","Autre"]]}],["nuits_min","Nuits min",{type:"number"}],["note","Note"]]}],
       ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
       ["beds24_prop_id","ID propriété Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["beds24_room_id","ID chambre Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
