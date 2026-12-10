@@ -833,6 +833,7 @@ const MODULES = {
       ["__map","Emplacement sur la carte",{mapPicker:1}],
       ["__s4","Capacité & surface",{section:1}],
       ["capacite","Voyageurs max",{type:"number"}],
+      ["enfants_max","Dont enfants (max) 🌐",{type:"number",p:1}],
       ["nb_chambres","Chambres",{type:"number"}],
       ["nb_lits","Lits",{type:"number",p:1}],
       ["nb_sdb","Salles de bain",{type:"number"}],
@@ -900,6 +901,10 @@ const MODULES = {
       ["airbnb_cohost_split_pct","Airbnb : % co-host payout (part DPM)",{type:"number",p:1,placeholder:"ex: 20 — configuré par le propriétaire dans Airbnb"}],
       ["mode_paiement_booking","Booking : qui reçoit le paiement ?",{opts:["proprietaire","conciergerie"],def:"proprietaire",p:1}],
       ["mode_paiement_vrbo","VRBO : qui reçoit le paiement ?",{opts:["proprietaire","conciergerie"],def:"proprietaire",p:1}],
+      ["__sContact","Contact de l'annonce (transmis aux plateformes) 🌐",{section:1}],
+      ["contact_nom","Nom du contact",{p:1}],
+      ["contact_email","E-mail du contact",{p:1}],
+      ["contact_tel","Téléphone du contact",{p:1}],
       ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
       ["beds24_prop_id","ID propriété Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["beds24_room_id","ID chambre Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
@@ -6125,16 +6130,23 @@ function buildBeds24FromBien(d,P){
     checkOutEnd:b24Time(P.heure_depart),
     permit:P.licence_numero||undefined
   };
+  if(P.contact_nom) prop.contactFirstName=P.contact_nom;
+  if(P.contact_email) prop.email=P.contact_email;
+  if(P.contact_tel) prop.phone=P.contact_tel;
+  prop.bookingRules={bookingType:(P.reservation_instantanee==='non'?'requestWithManualConfirmation':'autoConfirmed')};
   const room={
     name:d.nom||'Logement',
     qty:1,
     maxPeople:b24Num(d.capacite)||2,
+    maxAdult:b24Num(d.capacite),
+    maxChildren:b24Num(P.enfants_max),
     minStay:b24Num(d.nuits_min)||1,
     maxStay:b24Num(P.nuits_max),
     minPrice:b24Num(d.prix_nuit_base),
     roomSize:b24Num(P.superficie),
     cleaningFee:b24Num(d.frais_menage),
     securityDeposit:b24Num(P.caution),
+    taxPerson:b24Num(d.taxe_sejour_nuit),
     blockAfterCheckOutDays:b24Num(P.jours_preparation)
   };
   if(P.beds24_prop_id) prop.id=Number(P.beds24_prop_id);
