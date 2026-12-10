@@ -834,6 +834,7 @@ const MODULES = {
       ["__s4","Capacité & surface",{section:1}],
       ["capacite","Voyageurs max",{type:"number"}],
       ["enfants_max","Dont enfants (max) 🌐",{type:"number",p:1}],
+      ["voyageurs_inclus","Voyageurs inclus dans le prix (pour le prix pers. supp.) 🌐",{type:"number",p:1}],
       ["nb_chambres","Chambres",{type:"number"}],
       ["nb_lits","Lits",{type:"number",p:1}],
       ["nb_sdb","Salles de bain",{type:"number"}],
@@ -3136,6 +3137,8 @@ async function openForm(k,row,opts){
             const _f=x=>x.toISOString().slice(0,10);
             const _entry={from:_f(_d0), to:_f(_d1), price1:Number(d.prix_nuit_base)};
             if(Number(d.nuits_min)>0)_entry.minStay=Number(d.nuits_min);
+            if(Number(d.remise_hebdo_pct)>0)_entry.price2=Math.round(Number(d.prix_nuit_base)*(1-Number(d.remise_hebdo_pct)/100));
+            if(Number(d.remise_mensuelle_pct)>0)_entry.price3=Math.round(Number(d.prix_nuit_base)*(1-Number(d.remise_mensuelle_pct)/100));
             if(wasNewRoom)_entry.numAvail=1; /* ouvre la dispo seulement à la création, n'écrase jamais les blocages ensuite */
             const _body=JSON.stringify([{roomId:Number(roomId), calendar:[_entry]}]);
             channelBridge('pushCal',{body:_body}).then(rc=>{ if(rc&&rc.ok) toast('📅 Prix Beds24 mis à jour'); else console.warn('Beds24 calendrier:',rc&&rc.error); });
@@ -6185,6 +6188,19 @@ function buildBeds24FromBien(d,P){
   };
   /* Texte chambre (l'espace Airbnb) */
   if(P.description_espace) room.texts=[{language:'fr',roomDescription:P.description_espace}];
+  /* Règles de prix : base (slot 1, + prix pers. supp.) + remises durée-de-séjour (slots 2 et 3) */
+  const _cap=b24Num(d.capacite)||2;
+  const _extra=b24Num(d.prix_personne_supp);
+  const _inclus=(_extra&&b24Num(P.voyageurs_inclus))?b24Num(P.voyageurs_inclus):_cap;
+  const _rhp=b24Num(d.remise_hebdo_pct), _rhs=b24Num(d.remise_hebdo_seuil)||7;
+  const _rmp=b24Num(d.remise_mensuelle_pct), _rms=b24Num(d.remise_mensuelle_seuil)||30;
+  if(_extra||_rhp||_rmp){
+    const _pf={type:'upToPerson',upToPersonValue:_inclus};
+    const _pr=[Object.assign({id:1,name:'Tarif standard',priceFor:_pf}, _extra?{extraPerson:_extra}:{})];
+    if(_rhp) _pr.push({id:2,name:'Remise '+_rhs+' nuits et +',minimumStay:_rhs,priceFor:_pf});
+    if(_rmp) _pr.push({id:3,name:'Remise '+_rms+' nuits et +',minimumStay:_rms,priceFor:_pf});
+    room.priceRules=_pr;
+  }
   if(P.beds24_prop_id) prop.id=Number(P.beds24_prop_id);
   if(P.beds24_room_id) room.id=Number(P.beds24_room_id);
   Object.keys(prop).forEach(k=>prop[k]===undefined&&delete prop[k]);
