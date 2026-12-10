@@ -6119,6 +6119,7 @@ function b24Country(p){const m={maroc:'MA',morocco:'MA',france:'FR',espagne:'ES'
 function b24Type(t){const m={'Appartement':'apartment','Studio':'apartment','Villa':'villa','Maison':'house','Riad':'hotel','Chambre':'apartment'};return m[t]||'apartment';}
 function b24Time(v){if(!v)return undefined;const mm=String(v).match(/^(\d{1,2}):(\d{2})/);return mm?(mm[1].padStart(2,'0')+':'+mm[2]):undefined;}
 function b24Num(v){if(v==null||v==='')return undefined;const n=Number(v);return isFinite(n)?n:undefined;}
+const EQUIP_B24={'Wifi':'WIFI','Climatisation':'AIR_CONDITIONING','Chauffage':'HEATING','Piscine':'POOL','Cuisine équipée':'KITCHEN','Parking':'PARKING_POSSIBLE','Parking gratuit':'PARKING_INCLUDED','Lave-linge':'WASHER','Sèche-linge':'DRYER','TV':'TV','TV câble/satellite':'CABLE','Jacuzzi':'HOT_TUB','Balcon / Terrasse':'BALCONY','Jardin':'GARDEN','Animaux acceptés':'PETS_CONSIDERED','Petit-déjeuner':'BREAKFAST_POSSIBLE','Ménage inclus':'CLEANING_INCLUDED','Ascenseur':'ELEVATOR','Vue mer':'OCEAN_VIEW','Vue montagne':'MOUNTAIN_VIEW','Fer à repasser':'IRON_BOARD','Sèche-cheveux':'HAIR_DRYER','Machine à café':'COFFEE_MAKER','Micro-ondes':'MICROWAVE','Lave-vaisselle':'DISHWASHER','Barbecue':'GRILL','Coffre-fort':'SAFE','Détecteur fumée':'SMOKE_DETECTOR','Extincteur':'FIRE_EXTINGUISHER','Kit premiers secours':'FIRST_AID_KIT'};
 function buildBeds24FromBien(d,P){
   P=P||{};
   const prop={
@@ -6140,6 +6141,10 @@ function buildBeds24FromBien(d,P){
   if(P.contact_email) prop.email=P.contact_email;
   if(P.contact_tel) prop.phone=P.contact_tel;
   prop.bookingRules={bookingType:(P.reservation_instantanee==='non'?'requestWithManualConfirmation':'autoConfirmed')};
+  /* Équipements -> featureCodes Beds24 (tableau de tableaux [["CODE"]]) */
+  const _eq=Array.isArray(P.equipements)?P.equipements:[];
+  const _codes=_eq.map(e=>EQUIP_B24[e]).filter(Boolean);
+  if(_codes.length) prop.featureCodes=_codes.map(c=>[c]);
   /* Textes propriété (descriptions) — format Beds24 texts[] par langue */
   const ptxt={language:'fr'};
   if(P.description) ptxt.propertyDescription=P.description;
