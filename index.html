@@ -1286,6 +1286,7 @@ const RUBRIQUES=[
     ["dyn","Tarification dynamique",{tarifdyn:1}],
     ["minnuits","Minimum de nuits",{minnuits:1}]]},
   {k:"gcanaux",label:"Gestionnaire de canaux",icon:"⇄",subs:[
+    ["beds24","Réglages Beds24 (compte)",{beds24cfg:1}],
     ["comptes","Comptes OTA",{m:"comptes_ota"}],
     ["liste","Canaux connectés",{m:"canaux"}],
     ["carte","Carte des annonces",{canauxcarte:1}],
@@ -1909,6 +1910,7 @@ function goRub(rk,sk){
   if(t.autotaches)return renderTachesAuto();
   if(t.tachesarch)return renderTachesArch();
   if(t.iaconfig)return renderIaConfig();
+  if(t.beds24cfg)return renderBeds24Config();
   if(t.escalades)return renderEscaladesIA();
   if(t.autosmsg)return renderAutoMsg();
   if(t.catdep)return renderCatDep();
@@ -8481,6 +8483,75 @@ async function renderIaConfig(){
     const res=await genererReponseIA(q,"Bien : Villa Rose, 3 chambres, piscine, Marrakech. Check-in 15h, check-out 11h. WiFi : DPM-Guest / mdp12345.");
     if(res.error){$("#iaTestR").innerHTML='<span class="err">'+esc(res.error)+'</span>';}
     else{$("#iaTestR").innerHTML='<div style="background:var(--gold-soft);padding:12px;border-radius:8px;white-space:pre-wrap">'+esc(res.reply)+'</div>';}
+  };
+}
+/* ---------- REGLAGES BEDS24 (niveau compte) ---------- */
+async function renderBeds24Config(){
+  $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  const tok=await reglGet("beds24");
+  const v=await reglGet("beds24_compte");
+  const connecte=!!(tok&&tok.accessToken);
+  const exp=tok&&tok.tokenExpiry?new Date(tok.tokenExpiry).toLocaleString('fr-FR'):'—';
+  const compteId=v.compte_id||(tok&&tok.compte_id)||'184722';
+  const row=(item,ou,mh)=>`<tr><td style="font-weight:600">${item}</td><td class="note">${ou}</td><td style="white-space:nowrap">${mh}</td></tr>`;
+  const OUI='<span style="color:#1e7d3c">✅ par bien</span>', RO='<span style="color:#b26a00">🔒 lecture seule</span>', B24='<span style="color:#b26a00">🖐 dans Beds24</span>';
+  $("#content").innerHTML=`
+    <div class="panel"><div class="phead"><h3>Réglages Beds24 — niveau compte</h3></div>
+    <div style="padding:16px">
+      <div class="phnote" style="margin-bottom:14px;background:#14352A;color:#FBFAF6;padding:10px 12px;border-radius:8px">
+        Les réglages <b>par bien</b> (prix, équipements, descriptions, priorités, surbooking, webhook, modèles…) sont dans chaque <b>fiche bien</b> et poussés vers Beds24.
+        Ici, ce sont les éléments <b>au niveau du compte</b>. L'API Beds24 V2 étant <b>en lecture seule</b> côté compte, cet onglet <b>recense</b> et affiche l'état ; il ne pousse pas (sauf les connexions, qui se branchent une fois).
+      </div>
+
+      <h4 style="margin:0 0 6px">Connexion</h4>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+        <span style="padding:4px 10px;border-radius:14px;background:${connecte?'#1e7d3c22':'#c0392b22'};color:${connecte?'#1e7d3c':'#c0392b'};font-weight:600">${connecte?'● API connectée':'○ non connectée'}</span>
+        <span class="note">Compte Beds24 : <b>${esc(String(compteId))}</b></span>
+        <span class="note">Jeton valable jusqu'au : <b>${esc(exp)}</b></span>
+        <button class="btn o sm" id="b24Test">Tester la connexion</button>
+        <span id="b24TestR" class="note"></span>
+      </div>
+
+      <hr style="margin:14px 0;border-color:var(--line)">
+      <h4 style="margin:0 0 8px">Recensement des réglages compte</h4>
+      <table class="tbl" style="font-size:12.5px"><thead><tr><th>Élément Beds24</th><th>Où ça se règle</th><th>My Hostaway</th></tr></thead><tbody>
+        ${row('Profil du compte (nom, adresse, e-mail, devise, fuseau)','API compte en lecture seule → se règle dans Beds24. Le contact affiché aux voyageurs est, lui, poussé par bien.',RO)}
+        ${row('Contact / hôte affiché sur l\'annonce','Poussé depuis la fiche bien (contactFirstName, e-mail, téléphone, mobile).',OUI)}
+        ${row('Connexion Airbnb','Liaison OAuth à brancher dans Beds24 (après l\'essai).',B24)}
+        ${row('Connexion Booking.com','À brancher dans Beds24 (code de connexion / machine account).',B24)}
+        ${row('Passerelle Stripe (paiement)','Clés au Coffre DPM (chiffré) + branchement dans Beds24. Utile seulement pour les réservations en direct.',B24)}
+        ${row('Paramètres de canaux (par canal)','API en lecture seule ; le comportement par annonce est déjà poussé par bien.',RO)}
+        ${row('Offres / plans tarifaires','Gérés via les règles de prix, déjà poussées par bien (remises, personne/enfant supp.).',OUI)}
+        ${row('Utilisateurs & accès Beds24','Gérés dans Beds24 (lecture seule via API).',RO)}
+      </tbody></table>
+
+      <hr style="margin:16px 0;border-color:var(--line)">
+      <h4 style="margin:0 0 4px">Pour mémoire (enregistré dans My Hostaway)</h4>
+      <div class="phnote" style="margin-bottom:10px">Ces champs ne sont pas poussés (l'API compte est en lecture seule) : ils servent à garder une trace ici de ce qui est réglé dans Beds24. <b>Aucune clé secrète ici</b> — les clés vont au Coffre.</div>
+      <div class="row2">
+        <div class="field"><label>Devise du compte</label><input id="b24Devise" value="${esc(v.devise||'MAD')}"></div>
+        <div class="field"><label>Fuseau horaire</label><input id="b24Fuseau" value="${esc(v.fuseau||'Africa/Casablanca')}"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>ID compte Stripe (référence, non secret)</label><input id="b24Stripe" value="${esc(v.stripe_compte||'')}" placeholder="acct_…"></div>
+        <div class="field"><label>Compte Beds24</label><input id="b24Compte" value="${esc(String(compteId))}"></div>
+      </div>
+      <div class="field"><label>Notes compte Beds24</label><textarea id="b24Notes" rows="3" placeholder="Ex : connexions OTA faites le …, abonnement activé le …">${esc(v.notes||'')}</textarea></div>
+      <div style="margin-top:12px"><button class="btn g" id="b24Save">Enregistrer</button> <span class="ok" id="b24Ok"></span></div>
+    </div></div>`;
+  $("#b24Test").onclick=async()=>{
+    $("#b24TestR").textContent='Test en cours…';
+    const r=await channelBridge('getListings',{});
+    if(r&&r.ok){const n=((r.data&&r.data.listings)||[]).length;$("#b24TestR").innerHTML='<span style="color:#1e7d3c">✅ OK — '+n+' annonce(s) côté Beds24</span>';}
+    else{$("#b24TestR").innerHTML='<span class="err">Échec : '+esc((r&&r.error)||'réponse vide')+'</span>';}
+  };
+  $("#b24Save").onclick=async()=>{
+    const valeur={devise:$("#b24Devise").value.trim(),fuseau:$("#b24Fuseau").value.trim(),stripe_compte:$("#b24Stripe").value.trim(),compte_id:$("#b24Compte").value.trim(),notes:$("#b24Notes").value};
+    $("#b24Save").disabled=true;
+    const err=await reglSet("beds24_compte",valeur);
+    $("#b24Save").disabled=false;
+    if(err){$("#b24Ok").innerHTML='<span class="err">'+esc(err.message)+'</span>';return;}
+    $("#b24Ok").textContent="Enregistré ✓"; toast("Réglages compte Beds24 enregistrés");
   };
 }
 async function genererReponseIA(message, contexte){
