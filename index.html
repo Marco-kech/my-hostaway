@@ -6147,7 +6147,7 @@ function buildBeds24FromBien(d,P){
   if(_codes.length) prop.featureCodes=_codes.map(c=>[c]);
   /* Textes propriété (descriptions) — format Beds24 texts[] par langue */
   const ptxt={language:'fr'};
-  if(P.description) ptxt.propertyDescription=P.description;
+  if(P.description){ ptxt.propertyDescription=P.description; ptxt.propertyDescription1=P.description; }
   if(P.description_courte) ptxt.headline=P.description_courte;
   if(P.reglement_interieur) ptxt.houseRules=P.reglement_interieur;
   if(P.description_transport) ptxt.directions=P.description_transport;
