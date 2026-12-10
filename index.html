@@ -901,7 +901,8 @@ const MODULES = {
       ["mode_paiement_booking","Booking : qui reçoit le paiement ?",{opts:["proprietaire","conciergerie"],def:"proprietaire",p:1}],
       ["mode_paiement_vrbo","VRBO : qui reçoit le paiement ?",{opts:["proprietaire","conciergerie"],def:"proprietaire",p:1}],
       ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
-      ["beds24_prop_id","ID Beds24 (auto-rempli à la création)",{p:1,placeholder:"Se remplit automatiquement"}],
+      ["beds24_prop_id","ID propriété Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
+      ["beds24_room_id","ID chambre Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["diffusion_airbnb","Diffuser sur Airbnb",{opts:["oui","non"],def:"oui",p:1}],
       ["compte_airbnb","↳ Compte Airbnb utilisé",{ref:"compte_ota",filter:{canal:"airbnb"},p:1}],
       ["diffusion_booking","Diffuser sur Booking.com",{opts:["oui","non"],def:"oui",p:1}],
@@ -3094,48 +3095,34 @@ async function openForm(k,row,opts){
     }
     invalidate(m.table); fermer(); toast("Enregistré"); logAction(row.id?'modification':'creation',m.table,null,m.add||m.table);
     if(opts&&opts.onSaved){try{await opts.onSaved(res);}catch(e){console.warn('onSaved',e);} return;}
-    /* --- Auto-sync Beds24 : créer ou mettre à jour la propriété dans Beds24 --- */
+    /* --- Auto-sync Beds24 : pousser la propriété + chambre complètes (objet Beds24 construit côté appli) --- */
     if(m.table==='bien'){
       const bienId=row.id||(Array.isArray(res.data)?res.data[0]?.id:res.data?.id);
       if(bienId){
         const P=d.parametres||params||{};
-        const beds24Id=P.beds24_prop_id;
-        const payload={
-          name:d.nom||'',address:d.adresse||'',city:P.ville||'Marrakech',country:P.pays||'MA',
-          basePrice:d.prix_nuit_base||0,maxGuests:d.capacite||4,
-          bedrooms:d.nb_chambres||1,bathrooms:d.nb_sdb||1,currency:d.devise||'MAD'
-        };
-        if(beds24Id){
-          /* Update */
-          payload.listingId=beds24Id;
-          channelBridge('pushListing',payload).then(r=>{
-            if(r.ok) toast('📡 Beds24 mis à jour');
-            else console.warn('Beds24 push:',r.error);
-          });
-        }else{
-          /* Créer dans Beds24 */
-          channelBridge('createProperty',payload).then(async r=>{
-            if(r.ok){
-              /* Extraire le propId de la réponse Beds24 : data est un tableau, l'ID est dans new.id (ou info[0].id) */
-              const arr=Array.isArray(r.data)?r.data:((r.data&&r.data.data)||[]);
-              let propId=null;
-              if(arr[0]){ const it=arr[0]; propId=String((it.new&&it.new.id)||(it.info&&it.info[0]&&it.info[0].id)||it.propId||it.id||''); }
-              if(propId){
-                /* Sauvegarder l'ID Beds24 dans les parametres du bien */
-                const{data:bCur}=await sb.from('bien').select('parametres').eq('id',bienId).single();
-                const pUp={...(bCur?.parametres||{}),beds24_prop_id:propId};
-                await sb.from('bien').update({parametres:pUp}).eq('id',bienId);
-                /* Créer le lien canal_bien */
-                await sb.from('canal_bien').upsert({tenant_id:state.tenant.id,bien_id:bienId,canal:'beds24',actif:true,externe_id:propId},{onConflict:'tenant_id,bien_id,canal'});
-                toast('📡 Propriété créée dans Beds24 (ID: '+propId+')');
-              }else{
-                toast("📡 Beds24 : propriété créée (vérifier l'ID)");
-              }
-            }else{
-              console.warn('Beds24 create:',r.error);
-            }
-          });
-        }
+        const obj=buildBeds24FromBien(d,P);
+        channelBridge('upsertRaw',obj).then(async r=>{
+          if(!r.ok){console.warn('Beds24 upsert:',r.error);toast('⚠️ Beds24 : '+(r.error||'échec de la synchro'));return;}
+          const item=Array.isArray(r.data)?r.data[0]:r.data;
+          let propId=P.beds24_prop_id||null, roomId=P.beds24_room_id||null;
+          if(item){
+            const nw=item.new||{};
+            if(nw.id||item.id) propId=String(nw.id||item.id);
+            const rt=nw.roomTypes||item.roomTypes||[];
+            if(rt[0]&&rt[0].id) roomId=String(rt[0].id);
+          }
+          if(propId||roomId){
+            const{data:bCur}=await sb.from('bien').select('parametres').eq('id',bienId).single();
+            const pUp={...(bCur?.parametres||{})};
+            if(propId)pUp.beds24_prop_id=String(propId);
+            if(roomId)pUp.beds24_room_id=String(roomId);
+            await sb.from('bien').update({parametres:pUp}).eq('id',bienId);
+            if(propId)await sb.from('canal_bien').upsert({tenant_id:state.tenant.id,bien_id:bienId,canal:'beds24',actif:true,externe_id:String(propId)},{onConflict:'tenant_id,bien_id,canal'});
+          }
+          const okFull=item&&item.success!==false;
+          const ignores=(item&&Array.isArray(item.warnings)&&item.warnings.length)?(' ('+item.warnings.map(w=>w.field).join(', ')+' ignoré·s)'):'';
+          toast(okFull?'📡 Beds24 synchronisé':'📡 Beds24 synchronisé'+ignores);
+        });
       }
     }
     /* Détection d'écart : avertir si le montant payé dépasse le prix total après modification */
@@ -6116,6 +6103,46 @@ async function htToken(){
   const r=await reglGet('beds24');
   if(r)_htToken=r;
   return _htToken;
+}
+/* ---- Construction de l'objet Beds24 complet (propriété + chambre) depuis une fiche bien ---- */
+function b24Country(p){const m={maroc:'MA',morocco:'MA',france:'FR',espagne:'ES',spain:'ES',portugal:'PT'};const v=String(p||'').trim();if(/^[A-Za-z]{2}$/.test(v))return v.toUpperCase();return m[v.toLowerCase()]||'MA';}
+function b24Type(t){const m={'Appartement':'apartment','Studio':'apartment','Villa':'villa','Maison':'house','Riad':'hotel','Chambre':'apartment'};return m[t]||'apartment';}
+function b24Time(v){if(!v)return undefined;const mm=String(v).match(/^(\d{1,2}):(\d{2})/);return mm?(mm[1].padStart(2,'0')+':'+mm[2]):undefined;}
+function b24Num(v){if(v==null||v==='')return undefined;const n=Number(v);return isFinite(n)?n:undefined;}
+function buildBeds24FromBien(d,P){
+  P=P||{};
+  const prop={
+    name:d.nom||'',
+    propertyType:b24Type(d.type),
+    currency:d.devise||'MAD',
+    address:d.adresse||'',
+    city:P.ville||'Marrakech',
+    country:b24Country(P.pays),
+    postcode:P.code_postal||undefined,
+    latitude:b24Num(d.latitude),
+    longitude:b24Num(d.longitude),
+    checkInStart:b24Time(P.heure_arrivee),
+    checkOutEnd:b24Time(P.heure_depart),
+    permit:P.licence_numero||undefined
+  };
+  const room={
+    name:d.nom||'Logement',
+    qty:1,
+    maxPeople:b24Num(d.capacite)||2,
+    minStay:b24Num(d.nuits_min)||1,
+    maxStay:b24Num(P.nuits_max),
+    minPrice:b24Num(d.prix_nuit_base),
+    roomSize:b24Num(P.superficie),
+    cleaningFee:b24Num(d.frais_menage),
+    securityDeposit:b24Num(P.caution),
+    blockAfterCheckOutDays:b24Num(P.jours_preparation)
+  };
+  if(P.beds24_prop_id) prop.id=Number(P.beds24_prop_id);
+  if(P.beds24_room_id) room.id=Number(P.beds24_room_id);
+  Object.keys(prop).forEach(k=>prop[k]===undefined&&delete prop[k]);
+  Object.keys(room).forEach(k=>room[k]===undefined&&delete room[k]);
+  prop.roomTypes=[room];
+  return prop;
 }
 async function channelBridge(action,params){
   try{
