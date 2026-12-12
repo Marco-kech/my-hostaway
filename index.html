@@ -2979,7 +2979,8 @@ async function openForm(k,row,opts){
     reservation_instantanee:'b24',equipements:'b24',heure_arrivee:'b24',heure_arrivee_fin:'b24',heure_depart:'b24',
     b24_sell_priority:'b24',b24_control_priority:'b24',b24_overbooking:'b24',b24_room_charge_display:'b24',
     b24_webhook_url:'b24',b24_webhook_version:'b24',b24_webhook_header:'b24',b24_modeles_email:'b24',
-    nb_chambres:'manuel',nb_lits:'manuel',nb_sdb:'manuel',types_lits:'manuel',arrivees_jours:'manuel',departs_jours:'manuel',methode_checkin:'manuel',enfants_acceptes:'manuel',fumeur_autorise:'manuel',animaux_politique:'manuel',heure_calme_debut:'manuel',heure_calme_fin:'manuel',age_min_locataire:'manuel',langue_communication:'manuel'
+    nb_chambres:'manuel',nb_lits:'manuel',nb_sdb:'manuel',types_lits:'manuel',arrivees_jours:'manuel',departs_jours:'manuel',methode_checkin:'manuel',enfants_acceptes:'manuel',fumeur_autorise:'manuel',animaux_politique:'manuel',heure_calme_debut:'manuel',heure_calme_fin:'manuel',age_min_locataire:'manuel',langue_communication:'manuel',
+    'majoration_canaux.airbnb':'manuel','majoration_canaux.booking':'manuel','majoration_canaux.vrbo':'manuel','politique_annulation_canaux.airbnb':'manuel','politique_annulation_canaux.booking':'manuel','politique_annulation_canaux.vrbo':'manuel'
   };
   const _pill=(bg,fg,t)=>`<span style="background:${bg};color:${fg};font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;margin:0 2px;vertical-align:middle;letter-spacing:.02em">${t}</span>`;
   function b24Pre(key){ const v=B24_PUSH[key]; return (v==='b24'||v==='airbnb')? _pill('#14352A','#C9A227','Beds24')+' ':''; }
