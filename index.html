@@ -2963,6 +2963,31 @@ async function openForm(k,row,opts){
   state._of={k:k,row:row};
   const P=row.parametres||{};
   const gv=(key,o)=> o.p ? P[key] : row[key];
+  /* --- Repères "poussé vers Beds24 / OTA" sur la fiche bien (basé sur buildBeds24FromBien) --- */
+  const B24_PUSH={
+    nom:'b24',type:'b24',description:'b24',description_courte:'b24',description_secondaire:'b24',
+    description_espace:'airbnb',description_quartier:'airbnb',description_transport:'airbnb',
+    reglement_interieur:'b24',conditions_generales:'b24',texte_annulation:'b24',
+    adresse:'b24',ville:'b24',pays:'b24',code_postal:'b24',region:'b24',latitude:'b24',longitude:'b24',
+    licence_numero:'b24',site_web:'b24',
+    contact_nom:'b24',contact_nom_famille:'b24',contact_email:'b24',contact_tel:'b24',contact_mobile:'b24',
+    capacite:'b24',categorie_chambre:'b24',enfants_max:'b24',superficie:'b24',
+    devise:'b24',prix_nuit_base:'b24',prix_barre:'b24',prix_personne_supp:'b24',prix_enfant_supp:'b24',voyageurs_inclus:'b24',
+    remise_hebdo_pct:'b24',remise_hebdo_seuil:'b24',remise_mensuelle_pct:'b24',remise_mensuelle_seuil:'b24',
+    frais_menage:'b24',caution:'b24',taxe_sejour_nuit:'b24',tva_pct:'b24',
+    nuits_min:'b24',nuits_max:'b24',delai_reservation_min:'b24',delai_reservation_max:'b24',jours_preparation:'b24',
+    reservation_instantanee:'b24',equipements:'b24',heure_arrivee:'b24',heure_arrivee_fin:'b24',heure_depart:'b24',
+    b24_sell_priority:'b24',b24_control_priority:'b24',b24_overbooking:'b24',b24_room_charge_display:'b24',
+    b24_webhook_url:'b24',b24_webhook_version:'b24',b24_webhook_header:'b24',b24_modeles_email:'b24'
+  };
+  function b24Badge(key){
+    const v=B24_PUSH[key]; if(!v) return '';
+    const star=' <span style="color:#2a7d4f;font-weight:700" title="Poussé vers Beds24 → Airbnb, Booking et VRBO">✱</span>';
+    if(v==='airbnb') return star+'<span style="background:#FF5A5F;color:#fff;font-size:9px;padding:1px 5px;border-radius:8px;margin-left:3px;vertical-align:middle" title="Champ spécifique Airbnb">Airbnb</span>';
+    return star;
+  }
+  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:1.6"><b>Repères de diffusion :</b> &nbsp;<span style="color:#2a7d4f;font-weight:700">✱</span> = champ poussé vers Beds24, donc diffusé sur <b>Airbnb + Booking + VRBO</b>. &nbsp;<span style="background:#FF5A5F;color:#fff;font-size:9px;padding:1px 5px;border-radius:8px">Airbnb</span> = champ spécifique Airbnb. &nbsp;<b>Aucun repère</b> = champ interne (non diffusé, ex. état de propreté, commission).</div>';
+  const _showB24=(m.table==='bien');
   const body=m.fields.map(f=>{
     const[key,label,o]=f;
     if(o.section) return `<div class="fsec">${esc(label)}</div>`;
@@ -3014,11 +3039,11 @@ async function openForm(k,row,opts){
     else { inp=`<input id="f_${key}" type="${o.type||"text"}" value="${v!=null?esc(v):(o.def!=null?o.def:"")}" ${o.req?"required":""}>`; }
     const _textType=(!o.type||["text","email","tel","search","url"].includes(o.type));
     const _dict = !o.section && !o.mandatBtn && !o.mapPicker && !o.opts && !o.ref && !o.multi && !o.file && !o.horaires && !o.interloc && !o.liste && !key.includes('.') && (o.long || _textType);
-    if(_dict){ return `<div class="field"><label>${esc(label)}${o.req?" *":""}</label><div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
-    return `<div class="field"><label>${esc(label)}${o.req?" *":""}</label>${inp}</div>`;
+    if(_dict){ return `<div class="field"><label>${esc(label)}${o.req?" *":""}${_showB24?b24Badge(key):''}</label><div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
+    return `<div class="field"><label>${esc(label)}${o.req?" *":""}${_showB24?b24Badge(key):''}</label>${inp}</div>`;
   });
   ouvrir(`<div class="h"><h3>${row.id?"Modifier":m.add}</h3><button class="x" onclick="fermer()">×</button></div>
-    <div class="b">${body.join("")}<div class="err" id="fErr"></div></div>
+    <div class="b">${_showB24?B24_LEGEND:''}${body.join("")}<div class="err" id="fErr"></div></div>
     <div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn" id="fSave">Enregistrer</button></div>`);
   if(document.getElementById('f_map')) initBienMap();
   /* Auto-calcul prix réservation */
