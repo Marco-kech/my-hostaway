@@ -934,11 +934,11 @@ const MODULES = {
       ["beds24_prop_id","ID propriété Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["beds24_room_id","ID chambre Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["diffusion_airbnb","Diffuser sur Airbnb",{opts:["oui","non"],def:"oui",p:1}],
-      ["compte_airbnb","↳ Compte Airbnb utilisé",{ref:"compte_ota",filter:{canal:"airbnb"},p:1}],
+      ["compte_airbnb","↳ Compte Airbnb utilisé",{ref:"compte_ota",filter:{canal:"airbnb"},quickAdd:"comptes_ota",p:1}],
       ["diffusion_booking","Diffuser sur Booking.com",{opts:["oui","non"],def:"oui",p:1}],
-      ["compte_booking","↳ Compte Booking utilisé",{ref:"compte_ota",filter:{canal:"booking"},p:1}],
+      ["compte_booking","↳ Compte Booking utilisé",{ref:"compte_ota",filter:{canal:"booking"},quickAdd:"comptes_ota",p:1}],
       ["diffusion_vrbo","Diffuser sur VRBO",{opts:["oui","non"],def:"oui",p:1}],
-      ["compte_vrbo","↳ Compte VRBO utilisé",{ref:"compte_ota",filter:{canal:"vrbo"},p:1}],
+      ["compte_vrbo","↳ Compte VRBO utilisé",{ref:"compte_ota",filter:{canal:"vrbo"},quickAdd:"comptes_ota",p:1}],
       ["diffusion_site","Diffuser sur site DPM",{opts:["oui","non"],def:"oui",p:1}]]},
   comptes_ota:{title:"Comptes OTA",add:"Ajouter un compte OTA",table:"compte_ota",
     cols:[["nom","Nom"],["canal","Plateforme",v=>pill(v)],["proprietaire_id","Propriétaire",v=>v?refName("proprietaire",v):'<span class="muted">—</span>'],["identifiant_compte","Identifiant"],["reference_beds24","Réf. Beds24"],["actif","Actif",v=>v?pill("actif"):pill("inactif")]],
@@ -2022,18 +2022,20 @@ async function renderPhotosGalerie(){
   let h=`<div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
     <select id="pgBien" style="min-width:200px"><option value="">— Choisir un bien —</option>${biens.map(b=>`<option value="${b.id}" ${b.id===sel?"selected":""}>${esc(b.nom)}</option>`).join("")}</select>
     <button class="btn" id="pgUpBtn" style="font-size:13px" disabled>📤 Ajouter des photos</button>
+    <button class="btn o" id="pgBeds24Btn" style="font-size:13px" disabled title="Préparer l'envoi des photos retenues (œil vert), dans l'ordre, vers les images externes Beds24">🌐 Envoyer vers Beds24</button>
     <input type="file" id="pgFileIn" multiple accept="image/*" style="display:none">
   </div>
   <div id="pgGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px"></div>`;
   $("#content").innerHTML=h;
-  const bienSel=$("#pgBien"),upBtn=$("#pgUpBtn"),fileIn=$("#pgFileIn"),grid=$("#pgGrid");
+  const bienSel=$("#pgBien"),upBtn=$("#pgUpBtn"),b24Btn=$("#pgBeds24Btn"),fileIn=$("#pgFileIn"),grid=$("#pgGrid");
   async function loadPhotos(){
     grid.innerHTML="";
-    const bid=bienSel.value;if(!bid){grid.innerHTML='<p class="muted">Sélectionnez un bien pour voir ses photos.</p>';upBtn.disabled=true;return;}
+    const bid=bienSel.value;if(!bid){grid.innerHTML='<p class="muted">Sélectionnez un bien pour voir ses photos.</p>';upBtn.disabled=true;b24Btn.disabled=true;return;}
     upBtn.disabled=false;state.photosBien=bid;
     const{data,error}=await sb.from("bien_photo").select("*").eq("bien_id",bid).order("ordre",{ascending:true});
     if(error){grid.innerHTML='<p class="err">'+esc(error.message)+'</p>';return;}
-    if(!data||!data.length){grid.innerHTML='<p class="muted">Aucune photo. Cliquez « Ajouter des photos » pour commencer.</p>';return;}
+    if(!data||!data.length){grid.innerHTML='<p class="muted">Aucune photo. Cliquez « Ajouter des photos » pour commencer.</p>';b24Btn.disabled=true;return;}
+    b24Btn.disabled=false;
     const nRet=data.filter(p=>p.pousser!==false).length;
     grid.innerHTML=`<p class="muted" style="grid-column:1/-1;margin:0 0 6px;font-size:12px">Glisse les photos pour les réordonner. 👁 vert = photo retenue (publiée) · 🚫 grisé = exclue. <b>${nRet}</b>/${data.length} retenues.</p>`+data.map((p,i)=>{
       const on=p.pousser!==false;
@@ -2057,6 +2059,7 @@ async function renderPhotosGalerie(){
     });
   }
   bienSel.onchange=loadPhotos;
+  b24Btn.onclick=()=>{const o=bienSel.options[bienSel.selectedIndex];prepPhotosBeds24(bienSel.value,o?o.text:'');};
   upBtn.onclick=()=>fileIn.click();
   fileIn.onchange=async()=>{
     const bid=bienSel.value;if(!bid)return;
@@ -2080,6 +2083,32 @@ async function renderPhotosGalerie(){
 }
 async function majLegendePhoto(id,val){
   await sb.from("bien_photo").update({legende:val}).eq("id",id);
+}
+/* Prépare l'envoi des photos retenues vers Beds24 (images externes). Beds24 n'a pas d'API photos :
+   l'envoi se fait via Claude. Ce bouton génère le message à coller à Claude + la liste des URL. */
+async function prepPhotosBeds24(bid,nom){
+  if(!bid)return;
+  const[{data:photos},{data:bien}]=await Promise.all([
+    sb.from("bien_photo").select("url,pousser,ordre").eq("bien_id",bid).order("ordre",{ascending:true}),
+    sb.from("bien").select("parametres").eq("id",bid).single()]);
+  const retenues=(photos||[]).filter(p=>p.pousser!==false);
+  const propId=bien&&bien.parametres&&bien.parametres.beds24_prop_id;
+  if(!retenues.length){toast("Aucune photo retenue (œil vert) à envoyer.");return;}
+  const liste=retenues.map((p,i)=>(i+1)+". "+p.url).join("\n");
+  const msg=`Claude, pousse les photos du bien « ${nom} »${propId?" (propriété Beds24 "+propId+")":""} vers les images externes Beds24 (Moteur de réservation → Images → Externe), dans cet ordre exact :\n\n${liste}\n\nRemplace la liste existante par celle-ci.`;
+  ouvrir(`<div class="h"><h3>🌐 Envoyer les photos vers Beds24</h3><button class="x" onclick="fermer()">×</button></div>
+    <div class="b">
+      <p style="font-size:13px;margin:0 0 10px"><b>${retenues.length} photo(s) retenue(s)</b> prête(s) à envoyer vers Beds24.</p>
+      <div class="callout" style="border-left:3px solid #C9A227;background:#fffdf5;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px">
+        Beds24 n'accepte pas les photos par API : l'envoi passe par <b>Claude</b>. Clique <b>« Copier le message »</b>, puis colle-le à Claude dans ta conversation My&nbsp;Hostaway. Claude mettra les photos retenues, dans cet ordre, dans les images externes Beds24.
+      </div>
+      <textarea id="pgB24Msg" rows="9" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()">${esc(msg)}</textarea>
+      <div class="err" id="pgB24Err"></div>
+    </div>
+    <div class="f"><button class="btn o" onclick="fermer()">Fermer</button>
+      <button class="btn" id="pgB24Copy">📋 Copier le message</button></div>`);
+  const cp=document.getElementById("pgB24Copy");
+  if(cp)cp.onclick=async()=>{const t=document.getElementById("pgB24Msg");try{await navigator.clipboard.writeText(t.value);toast("Message copié — colle-le à Claude");}catch(e){t.select();document.execCommand&&document.execCommand("copy");toast("Message sélectionné — Cmd/Ctrl+C pour copier");}};
 }
 async function suppPhoto(id){
   if(!confirm("Supprimer cette photo ?"))return;
@@ -3067,11 +3096,12 @@ async function openForm(k,row,opts){
     else { inp=`<input id="f_${key}" type="${o.type||"text"}" value="${v!=null?esc(v):(o.def!=null?o.def:"")}" ${o.req?"required":""}>`; }
     const _textType=(!o.type||["text","email","tel","search","url"].includes(o.type));
     const _dict = !o.section && !o.mandatBtn && !o.mapPicker && !o.opts && !o.ref && !o.multi && !o.file && !o.horaires && !o.interloc && !o.liste && !key.includes('.') && (o.long || _textType);
-    if(_dict){ return `<div class="field"><label>${_showB24?b24Pre(key):''}${esc(_showB24?cleanLabel(label):label)}${o.req?" *":""}${_showB24?b24Suf(key):''}</label><div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
-    return `<div class="field"><label>${_showB24?b24Pre(key):''}${esc(_showB24?cleanLabel(label):label)}${o.req?" *":""}${_showB24?b24Suf(key):''}</label>${inp}</div>`;
+    const _reqStar=(_showB24&&typeof OTA_REQ!=='undefined'&&OTA_REQ.has(key))?'<span style="color:#c0392b;font-weight:700" title="Requis pour diffuser vers les OTA (Airbnb / Booking / VRBO)"> *</span>':(o.req?" *":"");
+    if(_dict){ return `<div class="field"><label>${_showB24?b24Pre(key):''}${esc(_showB24?cleanLabel(label):label)}${_reqStar}${_showB24?b24Suf(key):''}</label><div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
+    return `<div class="field"><label>${_showB24?b24Pre(key):''}${esc(_showB24?cleanLabel(label):label)}${_reqStar}${_showB24?b24Suf(key):''}</label>${inp}</div>`;
   });
   ouvrir(`<div class="h"><h3>${row.id?"Modifier":m.add}</h3><button class="x" onclick="fermer()">×</button></div>
-    <div class="b">${_showB24?B24_LEGEND:''}${body.join("")}<div class="err" id="fErr"></div></div>
+    <div class="b">${_showB24?B24_LEGEND+bienReadinessWrap(row):''}${body.join("")}<div class="err" id="fErr"></div></div>
     <div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn" id="fSave">Enregistrer</button></div>`);
   if(document.getElementById('f_map')) initBienMap();
   /* Auto-calcul prix réservation */
@@ -6351,8 +6381,46 @@ function pubVerifs(b,canal){
     a(Number(b.capacite)>0,"Nombre maximum de voyageurs");
     a(p.code_postal,"Code postal (exigé pour un nouvel établissement)",false);
   }
+  if(canal==="airbnb"){
+    a(Number(b.capacite)>0,"Nombre maximum de voyageurs");
+    a(Number(p.nb_lits)>0||(Array.isArray(b.types_lits)&&b.types_lits.length)||Number(b.nb_chambres)>0,"Configuration des chambres / lits");
+  }
   a(p.description,"Description",false);
   return v.filter((x,i,t)=>t.findIndex(y=>y.texte===x.texte)===i);
+}
+/* --- Champs requis pour diffuser vers les OTA (socle commun + spécifiques, alignés sur pubVerifs) --- */
+const OTA_REQ=new Set(['nom','adresse','ville','pays','latitude','longitude','devise','prix_nuit_base','capacite','code_postal','description','nb_lits','types_lits','nb_chambres']);
+function bienFormLiveObj(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:null;};
+  const num=id=>{const v=g(id);return(v===''||v==null)?null:Number(v);};
+  const p={};
+  ['ville','pays','code_postal','description'].forEach(k=>{const v=g('f_'+k);if(v!=null&&v!=='')p[k]=v;});
+  ['airbnb','booking','vrbo'].forEach(k=>{const v=g('f_diffusion_'+k);if(v!=null)p['diffusion_'+k]=v;});
+  const nl=num('f_nb_lits');if(nl!=null)p.nb_lits=nl;
+  let tl=[];try{tl=jaReadValues('ja_types_lits','types_lits')||[];}catch(e){}
+  return {nom:g('f_nom'),adresse:g('f_adresse'),latitude:num('f_latitude'),longitude:num('f_longitude'),devise:g('f_devise'),prix_nuit_base:num('f_prix_nuit_base'),capacite:num('f_capacite'),nb_chambres:num('f_nb_chambres'),types_lits:tl,parametres:p};
+}
+function bienReadinessInner(b){
+  const p=b.parametres||{};
+  const defs=[['airbnb','Airbnb','#FF5A5F'],['booking','Booking','#003580'],['vrbo','VRBO','#2a7d7d']].filter(c=>String(p['diffusion_'+c[0]]||'oui')!=='non');
+  if(!defs.length)return '<div style="color:#777;font-size:12px">Aucun canal OTA activé pour ce bien (voir la section « Diffusion »).</div>';
+  return defs.map(([canal,nom,col])=>{
+    const v=pubVerifs(b,canal),manque=v.filter(x=>!x.ok&&x.bloquant);
+    const ok=!manque.length;
+    return `<div style="display:flex;gap:8px;align-items:flex-start;margin:3px 0;font-size:12.5px">
+      <span style="background:${col};color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;white-space:nowrap">${nom}</span>
+      <span style="color:${ok?'#2a7d2a':'#c0392b'}">${ok?'✓ prêt à diffuser':'✗ il manque : '+manque.map(m=>esc(m.texte)).join(', ')}</span></div>`;
+  }).join('');
+}
+function bienReadinessWrap(b){
+  return `<div style="background:#fffdf5;border:1px solid #e8dfae;border-radius:8px;padding:10px 12px;margin:0 0 12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
+      <b style="font-size:13px">Prêt à diffuser ?</b>
+      <button type="button" class="btn o" style="padding:3px 9px;font-size:12px" onclick="var z=document.getElementById('bienReady');if(z)z.innerHTML=bienReadinessInner(bienFormLiveObj())">↻ Revérifier</button>
+    </div>
+    <div id="bienReady">${bienReadinessInner(b)}</div>
+    <div style="font-size:11px;color:#777;margin-top:5px">Les champs requis pour la diffusion portent un <span style="color:#c0392b;font-weight:700">*</span>. Complétez-les puis « Revérifier » : chaque plateforme ne reçoit l'annonce que lorsque sa ligne est au vert.</div>
+  </div>`;
 }
 function pubPanneau(biens,liens){
   const hote=$("#content"); if(!hote||document.getElementById("pubPanel"))return;
