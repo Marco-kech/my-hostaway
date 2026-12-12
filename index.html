@@ -6377,31 +6377,61 @@ const PUB_CANAUX={
 /* Ce que chaque plateforme exige avant publication (documentation Beds24). */
 function pubVerifs(b,canal){
   const p=b.parametres||{}, nom=(b.nom||"").trim(), v=[];
+  const gg=(k)=>{const c=b[k];return (c!=null&&c!=='')?c:(p[k]!=null?p[k]:null);};
   const a=(ok,texte,bloquant=true)=>v.push({ok:!!ok,texte,bloquant});
+  const lits=Number(gg('nb_lits'))>0||(Array.isArray(b.types_lits)&&b.types_lits.length>0);
+  const equip=Array.isArray(b.equipements)&&b.equipements.length>0;
+  /* Socle commun à toutes les plateformes */
   a(nom,"Nom de l'annonce");
   a((b.adresse||"").trim(),"Adresse (rue)");
   a(p.ville,"Ville");
   a(p.pays,"Pays");
-  a(b.latitude!=null&&b.longitude!=null,"Position sur la carte (latitude et longitude)");
+  a(p.code_postal,"Code postal");
+  a(b.latitude!=null&&b.longitude!=null,"Position GPS (latitude / longitude)");
   a(b.devise,"Devise");
   a(Number(b.prix_nuit_base)>0,"Prix de base par nuit");
-  if(canal==="vrbo"){
-    a(nom.length>=10&&nom.length<=80,`Nom de 10 à 80 caractères (actuellement ${nom.length})`);
-    a(p.description,"Description");
-    a(p.code_postal,"Code postal");
-    a(Number(b.capacite)>0,"Nombre maximum de voyageurs");
+  a(Number(b.capacite)>0,"Nombre de voyageurs");
+  a(gg('description'),"Description");
+  if(canal==="airbnb"){
+    a(Number(b.nb_chambres)>0,"Nombre de chambres");
+    a(lits,"Configuration des lits");
+    a(Number(b.nb_sdb)>0,"Nombre de salles de bain");
+    a(gg('categorie_chambre'),"Type de logement");
+    a(equip,"Au moins un équipement",false);
+    a(gg('heure_arrivee')&&gg('heure_depart'),"Heures d'arrivée / départ",false);
   }
   if(canal==="booking"){
-    a(Number(p.nb_lits)>0||(Array.isArray(b.types_lits)&&b.types_lits.length),"Lits");
-    a(Number(b.capacite)>0,"Nombre maximum de voyageurs");
-    a(p.code_postal,"Code postal (exigé pour un nouvel établissement)",false);
+    a(lits,"Lits");
+    a(Number(b.nb_sdb)>0,"Salles de bain",false);
+    a(equip,"Au moins un équipement",false);
   }
-  if(canal==="airbnb"){
-    a(Number(b.capacite)>0,"Nombre maximum de voyageurs");
-    a(Number(p.nb_lits)>0||(Array.isArray(b.types_lits)&&b.types_lits.length)||Number(b.nb_chambres)>0,"Configuration des chambres / lits");
+  if(canal==="vrbo"){
+    a(nom.length>=10&&nom.length<=80,`Titre de 10 à 80 caractères (actuellement ${nom.length})`);
+    a(Number(b.nb_chambres)>0,"Nombre de chambres");
+    a(lits,"Configuration des lits");
+    a(Number(b.nb_sdb)>0,"Salles de bain");
   }
-  a(p.description,"Description",false);
   return v.filter((x,i,t)=>t.findIndex(y=>y.texte===x.texte)===i);
+}
+/* Complétude globale de la fiche (pour le % total de l'annonce) */
+function bienScoreGlobal(b){
+  const p=b.parametres||{};
+  const gg=(k)=>{const c=b[k];return (c!=null&&c!=='')?c:(p[k]!=null?p[k]:null);};
+  const yes=(x)=>x!=null&&x!=='';
+  const champs=[
+    yes(b.nom), yes(b.adresse), yes(p.ville), yes(p.pays), yes(p.code_postal), yes(p.region),
+    (b.latitude!=null&&b.longitude!=null),
+    Number(b.capacite)>0, Number(b.nb_chambres)>0, Number(b.nb_sdb)>0,
+    (Array.isArray(b.types_lits)&&b.types_lits.length>0)||Number(gg('nb_lits'))>0,
+    yes(b.devise), Number(b.prix_nuit_base)>0, Number(gg('nuits_min'))>0,
+    yes(gg('description')), yes(gg('description_espace')), yes(gg('description_quartier')),
+    (Array.isArray(b.equipements)&&b.equipements.length>0),
+    yes(gg('heure_arrivee')), yes(gg('heure_depart')), yes(gg('methode_checkin')),
+    yes(gg('categorie_chambre')), yes(gg('politique_annulation')),
+    yes(gg('contact_nom'))||yes(gg('contact_email'))
+  ];
+  const n=champs.filter(Boolean).length;
+  return {n,total:champs.length,pct:Math.round(100*n/champs.length)};
 }
 /* --- Champs requis pour diffuser vers les OTA (socle commun + spécifiques, alignés sur pubVerifs) --- */
 const OTA_REQ=new Set(['nom','adresse','ville','pays','latitude','longitude','devise','prix_nuit_base','capacite','code_postal','description','nb_lits','types_lits','nb_chambres']);
@@ -6409,23 +6439,32 @@ function bienFormLiveObj(){
   const g=id=>{const e=document.getElementById(id);return e?e.value:null;};
   const num=id=>{const v=g(id);return(v===''||v==null)?null:Number(v);};
   const p={};
-  ['ville','pays','code_postal','description'].forEach(k=>{const v=g('f_'+k);if(v!=null&&v!=='')p[k]=v;});
+  ['ville','pays','code_postal','region','description','description_espace','description_quartier','categorie_chambre','heure_arrivee','heure_depart','methode_checkin','politique_annulation','contact_nom','contact_email'].forEach(k=>{const v=g('f_'+k);if(v!=null&&v!=='')p[k]=v;});
   ['airbnb','booking','vrbo'].forEach(k=>{const v=g('f_diffusion_'+k);if(v!=null)p['diffusion_'+k]=v;});
   const nl=num('f_nb_lits');if(nl!=null)p.nb_lits=nl;
+  const nmin=num('f_nuits_min');if(nmin!=null)p.nuits_min=nmin;
   let tl=[];try{tl=jaReadValues('ja_types_lits','types_lits')||[];}catch(e){}
-  return {nom:g('f_nom'),adresse:g('f_adresse'),latitude:num('f_latitude'),longitude:num('f_longitude'),devise:g('f_devise'),prix_nuit_base:num('f_prix_nuit_base'),capacite:num('f_capacite'),nb_chambres:num('f_nb_chambres'),types_lits:tl,parametres:p};
+  let eq=[];try{eq=[...document.querySelectorAll('[id^="f_equipements__"]:checked')].map(_=>1);}catch(e){}
+  return {nom:g('f_nom'),adresse:g('f_adresse'),latitude:num('f_latitude'),longitude:num('f_longitude'),devise:g('f_devise'),prix_nuit_base:num('f_prix_nuit_base'),capacite:num('f_capacite'),nb_chambres:num('f_nb_chambres'),nb_sdb:num('f_nb_sdb'),types_lits:tl,equipements:eq,parametres:p};
 }
 function bienReadinessInner(b){
   const p=b.parametres||{};
+  const col=(pct)=>pct>=100?'#2a7d2a':pct>=60?'#c9731f':'#c0392b';
+  const barre=(pct)=>`<span style="display:inline-block;width:86px;height:7px;border-radius:4px;background:#e6e6e6;vertical-align:middle;overflow:hidden"><span style="display:block;height:100%;width:${pct}%;background:${col(pct)}"></span></span>`;
+  const g=bienScoreGlobal(b);
+  let html=`<div style="font-size:12.5px;margin:0 0 7px"><b>Fiche remplie : <span style="color:${col(g.pct)}">${g.pct} %</span></b> ${barre(g.pct)} <span style="color:#777">(${g.n}/${g.total} champs)</span></div>`;
   const defs=[['airbnb','Airbnb','#FF5A5F'],['booking','Booking','#003580'],['vrbo','VRBO','#2a7d7d']].filter(c=>String(p['diffusion_'+c[0]]||'oui')!=='non');
-  if(!defs.length)return '<div style="color:#777;font-size:12px">Aucun canal OTA activé pour ce bien (voir la section « Diffusion »).</div>';
-  return defs.map(([canal,nom,col])=>{
-    const v=pubVerifs(b,canal),manque=v.filter(x=>!x.ok&&x.bloquant);
-    const ok=!manque.length;
-    return `<div style="display:flex;gap:8px;align-items:flex-start;margin:3px 0;font-size:12.5px">
-      <span style="background:${col};color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;white-space:nowrap">${nom}</span>
-      <span style="color:${ok?'#2a7d2a':'#c0392b'}">${ok?'✓ prêt à diffuser':'✗ il manque : '+manque.map(m=>esc(m.texte)).join(', ')}</span></div>`;
+  if(!defs.length)return html+'<div style="color:#777;font-size:12px">Aucun canal OTA activé pour ce bien (voir la section « Diffusion »).</div>';
+  html+=defs.map(([canal,nom,bg])=>{
+    const vv=pubVerifs(b,canal),bloq=vv.filter(x=>x.bloquant),manque=bloq.filter(x=>!x.ok);
+    const pct=bloq.length?Math.round(100*(bloq.length-manque.length)/bloq.length):100;
+    return `<div style="margin:5px 0;font-size:12.5px">
+      <span style="background:${bg};color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px">${nom}</span>
+      <b style="color:${col(pct)}"> ${pct} %</b> ${barre(pct)} <span style="color:#777">du nécessaire</span>${manque.length?'':' <span style="color:#2a7d2a">✓</span>'}
+      ${manque.length?`<div style="color:#c0392b;margin:2px 0 0 2px;font-size:11.5px">il manque : ${manque.map(m=>esc(m.texte)).join(', ')}</div>`:''}</div>`;
   }).join('');
+  html+='<div style="font-size:11px;color:#777;margin-top:6px">« % du nécessaire » = champs requis par la plateforme et remplis dans la fiche. <b>Beds24 fait la validation finale</b> (type de logement, privé/partagé, photos) avant publication.</div>';
+  return html;
 }
 function bienReadinessWrap(b){
   return `<div style="background:#fffdf5;border:1px solid #e8dfae;border-radius:8px;padding:10px 12px;margin:0 0 12px">
