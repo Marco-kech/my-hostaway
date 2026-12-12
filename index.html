@@ -2034,16 +2034,27 @@ async function renderPhotosGalerie(){
     const{data,error}=await sb.from("bien_photo").select("*").eq("bien_id",bid).order("ordre",{ascending:true});
     if(error){grid.innerHTML='<p class="err">'+esc(error.message)+'</p>';return;}
     if(!data||!data.length){grid.innerHTML='<p class="muted">Aucune photo. Cliquez « Ajouter des photos » pour commencer.</p>';return;}
-    grid.innerHTML=data.map((p,i)=>`<div class="card" style="padding:0;overflow:hidden;position:relative" data-id="${p.id}">
-      <img src="${esc(p.url)}" style="width:100%;height:140px;object-fit:cover;display:block" loading="lazy">
+    const nRet=data.filter(p=>p.pousser!==false).length;
+    grid.innerHTML=`<p class="muted" style="grid-column:1/-1;margin:0 0 6px;font-size:12px">Glisse les photos pour les réordonner. 👁 vert = photo retenue (publiée) · 🚫 grisé = exclue. <b>${nRet}</b>/${data.length} retenues.</p>`+data.map((p,i)=>{
+      const on=p.pousser!==false;
+      return `<div class="card photo-card" draggable="true" data-id="${p.id}" style="padding:0;overflow:hidden;position:relative;cursor:grab${on?'':';opacity:.5'}">
+      <img src="${esc(p.url)}" style="width:100%;height:140px;object-fit:cover;display:block${on?'':';filter:grayscale(1)'}" loading="lazy">
+      <button title="${on?'Retenue — clique pour exclure':'Exclue — clique pour retenir'}" onclick="event.stopPropagation();majPousserPhoto('${p.id}',${on?'false':'true'})" style="position:absolute;top:6px;right:6px;border:none;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:14px;background:${on?'#14352A':'rgba(0,0,0,.5)'};color:${on?'#C9A227':'#fff'};display:flex;align-items:center;justify-content:center">${on?'👁':'🚫'}</button>
       <div style="padding:6px 8px;font-size:12px">
-        <input value="${esc(p.legende||'')}" placeholder="Légende…" style="width:100%;border:1px solid var(--bord);border-radius:4px;padding:2px 4px;font-size:11px" onchange="majLegendePhoto('${p.id}',this.value)">
+        <input value="${esc(p.legende||'')}" placeholder="Légende…" style="width:100%;border:1px solid var(--bord);border-radius:4px;padding:2px 4px;font-size:11px" onmousedown="event.stopPropagation()" onchange="majLegendePhoto('${p.id}',this.value)">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
-          <span class="muted">#${i+1}</span>
-          <button class="btn d" style="font-size:11px;padding:2px 6px" onclick="suppPhoto('${p.id}')">🗑</button>
+          <span class="muted pgNum">#${i+1}</span>
+          <button class="btn d" style="font-size:11px;padding:2px 6px" onclick="event.stopPropagation();suppPhoto('${p.id}')">🗑</button>
         </div>
       </div>
-    </div>`).join("");
+    </div>`}).join("");
+    let dragEl=null;
+    grid.querySelectorAll('.photo-card').forEach(el=>{
+      el.addEventListener('dragstart',e=>{dragEl=el;el.style.opacity='0.3';e.dataTransfer.effectAllowed='move';});
+      el.addEventListener('dragend',()=>{if(dragEl)dragEl.style.opacity='';dragEl=null;});
+      el.addEventListener('dragover',e=>{e.preventDefault();const t=e.currentTarget;if(!dragEl||dragEl===t)return;const r=t.getBoundingClientRect();const after=(e.clientY-r.top)>r.height/2;t.parentNode.insertBefore(dragEl,after?t.nextSibling:t);});
+      el.addEventListener('drop',e=>{e.preventDefault();savePhotoOrder();});
+    });
   }
   bienSel.onchange=loadPhotos;
   upBtn.onclick=()=>fileIn.click();
@@ -2074,6 +2085,16 @@ async function suppPhoto(id){
   if(!confirm("Supprimer cette photo ?"))return;
   await sb.from("bien_photo").delete().eq("id",id);
   invalidate("bien_photo");renderPhotosGalerie();toast("Photo supprimée");
+}
+async function majPousserPhoto(id,val){
+  await sb.from("bien_photo").update({pousser:val}).eq("id",id);
+  invalidate("bien_photo");renderPhotosGalerie();
+}
+async function savePhotoOrder(){
+  const cards=[...document.querySelectorAll('#pgGrid .photo-card')];
+  for(let i=0;i<cards.length;i++){ await sb.from("bien_photo").update({ordre:i}).eq("id",cards[i].dataset.id); }
+  cards.forEach((el,i)=>{const s=el.querySelector('.pgNum');if(s)s.textContent='#'+(i+1);});
+  invalidate("bien_photo");toast("Ordre enregistré");
 }
 
 /* ---- Pièces jointes par annonce ---- */
