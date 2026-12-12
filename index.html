@@ -2979,18 +2979,21 @@ async function openForm(k,row,opts){
     reservation_instantanee:'b24',equipements:'b24',heure_arrivee:'b24',heure_arrivee_fin:'b24',heure_depart:'b24',
     b24_sell_priority:'b24',b24_control_priority:'b24',b24_overbooking:'b24',b24_room_charge_display:'b24',
     b24_webhook_url:'b24',b24_webhook_version:'b24',b24_webhook_header:'b24',b24_modeles_email:'b24',
-    nb_chambres:'manuel',nb_lits:'manuel',nb_sdb:'manuel',types_lits:'manuel',arrivees_jours:'manuel',departs_jours:'manuel',methode_checkin:'manuel',enfants_acceptes:'manuel',fumeur_autorise:'manuel',animaux_politique:'manuel',heure_calme_debut:'manuel',heure_calme_fin:'manuel',age_min_locataire:'manuel',langue_communication:'manuel',
-    'majoration_canaux.airbnb':'manuel','majoration_canaux.booking':'manuel','majoration_canaux.vrbo':'manuel','politique_annulation_canaux.airbnb':'manuel','politique_annulation_canaux.booking':'manuel','politique_annulation_canaux.vrbo':'manuel'
+    nb_chambres:'cablable',nb_lits:'cablable',nb_sdb:'cablable',arrivees_jours:'cablable',departs_jours:'cablable',
+    'majoration_canaux.airbnb':'cablable','majoration_canaux.booking':'cablable','majoration_canaux.vrbo':'cablable',
+    types_lits:'jamais',methode_checkin:'jamais',enfants_acceptes:'jamais',fumeur_autorise:'jamais',animaux_politique:'jamais',heure_calme_debut:'jamais',heure_calme_fin:'jamais',age_min_locataire:'jamais',langue_communication:'jamais',
+    'politique_annulation_canaux.airbnb':'jamais','politique_annulation_canaux.booking':'jamais','politique_annulation_canaux.vrbo':'jamais'
   };
   const _pill=(bg,fg,t)=>`<span style="background:${bg};color:${fg};font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;margin:0 2px;vertical-align:middle;letter-spacing:.02em">${t}</span>`;
   function b24Pre(key){ const v=B24_PUSH[key]; return (v==='b24'||v==='airbnb')? _pill('#14352A','#C9A227','Beds24')+' ':''; }
   function b24Suf(key){ const v=B24_PUSH[key]; if(!v) return '';
-    if(v==='manuel') return ' '+_pill('#8a8f98','#fff','à régler dans Beds24');
+    if(v==='cablable') return ' '+_pill('#c9731f','#fff','à câbler (à venir)');
+    if(v==='jamais') return ' '+_pill('#8a8f98','#fff','toujours dans Beds24');
     const a=_pill('#FF5A5F','#fff','Airbnb');
     if(v==='airbnb') return ' '+a;
     return ' '+a+_pill('#003580','#fff','Booking')+_pill('#2a7d7d','#fff','VRBO'); }
   function cleanLabel(l){ return (l||'').replace(/\s*🏷\s*(Airbnb|Booking|VRBO)/g,'').replace(/\s*🏠\s*(Airbnb|Booking|VRBO)/g,'').replace(/\s*🌐/g,'').replace(/\s*🏷/g,'').replace(/\s*🏠/g,''); }
-  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:1.9"><b>Repères de diffusion.</b> '+_pill('#14352A','#C9A227','Beds24')+' <b>devant</b> = part vers Beds24. Les pastilles <b>après</b> le nom = les plateformes où il arrive : '+_pill('#FF5A5F','#fff','Airbnb')+_pill('#003580','#fff','Booking')+_pill('#2a7d7d','#fff','VRBO')+'. &nbsp;'+_pill('#8a8f98','#fff','à régler dans Beds24')+' = compte pour les OTA mais à saisir dans Beds24 (pas d\'envoi auto, ex. nb de chambres/sdb). &nbsp;<b>Aucune pastille</b> = champ purement interne (ex. état de propreté, commission).</div>';
+  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:1.9"><b>Repères de diffusion.</b> '+_pill('#14352A','#C9A227','Beds24')+' <b>devant</b> = part vers Beds24. Les pastilles <b>après</b> le nom = les plateformes où il arrive : '+_pill('#FF5A5F','#fff','Airbnb')+_pill('#003580','#fff','Booking')+_pill('#2a7d7d','#fff','VRBO')+'. &nbsp;'+_pill('#c9731f','#fff','à câbler (à venir)')+' = lien POSSIBLE mais pas encore branché (ex. nb de chambres → Airbnb). &nbsp;'+_pill('#8a8f98','#fff','toujours dans Beds24')+' = lien IMPOSSIBLE (l\'API Beds24 ne l\'ouvre pas), à saisir dans Beds24. &nbsp;<b>Aucune pastille</b> = champ purement interne (ex. état de propreté, commission).</div>';
   const _showB24=(m.table==='bien');
   const body=m.fields.map(f=>{
     const[key,label,o]=f;
