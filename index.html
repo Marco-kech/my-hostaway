@@ -2980,17 +2980,18 @@ async function openForm(k,row,opts){
     b24_sell_priority:'b24',b24_control_priority:'b24',b24_overbooking:'b24',b24_room_charge_display:'b24',
     b24_webhook_url:'b24',b24_webhook_version:'b24',b24_webhook_header:'b24',b24_modeles_email:'b24'
   };
-  function b24Badge(key){
-    const v=B24_PUSH[key]; if(!v) return '';
-    const star=' <span style="color:#2a7d4f;font-weight:700" title="Poussé vers Beds24 → Airbnb, Booking et VRBO">✱</span>';
-    if(v==='airbnb') return star+'<span style="background:#FF5A5F;color:#fff;font-size:9px;padding:1px 5px;border-radius:8px;margin-left:3px;vertical-align:middle" title="Champ spécifique Airbnb">Airbnb</span>';
-    return star;
-  }
-  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:1.6"><b>Repères de diffusion :</b> &nbsp;<span style="color:#2a7d4f;font-weight:700">✱</span> = champ poussé vers Beds24, donc diffusé sur <b>Airbnb + Booking + VRBO</b>. &nbsp;<span style="background:#FF5A5F;color:#fff;font-size:9px;padding:1px 5px;border-radius:8px">Airbnb</span> = champ spécifique Airbnb. &nbsp;<b>Aucun repère</b> = champ interne (non diffusé, ex. état de propreté, commission).</div>';
+  const _pill=(bg,fg,t)=>`<span style="background:${bg};color:${fg};font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;margin:0 2px;vertical-align:middle;letter-spacing:.02em">${t}</span>`;
+  function b24Pre(key){ return B24_PUSH[key]? _pill('#14352A','#C9A227','Beds24')+' ':''; }
+  function b24Suf(key){ const v=B24_PUSH[key]; if(!v) return '';
+    const a=_pill('#FF5A5F','#fff','Airbnb');
+    if(v==='airbnb') return ' '+a;
+    return ' '+a+_pill('#003580','#fff','Booking')+_pill('#2a7d7d','#fff','VRBO'); }
+  function cleanLabel(l){ return (l||'').replace(/\s*🏷\s*(Airbnb|Booking|VRBO)/g,'').replace(/\s*🏠\s*(Airbnb|Booking|VRBO)/g,'').replace(/\s*🌐/g,'').replace(/\s*🏷/g,'').replace(/\s*🏠/g,''); }
+  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:1.7"><b>Repères de diffusion.</b> La pastille '+_pill('#14352A','#C9A227','Beds24')+' <b>devant</b> un champ = il part vers Beds24. Les pastilles <b>après</b> le nom = les plateformes où il est diffusé : '+_pill('#FF5A5F','#fff','Airbnb')+_pill('#003580','#fff','Booking')+_pill('#2a7d7d','#fff','VRBO')+'. &nbsp;<b>Aucune pastille</b> = champ interne, non diffusé (ex. état de propreté, commission).</div>';
   const _showB24=(m.table==='bien');
   const body=m.fields.map(f=>{
     const[key,label,o]=f;
-    if(o.section) return `<div class="fsec">${esc(label)}</div>`;
+    if(o.section) return `<div class="fsec">${esc(_showB24?cleanLabel(label):label)}</div>`;
     if(o.mandatBtn){ return row.id?'' : `<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #C9A227;background:#C9A22712;color:#14352A;font-weight:600" onclick="prefillFromMandat()">📋 Pré-remplir depuis un mandat (conciergerie)</button><div id="mandatPickZone" style="margin-top:8px"></div></div>`; }
     if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div></div>`; }
     /* Support dotted keys: majoration_canaux.airbnb → row.majoration_canaux?.airbnb */
@@ -3039,8 +3040,8 @@ async function openForm(k,row,opts){
     else { inp=`<input id="f_${key}" type="${o.type||"text"}" value="${v!=null?esc(v):(o.def!=null?o.def:"")}" ${o.req?"required":""}>`; }
     const _textType=(!o.type||["text","email","tel","search","url"].includes(o.type));
     const _dict = !o.section && !o.mandatBtn && !o.mapPicker && !o.opts && !o.ref && !o.multi && !o.file && !o.horaires && !o.interloc && !o.liste && !key.includes('.') && (o.long || _textType);
-    if(_dict){ return `<div class="field"><label>${esc(label)}${o.req?" *":""}${_showB24?b24Badge(key):''}</label><div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
-    return `<div class="field"><label>${esc(label)}${o.req?" *":""}${_showB24?b24Badge(key):''}</label>${inp}</div>`;
+    if(_dict){ return `<div class="field"><label>${_showB24?b24Pre(key):''}${esc(_showB24?cleanLabel(label):label)}${o.req?" *":""}${_showB24?b24Suf(key):''}</label><div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
+    return `<div class="field"><label>${_showB24?b24Pre(key):''}${esc(_showB24?cleanLabel(label):label)}${o.req?" *":""}${_showB24?b24Suf(key):''}</label>${inp}</div>`;
   });
   ouvrir(`<div class="h"><h3>${row.id?"Modifier":m.add}</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b">${_showB24?B24_LEGEND:''}${body.join("")}<div class="err" id="fErr"></div></div>
