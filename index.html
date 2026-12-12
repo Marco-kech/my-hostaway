@@ -931,6 +931,7 @@ const MODULES = {
       ["__b24rpnote","Rate plans (tarifs multiples) — à créer dans Beds24, notés ici pour mémoire. L'API Beds24 ne permet pas de les pousser depuis My Hostaway.",{section:1}],
       ["b24_rate_plans","",{type:"json_array",p:1,label_add:"+ Ajouter un rate plan (pour mémoire)",fields:[["nom","Nom du tarif (ex. Non remboursable)"],["tarif","Tarif (ex. -10% ou 800 MAD/nuit)"],["annulation","Annulation",{opts:[["flexible","Flexible"],["non_remboursable","Non remboursable"],["avec_pdj","Avec petit-déjeuner"],["autre","Autre"]]}],["nuits_min","Nuits min",{type:"number"}],["note","Note"]]}],
       ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
+      ["__b24rulesbtn","",{beds24RulesBtn:1}],
       ["beds24_prop_id","ID propriété Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["beds24_room_id","ID chambre Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["diffusion_airbnb","Diffuser sur Airbnb",{opts:["oui","non"],def:"oui",p:1}],
@@ -2084,6 +2085,43 @@ async function renderPhotosGalerie(){
 async function majLegendePhoto(id,val){
   await sb.from("bien_photo").update({legende:val}).eq("id",id);
 }
+/* Prépare l'envoi à Claude des réglages « Beds24 manuel » d'un bien (salles de bain, jours, majoration),
+   que Claude posera dans l'interface Beds24 via le skill regler-beds24-ui-dpm. Même principe que les photos. */
+async function prepReglesBeds24(bid){
+  if(!bid)return;
+  const {data:b}=await sb.from("bien").select("nom,nb_sdb,parametres").eq("id",bid).single();
+  if(!b)return;
+  const p=b.parametres||{};
+  const propId=p.beds24_prop_id, roomId=p.beds24_room_id;
+  const lignes=[];
+  if(b.nb_sdb) lignes.push("- Salles de bain : "+b.nb_sdb);
+  const aj=Array.isArray(p.arrivees_jours)?p.arrivees_jours:[]; if(aj.length) lignes.push("- Jours d'arrivée autorisés : "+aj.join(", "));
+  const dj=Array.isArray(p.departs_jours)?p.departs_jours:[]; if(dj.length) lignes.push("- Jours de départ autorisés : "+dj.join(", "));
+  const mc=p.majoration_canaux||{};
+  ["airbnb","booking","vrbo"].forEach(c=>{ if(mc[c]) lignes.push("- Majoration "+c+" : "+mc[c]+" %"); });
+  if(!propId){ toast("Ce bien n'est pas encore relié à Beds24 (enregistre-le d'abord)."); return; }
+  if(!lignes.length){ toast("Aucun réglage « Beds24 manuel » à poser (ces champs sont vides)."); return; }
+  const msg=`Claude, règle dans Beds24 (interface, ma session) pour le bien « ${b.nom} »${propId?" (propriété "+propId+(roomId?", chambre "+roomId:"")+")":""} :\n\n${lignes.join("\n")}\n\nUtilise le skill regler-beds24-ui-dpm.`;
+  ouvrir(`<div class="h"><h3>🌐 Régler dans Beds24</h3><button class="x" onclick="fermer()">×</button></div>
+    <div class="b">
+      <div class="callout" style="border-left:3px solid #C9A227;background:#fffdf5;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px">
+        Ces réglages ne passent pas par l'API Beds24. Clique <b>« Ouvrir Claude + copier »</b>, Claude ouvrira Beds24 (ta session) et les posera. Garde ta session Beds24 connectée.
+      </div>
+      <textarea id="rbMsg" rows="7" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()">${esc(msg)}</textarea>
+    </div>
+    <div class="f"><button class="btn o" onclick="fermer()">Fermer</button>
+      <button class="btn o" id="rbCopy">📋 Copier</button>
+      <button class="btn" id="rbSend">🚀 Ouvrir Claude + copier</button></div>`);
+  const _cp=async()=>{const t=document.getElementById("rbMsg");try{await navigator.clipboard.writeText(t.value);return true;}catch(e){t.select();try{document.execCommand&&document.execCommand("copy");}catch(_){}return false;}};
+  const c1=document.getElementById("rbCopy"); if(c1)c1.onclick=async()=>{const ok=await _cp();toast(ok?"Message copié — colle-le à Claude":"Message sélectionné — Cmd/Ctrl+C");};
+  const c2=document.getElementById("rbSend"); if(c2)c2.onclick=()=>{
+    const t=document.getElementById("rbMsg").value;
+    try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t); }catch(e){}
+    const enc=encodeURIComponent(t);
+    window.open(enc.length<=6000?("https://claude.ai/new?q="+enc):"https://claude.ai/new","_blank","noopener");
+    toast("Claude ouvert — colle (Cmd/Ctrl+V) si besoin, puis valide");
+  };
+}
 /* Prépare l'envoi des photos retenues vers Beds24 (images externes). Beds24 n'a pas d'API photos :
    l'envoi se fait via Claude. Ce bouton génère le message à coller à Claude + la liste des URL. */
 async function prepPhotosBeds24(bid,nom){
@@ -3061,6 +3099,7 @@ async function openForm(k,row,opts){
     const[key,label,o]=f;
     if(o.section) return `<div class="fsec">${esc(_showB24?cleanLabel(label):label)}</div>`;
     if(o.mandatBtn){ return row.id?'' : `<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #C9A227;background:#C9A22712;color:#14352A;font-weight:600" onclick="prefillFromMandat()">📋 Pré-remplir depuis un mandat (conciergerie)</button><div id="mandatPickZone" style="margin-top:8px"></div></div>`; }
+    if(o.beds24RulesBtn){ return row.id?`<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #14352A;background:#14352A10;color:#14352A;font-weight:600" onclick="prepReglesBeds24('${row.id}')">🌐 Régler dans Beds24 (via Claude) — salles de bain · jours · majoration</button><div class="muted" style="font-size:11px;margin-top:4px">Ces réglages ne partent pas par API. Le bouton prépare l'envoi à Claude, qui les pose dans Beds24 (ta session).</div></div>` : `<div class="muted" style="font-size:12px;margin:0 0 10px">💾 Enregistre d'abord le bien pour pouvoir régler ces éléments dans Beds24.</div>`; }
     if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div></div>`; }
     /* Support dotted keys: majoration_canaux.airbnb → row.majoration_canaux?.airbnb */
     const gvDot=(key,o)=>{
