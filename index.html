@@ -2828,7 +2828,7 @@ function paintList(k){
       ${(m.table==='message'&&(r.canal==='email'||r.canal==='whatsapp'))?`<button class="btn g sm" data-send="${r.id}">${r.canal==='whatsapp'?'📱 Envoyer':'Envoyer'}</button>`:''}
       ${m.table==='reservation'?`${(r.statut==='demande'||r.statut==='en_attente')?`<button class="btn g sm resa-accept" data-accept="${r.id}" title="Valider la réservation">✅ Accepter</button><button class="btn d sm resa-refuse" data-refuse="${r.id}" title="Refuser la demande">❌ Refuser</button>`:`${r.statut==='confirmee'?`<span class="pill green" style="font-size:11px">✅ Confirmée</span>`:''}`}<button class="btn o sm" data-voir="${r.id}" title="Fiche complète">👁</button><button class="btn o sm" data-contrat="${r.id}" title="Contrat PDF">📄</button>`:''}
       ${m.table==='voyageur'?`<button class="btn o sm" data-voirvoy="${r.id}" title="Fiche voyageur">👁</button>`:''}
-      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button>`:''}
+      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">🌐 Beds24</button>`:''}
       ${m.table==='partenaire'?`<button class="btn o sm" data-voirpart="${r.id}" title="Fiche partenaire">👁</button>`:''}
       ${m.table==='proprietaire'?`<button class="btn o sm" data-voirprop="${r.id}" title="Fiche propriétaire">👁</button>`:''}
       <button class="btn o sm" data-ed="${r.id}">✏️</button>
@@ -2883,6 +2883,7 @@ function paintList(k){
   document.querySelectorAll("[data-voir]").forEach(b=>b.onclick=()=>ficheReservation(b.dataset.voir));
   document.querySelectorAll("[data-voirvoy]").forEach(b=>b.onclick=()=>ficheVoyageur(b.dataset.voirvoy));
   document.querySelectorAll("[data-voirbien]").forEach(b=>b.onclick=()=>ficheBien(b.dataset.voirbien));
+  document.querySelectorAll("[data-b24maj]").forEach(b=>b.onclick=()=>onBeds24Maj(b.dataset.b24maj));
   document.querySelectorAll("[data-voirpart]").forEach(b=>b.onclick=()=>fichePartenaire(b.dataset.voirpart));
   document.querySelectorAll("[data-voirprop]").forEach(b=>b.onclick=()=>ficheProprietaire(b.dataset.voirprop));
   /* --- Accepter / Refuser une demande --- */
@@ -3264,8 +3265,9 @@ async function openForm(k,row,opts){
     }
     invalidate(m.table); fermer(); toast("Enregistré"); logAction(row.id?'modification':'creation',m.table,null,m.add||m.table);
     if(opts&&opts.onSaved){try{await opts.onSaved(res);}catch(e){console.warn('onSaved',e);} return;}
-    /* --- Auto-sync Beds24 : pousser la propriété + chambre complètes (objet Beds24 construit côté appli) --- */
-    if(m.table==='bien'){
+    /* Envoi vers Beds24 désormais MANUEL : bouton « 🌐 Beds24 » dans la liste des biens (onBeds24Maj). */
+    if(m.table==='bien'){ toast('💾 Enregistré — clique « 🌐 Beds24 » dans la liste pour envoyer vers Beds24.'); }
+    if(false){
       const bienId=row.id||(Array.isArray(res.data)?res.data[0]?.id:res.data?.id);
       if(bienId){
         const P=d.parametres||params||{};
@@ -3315,6 +3317,75 @@ async function openForm(k,row,opts){
       }
     }
     goRub(state.rub,state.sub);
+  };
+}
+/* Envoi/màj du contenu d'un bien vers Beds24 par API (propriété + chambre + prix calendrier). Réutilisable. */
+async function majBeds24(bienId){
+  const {data:b}=await sb.from('bien').select('*').eq('id',bienId).single();
+  if(!b) return {ok:false,error:'bien introuvable'};
+  const P=b.parametres||{};
+  const wasNewRoom=!P.beds24_room_id;
+  const obj=buildBeds24FromBien(b,P);
+  const r=await channelBridge('upsertRaw',obj);
+  if(!r||r.ok===false) return {ok:false,error:(r&&r.error)||'échec de la synchro'};
+  const item=Array.isArray(r.data)?r.data[0]:r.data;
+  let propId=P.beds24_prop_id||null, roomId=P.beds24_room_id||null;
+  if(item){const nw=item.new||{};if(nw.id||item.id)propId=String(nw.id||item.id);const rt=nw.roomTypes||item.roomTypes||[];if(rt[0]&&rt[0].id)roomId=String(rt[0].id);}
+  if(propId||roomId){
+    const pUp={...P}; if(propId)pUp.beds24_prop_id=String(propId); if(roomId)pUp.beds24_room_id=String(roomId);
+    await sb.from('bien').update({parametres:pUp}).eq('id',bienId);
+    if(propId)await sb.from('canal_bien').upsert({tenant_id:state.tenant.id,bien_id:bienId,canal:'beds24',actif:true,externe_id:String(propId)},{onConflict:'tenant_id,bien_id,canal'});
+    b.parametres=pUp;
+  }
+  if(roomId && Number(b.prix_nuit_base)>0){
+    const _d0=new Date(),_d1=new Date();_d1.setDate(_d1.getDate()+540);const _f=x=>x.toISOString().slice(0,10);
+    const _entry={from:_f(_d0),to:_f(_d1),price1:Number(b.prix_nuit_base)};
+    if(Number(b.nuits_min)>0)_entry.minStay=Number(b.nuits_min);
+    if(Number(b.remise_hebdo_pct)>0)_entry.price2=Math.round(Number(b.prix_nuit_base)*(1-Number(b.remise_hebdo_pct)/100));
+    if(Number(b.remise_mensuelle_pct)>0)_entry.price3=Math.round(Number(b.prix_nuit_base)*(1-Number(b.remise_mensuelle_pct)/100));
+    if(wasNewRoom)_entry.numAvail=1;
+    try{await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId),calendar:[_entry]}])});}catch(e){}
+  }
+  return {ok:true,propId,roomId,bien:b};
+}
+/* Bouton « 🌐 Beds24 » de la liste : pousse le contenu par API, puis prépare photos + réglages gris pour Claude. */
+async function onBeds24Maj(bienId){
+  toast('📡 Envoi du contenu vers Beds24…');
+  const r=await majBeds24(bienId);
+  if(!r.ok){ toast('⚠️ Beds24 : '+(r.error||'échec')); return; }
+  toast('📡 Contenu Beds24 à jour');
+  invalidate('bien');
+  const b=r.bien, P=(b&&b.parametres)||{};
+  const propId=P.beds24_prop_id, roomId=P.beds24_room_id;
+  const {data:photos}=await sb.from('bien_photo').select('url,pousser,ordre').eq('bien_id',bienId).order('ordre',{ascending:true});
+  const retenues=(photos||[]).filter(p=>p.pousser!==false);
+  const lignes=[];
+  if(b.nb_sdb) lignes.push('- Salles de bain : '+b.nb_sdb);
+  const aj=Array.isArray(P.arrivees_jours)?P.arrivees_jours:[]; if(aj.length)lignes.push("- Jours d'arrivée autorisés : "+aj.join(', '));
+  const dj=Array.isArray(P.departs_jours)?P.departs_jours:[]; if(dj.length)lignes.push('- Jours de départ autorisés : '+dj.join(', '));
+  const mc=P.majoration_canaux||{}; ['airbnb','booking','vrbo'].forEach(c=>{if(mc[c])lignes.push('- Majoration '+c+' : '+mc[c]+' %');});
+  if(!retenues.length && !lignes.length){ toast('✅ Beds24 à jour. Aucune photo ni réglage manuel à poser.'); return; }
+  let n=0; const parts=[`Claude, finalise la mise à jour Beds24 pour le bien « ${b.nom} »${propId?' (propriété '+propId+(roomId?', chambre '+roomId:'')+')':''}. Le contenu (texte, prix, équipements, lits) vient d'être poussé par l'app.`];
+  if(retenues.length){ n++; parts.push(`\n${n}) Pousse les photos retenues vers les images externes Beds24, dans cet ordre (skill photos-beds24-dpm) :\n`+retenues.map((p,i)=>(i+1)+'. '+p.url).join('\n')); }
+  if(lignes.length){ n++; parts.push(`\n${n}) Règle dans l'interface Beds24 (skill regler-beds24-ui-dpm) :\n`+lignes.join('\n')); }
+  const msg=parts.join('\n');
+  ouvrir(`<div class="h"><h3>🌐 Mise à jour Beds24 — ${esc(b.nom)}</h3><button class="x" onclick="fermer()">×</button></div>
+    <div class="b">
+      <div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">✅ Le contenu (texte, prix, équipements, lits) a été envoyé à Beds24.</div>
+      <div class="callout" style="border-left:3px solid #C9A227;background:#fffdf5;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px">Il reste ${retenues.length?'les photos':''}${retenues.length&&lignes.length?' et ':''}${lignes.length?'les réglages manuels':''}, qui passent par le navigateur. Clique <b>« Ouvrir Claude + copier »</b>, Claude les pose dans Beds24 (ta session).</div>
+      <textarea id="bmMsg" rows="9" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()">${esc(msg)}</textarea>
+    </div>
+    <div class="f"><button class="btn o" onclick="fermer()">Fermer</button>
+      <button class="btn o" id="bmCopy">📋 Copier</button>
+      <button class="btn" id="bmSend">🚀 Ouvrir Claude + copier</button></div>`);
+  const _cp=async()=>{const t=document.getElementById('bmMsg');try{await navigator.clipboard.writeText(t.value);return true;}catch(e){t.select();try{document.execCommand&&document.execCommand('copy');}catch(_){}return false;}};
+  const bc=document.getElementById('bmCopy'); if(bc)bc.onclick=async()=>{const ok=await _cp();toast(ok?'Message copié — colle-le à Claude':'Message sélectionné — Cmd/Ctrl+C');};
+  const bs=document.getElementById('bmSend'); if(bs)bs.onclick=()=>{
+    const t=document.getElementById('bmMsg').value;
+    try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t); }catch(e){}
+    const enc=encodeURIComponent(t);
+    window.open(enc.length<=6000?('https://claude.ai/new?q='+enc):'https://claude.ai/new','_blank','noopener');
+    toast('Claude ouvert — colle (Cmd/Ctrl+V) si besoin, puis valide');
   };
 }
 async function delRow(k,id){
