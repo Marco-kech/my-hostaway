@@ -2100,15 +2100,26 @@ async function prepPhotosBeds24(bid,nom){
     <div class="b">
       <p style="font-size:13px;margin:0 0 10px"><b>${retenues.length} photo(s) retenue(s)</b> prête(s) à envoyer vers Beds24.</p>
       <div class="callout" style="border-left:3px solid #C9A227;background:#fffdf5;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px">
-        Beds24 n'accepte pas les photos par API : l'envoi passe par <b>Claude</b>. Clique <b>« Copier le message »</b>, puis colle-le à Claude dans ta conversation My&nbsp;Hostaway. Claude mettra les photos retenues, dans cet ordre, dans les images externes Beds24.
+        Beds24 n'accepte pas les photos par API : l'envoi passe par <b>Claude</b>, qui les dépose dans ta session Beds24 déjà ouverte. Le plus simple : <b>« 🚀 Ouvrir Claude + copier »</b> → Claude s'ouvre, tu colles (Cmd/Ctrl+V) et tu valides. Ou juste <b>« Copier »</b> si tu es déjà dans ta conversation Claude.
       </div>
       <textarea id="pgB24Msg" rows="9" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()">${esc(msg)}</textarea>
       <div class="err" id="pgB24Err"></div>
     </div>
     <div class="f"><button class="btn o" onclick="fermer()">Fermer</button>
-      <button class="btn" id="pgB24Copy">📋 Copier le message</button></div>`);
+      <button class="btn o" id="pgB24Copy">📋 Copier</button>
+      <button class="btn" id="pgB24Send">🚀 Ouvrir Claude + copier</button></div>`);
+  const _copyMsg=async()=>{const t=document.getElementById("pgB24Msg");try{await navigator.clipboard.writeText(t.value);return true;}catch(e){t.select();try{document.execCommand&&document.execCommand("copy");}catch(_){}return false;}};
   const cp=document.getElementById("pgB24Copy");
-  if(cp)cp.onclick=async()=>{const t=document.getElementById("pgB24Msg");try{await navigator.clipboard.writeText(t.value);toast("Message copié — colle-le à Claude");}catch(e){t.select();document.execCommand&&document.execCommand("copy");toast("Message sélectionné — Cmd/Ctrl+C pour copier");}};
+  if(cp)cp.onclick=async()=>{const ok=await _copyMsg();toast(ok?"Message copié — colle-le à Claude":"Message sélectionné — Cmd/Ctrl+C pour copier");};
+  const sd=document.getElementById("pgB24Send");
+  if(sd)sd.onclick=async()=>{
+    await _copyMsg();
+    const t=document.getElementById("pgB24Msg").value;
+    const enc=encodeURIComponent(t);
+    const url=enc.length<=6000?("https://claude.ai/new?q="+enc):"https://claude.ai/new";
+    window.open(url,"_blank","noopener");
+    toast("Claude ouvert — colle (Cmd/Ctrl+V) si besoin, puis valide");
+  };
 }
 async function suppPhoto(id){
   if(!confirm("Supprimer cette photo ?"))return;
