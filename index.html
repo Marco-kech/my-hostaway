@@ -6318,7 +6318,7 @@ function buildBeds24FromBien(d,P){
     minStay:b24Num(d.nuits_min)||1,
     maxStay:b24Num(P.nuits_max),
     minPrice:b24Num(d.prix_nuit_base),
-    rackRate:b24Num(P.prix_barre),
+    rackRate:b24Num(d.prix_nuit_base)||b24Num(P.prix_barre),
     roomSize:b24Num(P.superficie),
     cleaningFee:b24Num(d.frais_menage),
     securityDeposit:b24Num(P.caution),
@@ -6327,8 +6327,9 @@ function buildBeds24FromBien(d,P){
     blockAfterCheckOutDays:b24Num(P.jours_preparation),
     overbookingProtection:P.b24_overbooking||undefined
   };
-  /* Texte chambre (l'espace Airbnb) */
-  if(P.description_espace) room.texts=[{language:'fr',roomDescription:P.description_espace}];
+  /* Texte chambre (description lue par Airbnb) : « L'espace » sinon la description principale */
+  const _roomDesc=P.description_espace||P.description;
+  if(_roomDesc) room.texts=[{language:'fr',roomDescription:_roomDesc}];
   /* Règles de prix : base (slot 1, + prix pers. supp.) + remises durée-de-séjour (slots 2 et 3) */
   const _cap=b24Num(d.capacite)||2;
   const _extra=b24Num(d.prix_personne_supp);
@@ -6380,7 +6381,7 @@ function pubVerifs(b,canal){
   const gg=(k)=>{const c=b[k];return (c!=null&&c!=='')?c:(p[k]!=null?p[k]:null);};
   const a=(ok,texte,bloquant=true)=>v.push({ok:!!ok,texte,bloquant});
   const lits=Number(gg('nb_lits'))>0||(Array.isArray(b.types_lits)&&b.types_lits.length>0);
-  const equip=Array.isArray(b.equipements)&&b.equipements.length>0;
+  const _eq=gg('equipements'); const equip=Array.isArray(_eq)&&_eq.length>0;
   /* Socle commun à toutes les plateformes */
   a(nom,"Nom de l'annonce");
   a((b.adresse||"").trim(),"Adresse (rue)");
@@ -6392,18 +6393,19 @@ function pubVerifs(b,canal){
   a(Number(b.prix_nuit_base)>0,"Prix de base par nuit");
   a(Number(b.capacite)>0,"Nombre de voyageurs");
   a(gg('description'),"Description");
+  a(gg('description_courte'),"Résumé court");
+  a(gg('description_secondaire'),"Description secondaire");
+  a(equip,"Équipements");
   if(canal==="airbnb"){
     a(Number(b.nb_chambres)>0,"Nombre de chambres");
     a(lits,"Configuration des lits");
     a(Number(b.nb_sdb)>0,"Nombre de salles de bain");
     a(gg('categorie_chambre'),"Type de logement");
-    a(equip,"Au moins un équipement",false);
     a(gg('heure_arrivee')&&gg('heure_depart'),"Heures d'arrivée / départ",false);
   }
   if(canal==="booking"){
     a(lits,"Lits");
     a(Number(b.nb_sdb)>0,"Salles de bain",false);
-    a(equip,"Au moins un équipement",false);
   }
   if(canal==="vrbo"){
     a(nom.length>=10&&nom.length<=80,`Titre de 10 à 80 caractères (actuellement ${nom.length})`);
@@ -6424,8 +6426,9 @@ function bienScoreGlobal(b){
     Number(b.capacite)>0, Number(b.nb_chambres)>0, Number(b.nb_sdb)>0,
     (Array.isArray(b.types_lits)&&b.types_lits.length>0)||Number(gg('nb_lits'))>0,
     yes(b.devise), Number(b.prix_nuit_base)>0, Number(gg('nuits_min'))>0,
-    yes(gg('description')), yes(gg('description_espace')), yes(gg('description_quartier')),
-    (Array.isArray(b.equipements)&&b.equipements.length>0),
+    yes(gg('description')), yes(gg('description_courte')), yes(gg('description_secondaire')),
+    yes(gg('description_espace')), yes(gg('description_quartier')),
+    (Array.isArray(gg('equipements'))&&gg('equipements').length>0),
     yes(gg('heure_arrivee')), yes(gg('heure_depart')), yes(gg('methode_checkin')),
     yes(gg('categorie_chambre')), yes(gg('politique_annulation')),
     yes(gg('contact_nom'))||yes(gg('contact_email'))
@@ -6434,7 +6437,7 @@ function bienScoreGlobal(b){
   return {n,total:champs.length,pct:Math.round(100*n/champs.length)};
 }
 /* --- Champs requis pour diffuser vers les OTA (socle commun + spécifiques, alignés sur pubVerifs) --- */
-const OTA_REQ=new Set(['nom','adresse','ville','pays','latitude','longitude','devise','prix_nuit_base','capacite','code_postal','description','nb_lits','types_lits','nb_chambres']);
+const OTA_REQ=new Set(['nom','adresse','ville','pays','latitude','longitude','devise','prix_nuit_base','capacite','code_postal','description','description_courte','description_secondaire','equipements','nb_lits','types_lits','nb_chambres']);
 function bienFormLiveObj(){
   const g=id=>{const e=document.getElementById(id);return e?e.value:null;};
   const num=id=>{const v=g(id);return(v===''||v==null)?null:Number(v);};
