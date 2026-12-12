@@ -2112,9 +2112,9 @@ async function prepPhotosBeds24(bid,nom){
   const cp=document.getElementById("pgB24Copy");
   if(cp)cp.onclick=async()=>{const ok=await _copyMsg();toast(ok?"Message copié — colle-le à Claude":"Message sélectionné — Cmd/Ctrl+C pour copier");};
   const sd=document.getElementById("pgB24Send");
-  if(sd)sd.onclick=async()=>{
-    await _copyMsg();
+  if(sd)sd.onclick=()=>{
     const t=document.getElementById("pgB24Msg").value;
+    try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t); }catch(e){}
     const enc=encodeURIComponent(t);
     const url=enc.length<=6000?("https://claude.ai/new?q="+enc):"https://claude.ai/new";
     window.open(url,"_blank","noopener");
