@@ -921,6 +921,8 @@ const MODULES = {
       ["contact_tel","Téléphone du contact",{p:1}],
       ["contact_mobile","Mobile du contact 🌐",{p:1}],
       ["site_web","Site web de l'annonce 🌐",{p:1,placeholder:"https://…"}],
+      ["__sB24pay","Paiements (Beds24) — les clés secrètes restent dans Beds24 🌐",{section:1}],
+      ["b24_cartes","Cartes acceptées",{multi:1,p:1,opts:[["visa","Visa"],["master","Mastercard"],["amex","American Express"]]}],
       ["__sB24adv","Réglages Beds24 avancés (pilotés depuis My Hostaway) 🌐",{section:1}],
       ["b24_sell_priority","Priorité de vente (1–100 · vide = masqué)",{type:"number",p:1}],
       ["b24_control_priority","Priorité de contrôle (1–100)",{type:"number",p:1}],
@@ -6335,6 +6337,7 @@ function buildBeds24FromBien(d,P){
   if(P.b24_cutoff_hour!=null&&P.b24_cutoff_hour!=='') prop.bookingRules.bookingCutOffHour=b24Num(P.b24_cutoff_hour);
   if(P.tva_propriete!=null&&P.tva_propriete!=='') prop.bookingRules.vatRatePercentage=b24Num(P.tva_propriete);
   if(b24Num(P.acompte_pct)) prop.paymentCollection={depositPayment1:{fixedAmount:0,variableAmount:{type:'percentage',percentageValue:b24Num(P.acompte_pct)}},depositPayment2:{fixedAmount:0,variableAmount:{type:'percentage',percentageValue:100}},depositNonPayment:'cancel'};
+  if(Array.isArray(P.b24_cartes)){const _c=P.b24_cartes;prop.cardSettings={cardAcceptVisa:_c.includes('visa'),cardAcceptMaster:_c.includes('master'),cardAcceptAmex:_c.includes('amex')};}
   /* Équipements -> featureCodes Beds24 (tableau de tableaux [["CODE"]]) */
   const _eq=Array.isArray(P.equipements)?P.equipements:[];
   const _codes=_eq.map(e=>EQUIP_B24[e]).filter(Boolean);
