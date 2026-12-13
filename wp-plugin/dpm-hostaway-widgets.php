@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: DPM Hostaway Widgets
- * Description: Ajoute le calendrier de disponibilités et le catalogue d'upsells de My Hostaway sur les fiches biens DPM Conciergerie.
- * Version: 1.0
+ * Description: Affiche la présentation (photos, caractéristiques, description), le calendrier de disponibilités et le catalogue d'upsells de My Hostaway sur les fiches biens DPM Conciergerie — tout tiré en direct depuis My Hostaway via l'UUID du bien.
+ * Version: 1.1
  * Author: DPM Consulting Group
  */
 
@@ -11,20 +11,12 @@ if (!defined('ABSPATH')) exit;
 // Enqueue scripts on dpm_bien single pages
 add_action('wp_enqueue_scripts', function() {
     if (is_singular('dpm_bien')) {
-        wp_enqueue_script(
-            'dpm-widget-calendar',
-            'https://marco-kech.github.io/my-hostaway/widget-calendar.js',
-            array(),
-            '1.0',
-            true // in footer
-        );
-        wp_enqueue_script(
-            'dpm-widget-upsells',
-            'https://marco-kech.github.io/my-hostaway/widget-upsells.js',
-            array(),
-            '1.0',
-            true
-        );
+        // Version horodatée (change chaque heure) pour que les mises à jour des widgets ne restent pas en cache
+        $ver = '1.1.' . gmdate('YmdH');
+        $base = 'https://marco-kech.github.io/my-hostaway/';
+        wp_enqueue_script('dpm-widget-fiche',    $base . 'widget-fiche.js',    array(), $ver, true);
+        wp_enqueue_script('dpm-widget-calendar', $base . 'widget-calendar.js', array(), $ver, true);
+        wp_enqueue_script('dpm-widget-upsells',  $base . 'widget-upsells.js',  array(), $ver, true);
     }
 });
 
@@ -49,6 +41,10 @@ add_filter('the_content', function($content) {
     $bien_id_safe = esc_attr($bien_id);
 
     $widgets = '
+    <div style="margin-top: 30px;">
+        <div id="dpm-fiche" data-bien-id="' . $bien_id_safe . '"></div>
+    </div>
+
     <div style="margin-top: 40px; padding-top: 30px; border-top: 2px solid #C9A227;">
         <h2 style="font-family: Cormorant Garamond, Georgia, serif; color: #14352A;">Disponibilités</h2>
         <p style="color: #666; margin-bottom: 20px;">Consultez le calendrier ci-dessous pour vérifier les disponibilités et planifier votre séjour.</p>
