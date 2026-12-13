@@ -927,6 +927,7 @@ const MODULES = {
       ["b24_stripe_description","Libellé affiché au paiement Stripe",{p:1,placeholder:"Ex. Séjour DPM Conciergerie"}],
       ["b24_paypal_actif","Activer le paiement PayPal 🌐",{type:"bool",p:1,note:"Le compte PayPal reste configuré dans Beds24."}],
       ["b24_offline_actif","Activer le paiement hors-ligne (virement / sur place) 🌐",{type:"bool",p:1}],
+      ["b24_questions_exigees","Infos exigées sur la page de réservation directe 🌐",{multi:1,p:1,opts:[["telephone","Téléphone"],["heure_arrivee","Heure d'arrivée"],["adresse","Adresse"]],note:"Rend ces champs obligatoires sur le moteur de réservation direct Beds24 (le téléphone alimente le WhatsApp)."}],
       ["__sB24adv","Réglages Beds24 avancés (pilotés depuis My Hostaway) 🌐",{section:1}],
       ["b24_sell_priority","Priorité de vente (1–100 · vide = masqué)",{type:"number",p:1}],
       ["b24_control_priority","Priorité de contrôle (1–100)",{type:"number",p:1}],
@@ -3115,7 +3116,7 @@ async function openForm(k,row,opts){
     tva_propriete:'b24',b24_cutoff_hour:'b24',acompte_pct:'b24',b24_cartes:'b24',
     b24_strategie_prix:'b24',b24_annulation_moteur:'b24',b24_stripe_actif:'b24',b24_stripe_description:'b24',
     b24_paypal_actif:'b24',b24_offline_actif:'b24',b24_offer_type:'b24',b24_near_type:'b24',b24_near_days:'b24',b24_page_multiplier:'b24',
-    b24_blackout_debut:'b24',b24_blackout_fin:'b24',
+    b24_blackout_debut:'b24',b24_blackout_fin:'b24',b24_questions_exigees:'b24',
     nb_chambres:'airbnb',nb_lits:'airbnb',types_lits:'airbnb',nb_sdb:'jamais',arrivees_jours:'jamais',departs_jours:'jamais',
     'majoration_canaux.airbnb':'jamais','majoration_canaux.booking':'jamais','majoration_canaux.vrbo':'jamais',
     methode_checkin:'jamais',enfants_acceptes:'jamais',fumeur_autorise:'jamais',animaux_politique:'jamais',heure_calme_debut:'jamais',heure_calme_fin:'jamais',age_min_locataire:'jamais',langue_communication:'jamais',
@@ -6381,6 +6382,14 @@ function buildBeds24FromBien(d,P){
       prop.bookingRules.bookingExceptionalTypeStart='2009-01-01';
       prop.bookingRules.bookingExceptionalTypeEnd='2009-01-01';
     }
+  }
+  if(Array.isArray(P.b24_questions_exigees)){
+    const _q=P.b24_questions_exigees;
+    prop.bookingQuestions={
+      guestPhone:{usage:_q.includes('telephone')?'compulsoryBookingPage':'optional'},
+      guestArrivalTime:{usage:_q.includes('heure_arrivee')?'compulsoryBookingPage':'optional'},
+      guestAddress:{usage:_q.includes('adresse')?'compulsoryBookingPage':'optional'}
+    };
   }
   if(b24Num(P.acompte_pct)) prop.paymentCollection={depositPayment1:{fixedAmount:0,variableAmount:{type:'percentage',percentageValue:b24Num(P.acompte_pct)}},depositPayment2:{fixedAmount:0,variableAmount:{type:'percentage',percentageValue:100}},depositNonPayment:'cancel'};
   if(Array.isArray(P.b24_cartes)){const _c=P.b24_cartes;prop.cardSettings={cardAcceptVisa:_c.includes('visa'),cardAcceptMaster:_c.includes('master'),cardAcceptAmex:_c.includes('amex'),cardAcceptMaestro:_c.includes('maestro'),cardAcceptDiscover:_c.includes('discover'),cardAcceptDiners:_c.includes('diners'),cardAcceptJcb:_c.includes('jcb'),cardAcceptUnionpay:_c.includes('unionpay'),cardRequireCVV:_c.includes('cvv')};}
