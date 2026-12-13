@@ -2992,20 +2992,34 @@ async function envoyerEmail(to, sujet, html, replyTo){
 const envoyerBrevo=envoyerEmail;
 async function sendMessageEmail(k,id){
   const msg=(state.cache[k]||[]).find(x=>x.id===id); if(!msg)return;
-  const voy=(state.opts.voyageur||[]).find(x=>x.id===msg.voyageur_id);
+  /* Résolution du destinataire : propriétaire (via bien) ou voyageur */
+  const estProp = msg.destinataire==='proprietaire';
+  let dest={nom:'',email:'',tel:''};
+  if(estProp){
+    try{
+      const {data:re}=await sb.from('reservation').select('bien_id').eq('id',msg.reservation_id).single();
+      const {data:bi}=re? await sb.from('bien').select('proprietaire_id').eq('id',re.bien_id).single() : {data:null};
+      const {data:pr}=bi&&bi.proprietaire_id? await sb.from('proprietaire').select('nom,email,tel').eq('id',bi.proprietaire_id).single() : {data:null};
+      if(pr)dest={nom:pr.nom||'Propriétaire',email:pr.email||'',tel:pr.tel||''};
+    }catch(e){}
+  } else {
+    const voy=(state.opts.voyageur||[]).find(x=>x.id===msg.voyageur_id);
+    if(voy)dest={nom:voy.nom||'Voyageur',email:voy.email||'',tel:voy.telephone||voy.tel||''};
+  }
+  const quoi = estProp?'propriétaire':'voyageur';
   /* Dispatch par canal */
   if(msg.canal==='whatsapp'){
-    const tel=voy&&(voy.telephone||voy.tel);
-    if(!tel){toast("Pas de téléphone voyageur pour WhatsApp");return;}
+    const tel=dest.tel;
+    if(!tel){toast("Pas de téléphone "+quoi+" pour WhatsApp");return;}
     toast("Envoi WhatsApp en cours…");
     try{
-      const r=await envoyerWhatsApp(tel, msg.corps||"", {nom:voy.nom||"Voyageur",sujet:msg.sujet,reservationId:msg.reservation_id});
+      const r=await envoyerWhatsApp(tel, msg.corps||"", {nom:dest.nom||"Destinataire",sujet:msg.sujet,reservationId:msg.reservation_id});
       if(r.idMessage){toast("✅ WhatsApp envoyé");await sb.from("message").update({statut:"envoye"}).eq("id",id);logAction("whatsapp","WhatsApp envoyé à "+tel);}
       else{toast("⚠️ Réponse inattendue");await sb.from("message").update({statut:"echoue"}).eq("id",id);}
     }catch(err){toast("Échec WhatsApp : "+err.message);await sb.from("message").update({statut:"echoue"}).eq("id",id);}
   } else {
-    const to=voy&&voy.email;
-    if(!to){toast("Pas d'e-mail voyageur sur ce message");return;}
+    const to=dest.email;
+    if(!to){toast("Pas d'e-mail "+quoi+" sur ce message");return;}
     toast("Envoi e-mail en cours…");
     const html='<div style="font-family:sans-serif;white-space:pre-wrap">'+esc(msg.corps||"")+'</div>';
     const res=await envoyerBrevo(to,"DPM Conciergerie",html);
@@ -3022,7 +3036,7 @@ async function renderEnvois(){
   const byStat={}; msgs.forEach(m=>{byStat[m.statut]=(byStat[m.statut]||0)+1;});
   const chips=['brouillon','envoye','echoue','recu','lu'].filter(s=>byStat[s]).map(s=>`${pill(s)} ${byStat[s]}`).join(' &nbsp; ');
   const rows=msgs.map(m=>{
-    const dest = m.voyageur_id? refName('voyageur',m.voyageur_id) : (m.reservation_id?refName('reservation',m.reservation_id):'—');
+    const dest = m.destinataire==='proprietaire' ? '🏠 Propriétaire'+(m.reservation_id?' · '+refName('reservation',m.reservation_id):'') : (m.voyageur_id? refName('voyageur',m.voyageur_id) : (m.reservation_id?refName('reservation',m.reservation_id):'—'));
     const canSend = (m.canal==='email'||m.canal==='whatsapp') && (m.statut==='brouillon'||m.statut==='echoue');
     return `<tr><td>${esc(dest)}</td><td>${pill(m.canal)}</td><td>${esc((m.corps||'').slice(0,60))}</td><td>${pill(m.statut)}</td><td class="muted">${fdate(m.cree_le)}</td>
       <td style="text-align:right">${canSend?`<button class="btn g sm" data-send="${m.id}">${m.canal==='whatsapp'?'📱 Envoyer':'Envoyer'}</button>`:''}</td></tr>`;
@@ -10345,12 +10359,13 @@ async function initTemplatesMsg(){
     const tpls=[
       {nom:"Confirmation de réservation",canal:"plateforme",sujet:"Votre réservation est confirmée",corps:"Bonjour {prenom},\n\nNous avons le plaisir de confirmer votre réservation à {bien} du {arrivee} au {depart}.\n\nMontant total : {prix_total}\n\nVous recevrez vos informations d'arrivée quelques jours avant le séjour. D'ici là, écrivez-nous pour toute question.\n\nAu plaisir de vous accueillir,\nL'équipe DPM Conciergerie",evenement:"reservation",delai_h:0,actif:true,actif_ota:false,actif_direct:true},
       {nom:"Rappel check-in en ligne",canal:"plateforme",sujet:"Complétez votre fiche d'arrivée",corps:"Bonjour {prenom},\n\nPour préparer votre arrivée à {bien}, merci de compléter votre fiche de pré-arrivée (identité des voyageurs, heure d'arrivée). Cela ne prend que 2 minutes :\n\n{lien_fiche}\n\nC'est aussi l'enregistrement légal obligatoire des voyageurs pour votre hébergement au Maroc. Merci d'avance !\n\nL'équipe DPM Conciergerie",evenement:"fiche_disponible",delai_h:0,actif:true},
-      {nom:"Relance paiement (J-14)",canal:"plateforme",sujet:"Rappel — solde de votre séjour",corps:"Bonjour {prenom},\n\nPetit rappel : un solde de {reste_du} reste à régler pour votre séjour à {bien} ({arrivee} — {depart}). Vous pouvez le régler dès maintenant pour finaliser votre réservation. Si c'est déjà fait, merci d'ignorer ce message.\n\nCordialement,\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-336,actif:true,actif_ota:false,actif_direct:true},
-      {nom:"Relance paiement (J-3)",canal:"plateforme",sujet:"Rappel — solde restant pour votre séjour",corps:"Bonjour {prenom},\n\nUn solde de {reste_du} reste à régler pour votre séjour à {bien} ({arrivee} — {depart}). Merci de bien vouloir procéder au règlement avant votre arrivée. Si c'est déjà fait, ne tenez pas compte de ce message.\n\nCordialement,\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-72,actif:true,actif_ota:false,actif_direct:true},
+      {nom:"Relance paiement (J-14)",canal:"plateforme",sujet:"Rappel — solde de votre séjour",corps:"Bonjour {prenom},\n\nPetit rappel : un solde de {reste_du} reste à régler pour votre séjour à {bien} ({arrivee} — {depart}). Vous pouvez le régler dès maintenant pour finaliser votre réservation. Si c'est déjà fait, merci d'ignorer ce message.\n\nCordialement,\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-336,actif:true,actif_ota:false,actif_direct:true,condition_envoi:"reste_du_positif"},
+      {nom:"Relance paiement (J-3)",canal:"plateforme",sujet:"Rappel — solde restant pour votre séjour",corps:"Bonjour {prenom},\n\nUn solde de {reste_du} reste à régler pour votre séjour à {bien} ({arrivee} — {depart}). Merci de bien vouloir procéder au règlement avant votre arrivée. Si c'est déjà fait, ne tenez pas compte de ce message.\n\nCordialement,\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-72,actif:true,actif_ota:false,actif_direct:true,condition_envoi:"reste_du_positif"},
       {nom:"Instructions d'arrivée",canal:"plateforme",sujet:"Vos informations d'arrivée",corps:"Bonjour {prenom},\n\nVotre séjour approche ! Voici vos informations d'arrivée pour {bien} :\n\n📍 Adresse : {adresse}\n🕐 Arrivée : à partir de {heure_arrivee}\n🔑 Accès : {instructions_arrivee}\n📶 WiFi : {wifi_nom} / {wifi_mdp}\n📱 En cas de besoin : {contact_urgence}\n\nTrès bon voyage !\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-48,actif:true},
       {nom:"Bienvenue — jour d'arrivée",canal:"whatsapp",sujet:"",corps:"Bonjour {prenom} 👋\n\nBienvenue à {bien} ! Nous espérons que votre trajet s'est bien passé. N'hésitez pas à nous écrire pour la moindre question pendant votre séjour.\n\nExcellent séjour ! 🌴\nL'équipe DPM Conciergerie",evenement:"arrivee",delai_h:2,actif:true},
       {nom:"Remerciement post-séjour (OTA)",canal:"plateforme",sujet:"Merci pour votre séjour",corps:"Bonjour {prenom},\n\nMerci d'avoir séjourné à {bien} ! Votre avis compte beaucoup pour nous : si vous avez un instant, un commentaire sur la plateforme de réservation nous aiderait énormément. ⭐\n\nAu plaisir de vous accueillir à nouveau,\nL'équipe DPM Conciergerie",evenement:"apres_depart",delai_h:24,actif:true,actif_ota:true,actif_direct:false},
-      {nom:"Remerciement & avis Google (direct)",canal:"plateforme",sujet:"Merci pour votre séjour",corps:"Bonjour {prenom},\n\nMerci d'avoir séjourné à {bien} ! Nous espérons que tout s'est bien passé. Si vous avez aimé, un avis Google nous aiderait énormément — ça prend une minute :\n\n{lien_avis}\n\nEt si quelque chose n'allait pas, répondez-nous directement, on s'en occupe.\n\nÀ très bientôt,\nL'équipe DPM Conciergerie",evenement:"apres_depart",delai_h:24,actif:true,actif_ota:false,actif_direct:true}
+      {nom:"Remerciement & avis Google (direct)",canal:"plateforme",sujet:"Merci pour votre séjour",corps:"Bonjour {prenom},\n\nMerci d'avoir séjourné à {bien} ! Nous espérons que tout s'est bien passé. Si vous avez aimé, un avis Google nous aiderait énormément — ça prend une minute :\n\n{lien_avis}\n\nEt si quelque chose n'allait pas, répondez-nous directement, on s'en occupe.\n\nÀ très bientôt,\nL'équipe DPM Conciergerie",evenement:"apres_depart",delai_h:24,actif:true,actif_ota:false,actif_direct:true},
+      {nom:"Notification propriétaire — bien loué",canal:"email",sujet:"Votre bien vient d'être réservé",corps:"Bonjour {proprietaire_nom},\n\nBonne nouvelle : votre bien {bien} vient d'être réservé du {arrivee} au {depart} ({nuits} nuits), via {canal}.\n\nL'équipe DPM Conciergerie s'occupe de tout (accueil, ménage, communication voyageur). Vous pouvez suivre vos réservations et vos relevés depuis votre espace propriétaire.\n\nBien à vous,\nL'équipe DPM Conciergerie",evenement:"reservation",delai_h:0,actif:true,actif_ota:true,actif_direct:true,destinataire:"proprietaire"}
     ];
     for(const t of tpls){await sb.from("modele_message").insert({tenant_id:state.tenant.id,...t});}
     console.log("Templates messages initialisés ("+tpls.length+")");
