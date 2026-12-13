@@ -61,6 +61,9 @@
     .dpm-cal-loading { text-align: center; padding: 40px; color: #999; }
     .dpm-cal-error { text-align: center; padding: 20px; color: #c0392b; font-size: 0.85em; }
     @media (max-width: 480px) { .dpm-cal { max-width: 100%; border-radius: 0; } .dpm-cal-day { padding: 6px 1px; font-size: 0.8em; } }
+    /* Masque l'ancien calendrier statique du plugin fiche (prix figés + € en dur), remplacé par ce widget live */
+    .dpm-bloc:has(.dpm-cal[data-prix]) { display: none !important; }
+    .dpm-cal[data-prix] { display: none !important; }
   `;
   document.head.appendChild(style);
 
