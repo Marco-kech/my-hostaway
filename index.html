@@ -900,8 +900,8 @@ const MODULES = {
       ["delai_reservation_max","Réservable jusqu'à (jours à l'avance)",{type:"number",p:1}],
       ["b24_cutoff_hour","Heure limite de réservation le jour même (0–24) 🌐",{type:"number",p:1}],
       ["jours_preparation","Jours de préparation entre séjours",{type:"number",def:0,p:1}],
-      ["arrivees_jours","Jours d'arrivée autorisés",{multi:1,p:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
-      ["departs_jours","Jours de départ autorisés",{multi:1,p:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
+      ["arrivees_jours","Jours d'arrivée autorisés",{multi:1,p:1,allToggle:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
+      ["departs_jours","Jours de départ autorisés",{multi:1,p:1,allToggle:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
       ["__s8","Conditions & règlement",{section:1}],
       ["reglement_interieur","Règlement intérieur 🌐",{long:1,p:1}],
       ["conditions_generales","Conditions générales 🌐",{long:1,p:1}],
@@ -3187,7 +3187,7 @@ async function openForm(k,row,opts){
       if(o.quickAdd){const _mod=(o.quickAdd===true?o.ref:o.quickAdd);inp+=`<button type="button" class="btn o" style="margin-left:6px;padding:3px 9px;font-size:12px" onclick="addRefFull('${key}','${_mod}','${o.ref}')">+ Nouveau</button>`;}
     }else if(o.multi){
       const arr=Array.isArray(v)?v:[];
-      inp=`<div class="chk">`+o.opts.map((op,i)=>`<label><input type="checkbox" id="f_${key}__${i}" ${arr.includes(op)?"checked":""}>${esc(op)}</label>`).join("")+`</div>`;
+      inp=(o.allToggle?`<div style="margin-bottom:4px"><a href="#" onclick="return toggleMultiAll(event,'${key}')" style="font-size:11px;color:#C9A227;font-weight:600;text-decoration:none">Tout sélectionner / aucun</a></div>`:'')+`<div class="chk">`+o.opts.map((op,i)=>`<label><input type="checkbox" id="f_${key}__${i}" ${arr.includes(op)?"checked":""}>${esc(op)}</label>`).join("")+`</div>`;
     }else if(o.opts){
       const blank=(!o.req&&o.def==null)?'<option value="">—</option>':'';
       inp=`<select id="f_${key}">${blank}`+o.opts.map(op=>{const val=Array.isArray(op)?op[0]:op;const lab=Array.isArray(op)?op[1]:op;return `<option value="${esc(val)}" ${String(v==null?o.def:v)===String(val)?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
@@ -3876,6 +3876,8 @@ function pickBienDuMandat(mi){
    }).join('')+'</div>';
   z.querySelectorAll('button[data-bi]').forEach(btn=>{ btn.onclick=()=>applyMandat(m, Number(btn.dataset.bi)); });
 }
+/* Coche / décoche toutes les cases d'un champ multi-select d'un coup */
+function toggleMultiAll(e,key){ if(e&&e.preventDefault)e.preventDefault(); const boxes=[...document.querySelectorAll('[id^="f_'+key+'__"]')]; const allOn=boxes.length>0&&boxes.every(b=>b.checked); boxes.forEach(b=>{b.checked=!allOn;}); return false; }
 /* Coche (sans jamais décocher) les cases Équipements correspondant aux intitulés du mandat */
 function cocherEquipementsDepuisMandat(labels){
   if(!Array.isArray(labels)||!labels.length) return 0;
@@ -3991,6 +3993,10 @@ async function applyMandat(m, bienIndex){
   /* Agrément touristique + taxe de séjour */
   setF('f_licence_numero', agrement, 'n° de licence/agrément');
   setF('f_taxe_sejour_nuit', taxe, 'taxe de séjour');
+  /* RIB : propriétaire (reversement) + conciergerie DPM (commission), depuis l'annexe paiement du mandat */
+  { const pay=(d.ann&&d.ann.pay)||{};
+    setF('f_rib_proprietaire', pay.rib||'', 'RIB propriétaire');
+    setF('f_rib_conciergerie', pay.dpm_iban||pay.dpm_rib||'', 'RIB conciergerie'); }
   /* Accès & arrivée (article XVIII du mandat) */
   setF('f_heure_arrivee', acces.heure_arrivee, "heure d'arrivée");
   setF('f_heure_depart', acces.heure_depart, 'heure de départ');
