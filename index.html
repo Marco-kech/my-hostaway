@@ -3228,7 +3228,7 @@ async function openForm(k,row,opts){
   $("#fSave").onclick=async()=>{
     const d={}; const params={...(row.parametres||{})};
     for(const f of m.fields){const[key,,o]=f;
-      if(o.section||o.mandatBtn||o.mapPicker)continue;
+      if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn)continue;
       /* json_array → lire le tableau dynamique (vers parametres si p:1) */
       if(o.type==='json_array'){ const _ja=jaReadValues('ja_'+key,key); if(o.p)params[key]=_ja; else d[key]=_ja; continue; }
       /* Dotted keys → stocker dans l'objet parent */
@@ -3245,7 +3245,7 @@ async function openForm(k,row,opts){
       if(o.liste){ d[key]=(document.getElementById("f_"+key).value||"").split(",").map(x=>x.trim()).filter(Boolean); continue; }
       let val;
       if(o.multi){ val=o.opts.filter((op,i)=>{const el=document.getElementById(`f_${key}__${i}`);return el&&el.checked;}); }
-      else { val=$("#f_"+key).value; if(val==="")val=null; if(val!=null&&o.type==="number")val=Number(val); if(val==="true")val=true; if(val==="false")val=false; }
+      else { const _el=$("#f_"+key); if(!_el) continue; val=_el.value; if(val==="")val=null; if(val!=null&&o.type==="number")val=Number(val); if(val==="true")val=true; if(val==="false")val=false; }
       if(o.p) params[key]=val; else d[key]=val;
     }
     const missingList=m.fields.filter(f=>f[2]&&f[2].req&&!f[2].section&&!f[2].mandatBtn).filter(f=>{const o=f[2];const val=o.p?params[f[0]]:d[f[0]];return val==null||val==="";}).map(f=>f[1]);
