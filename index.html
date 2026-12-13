@@ -3574,68 +3574,16 @@ async function renderDashboard(){
     setTimeout(async()=>{
       try{
         dashHT.innerHTML='<span style="color:#e67e22">⏳ Connexion Beds24...</span>';
-        const ctrl=new AbortController();
-        const timer=setTimeout(()=>ctrl.abort(),12000);
-        const res=await fetch(BRIDGE_URL,{
-          method:'POST',signal:ctrl.signal,
-          headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPABASE_KEY},
-          body:JSON.stringify({action:'getListings',tenant_id:state.tenant.id,params:{}})
-        });
-        clearTimeout(timer);
-        const r=await res.json();
-        if(!r.ok){dashHT.innerHTML=`<span style="color:#c0392b">❌ ${esc((r.error||'').slice(0,60))}</span>`;return;}
-        const htListings=r.data?.listings||r.data||[];
-        const nb=htListings.length;
-        if(!nb){dashHT.innerHTML='<span style="color:#2a7d2a">✅ Connecté — aucune annonce sur Beds24</span>';return;}
-        /* --- Auto-import des annonces manquantes --- */
-        dashHT.innerHTML=`<span style="color:#e67e22">⏳ ${nb} annonce(s) trouvée(s) — import auto...</span>`;
-        let imported=0,linked=0;
-        for(const l of htListings){
-          const htId=l._id;
-          /* limit(1) et non maybeSingle : avec plusieurs lignes, maybeSingle renvoie une erreur, le bien passait pour absent et était recréé à chaque ouverture. */
-          const {data:existingL,error:errEx}=await sb.from("canal_bien").select("id").eq("externe_id",htId).eq("tenant_id",state.tenant.id).limit(1);
-          if(errEx||(existingL&&existingL.length))continue; /* déjà importé, ou doute : on ne crée rien */
-          const nom=l.nickname||l.name||l.title||'Annonce Beds24';
-          const channel=l.channel||'airbnb';
-          /* Chercher un bien existant avec le même nom */
-          const {data:bienExistL,error:errBe}=await sb.from("bien").select("id").eq("nom",nom).eq("tenant_id",state.tenant.id).order("cree_le").limit(1);
-          if(errBe)continue;
-          const bienExist=(bienExistL||[])[0];
-          let bienId;
-          if(bienExist){bienId=bienExist.id;}
-          else{
-            const {data:newBien,error:errB}=await sb.from("bien").insert({
-              tenant_id:state.tenant.id, nom,
-              adresse:typeof l.address==='string'?l.address:(l.apartment||''),
-              prix_nuit_base:l.basePrice||l.price||0,
-              nb_chambres:l.bedrooms||0, capacite:l.accommodates||l.maxGuests||0,
-              nb_sdb:l.bathrooms||0,
-              statut:'actif'
-            }).select("id").single();
-            if(errB)continue;
-            bienId=newBien.id;imported++;
-          }
-          const {error:errC}=await sb.from("canal_bien").insert({
-            tenant_id:state.tenant.id, bien_id:bienId, canal:channel,
-            actif:true, externe_id:htId
-          });
-          if(!errC)linked++;
-        }
-        if(imported||linked)invalidate("bien");
-        /* --- Auto-sync réservations --- */
+        /* Vérifier la connexion Beds24 puis synchroniser les réservations (via RPC beds24_bridge) */
+        const r=await channelBridge("getAccounts",{});
+        if(!r||!r.ok){dashHT.innerHTML=`<span style="color:#c0392b">❌ ${esc(((r&&r.error)||'Beds24 injoignable').slice(0,60))}</span>`;return;}
         dashHT.innerHTML=`<span style="color:#e67e22">⏳ Synchro réservations...</span>`;
-        const rr=await channelBridge("getReservations");
-        const synced=rr.ok?(rr.data?._synced||0):0;
-        /* --- Résultat final --- */
+        const rr=await channelBridge("getReservations",{});
+        const synced=rr&&rr.ok?(rr.data?._synced||0):0;
         const {count:resaCount}=await sb.from("reservation").select("id",{count:"exact",head:true}).not("source_id","is",null);
         const {count:bienCount}=await sb.from("bien").select("id",{count:"exact",head:true}).eq("tenant_id",state.tenant.id);
-        const parts=[];
-        parts.push(`${bienCount||0} bien(s)`);
-        parts.push(`${resaCount||0} résa(s)`);
-        if(imported)parts.push(`${imported} importé(s)`);
-        if(synced)parts.push(`${synced} synchro`);
-        dashHT.innerHTML=`<span style="color:#2a7d2a">✅ Connecté — ${parts.join(' · ')}</span>`;
-        if(imported||synced)toast(`Auto-sync Beds24 : ${imported?imported+' bien(s) importé(s)':''} ${synced?synced+' résa(s)':''}`);
+        dashHT.innerHTML=`<span style="color:#2a7d2a">✅ Connecté Beds24 — ${bienCount||0} bien(s) · ${resaCount||0} résa(s)${synced?' · '+synced+' synchro':''}</span>`;
+        if(synced)toast(`Auto-sync Beds24 : ${synced} réservation(s)`);
       }catch(e){
         dashHT.innerHTML=`<span style="color:#e67e22">⏳ Bridge hors ligne — <a href="#" onclick="goRub('canaux','canauxcarte');return false" style="color:#2a5db0">tester</a></span>`;
       }
@@ -6350,15 +6298,6 @@ async function renderScoreASO(){
   ${cards}`;
 }
 
-/* ===== CHANNEL BRIDGE — via Edge Function Supabase (côté serveur, pas de CORS) ===== */
-const BRIDGE_URL=SUPABASE_URL+'/functions/v1/channel-bridge';
-let _htToken=null;
-async function htToken(){
-  if(_htToken)return _htToken;
-  const r=await reglGet('beds24');
-  if(r)_htToken=r;
-  return _htToken;
-}
 /* ---- Construction de l'objet Beds24 complet (propriété + chambre) depuis une fiche bien ---- */
 function b24Country(p){const m={maroc:'MA',morocco:'MA',france:'FR',espagne:'ES',spain:'ES',portugal:'PT'};const v=String(p||'').trim();if(/^[A-Za-z]{2}$/.test(v))return v.toUpperCase();return m[v.toLowerCase()]||'MA';}
 function b24Type(t){const m={'Appartement':'apartment','Studio':'apartment','Villa':'villa','Maison':'house','Riad':'hotel','Chambre':'apartment'};return m[t]||'apartment';}
@@ -7261,7 +7200,6 @@ async function renderEmailConfig(){
     const cfg={refreshToken:token};
     const e=await reglSet("beds24",cfg);
     if(e){$("#htOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}
-    _htToken=cfg;
     $("#htOk").textContent="✅ Enregistré";
     toast("Token Beds24 enregistré");
   };
@@ -9867,20 +9805,14 @@ async function ficheReservation(id){
     </div>`);
   {const be=document.getElementById("frEdit");if(be)be.onclick=()=>{fermer();openForm('reservations',r);};}
   {const bc=document.getElementById("frCancel");if(bc)bc.onclick=()=>annulerReservation(id,()=>goRub(state.rub,state.sub));}
-  /* Bouton Actualiser profil — appelle getReservation individuel via channel-bridge */
+  /* Bouton Actualiser profil — resynchronise les réservations via Beds24 */
   const rpBtn=document.getElementById("refreshProfile");
   if(rpBtn&&r.source_id){
     rpBtn.onclick=async()=>{
       rpBtn.disabled=true;rpBtn.textContent="⏳ Chargement...";
       try{
-        const htId=r.source_id.replace('ht_','');
-        const res=await channelBridge("getListing",{listingId:htId}); /* dummy — on va utiliser getReservation */
-        /* Appeler getReservation via une requête directe au channel-bridge */
-        const rr=await fetch("https://eztwwzzjzwmhfzmcafyu.supabase.co/functions/v1/channel-bridge",{
-          method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+SUPABASE_KEY},
-          body:JSON.stringify({action:"getReservations",tenant_id:state.tenant.id})
-        });
-        const dd=await rr.json();
+        /* Actualiser via Beds24 (RPC beds24_bridge) */
+        const dd=await channelBridge("getReservations",{});
         if(dd.ok){
           toast("✅ Profil actualisé — rechargement...");
           setTimeout(()=>ficheReservation(id),500);
