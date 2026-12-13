@@ -3122,12 +3122,12 @@ async function openForm(k,row,opts){
     frais_menage:'b24',caution:'b24',taxe_sejour_nuit:'b24',tva_pct:'b24',
     nuits_min:'b24',nuits_max:'b24',delai_reservation_min:'b24',delai_reservation_max:'b24',jours_preparation:'b24',
     reservation_instantanee:'b24',equipements:'b24',heure_arrivee:'b24',heure_arrivee_fin:'b24',heure_depart:'b24',
-    b24_sell_priority:'b24direct',b24_control_priority:'b24direct',b24_overbooking:'b24direct',b24_room_charge_display:'b24direct',
-    b24_webhook_url:'b24direct',b24_webhook_version:'b24direct',b24_webhook_header:'b24direct',b24_modeles_email:'b24direct',
-    tva_propriete:'b24direct',b24_cutoff_hour:'b24direct',acompte_pct:'b24direct',b24_cartes:'b24direct',
-    b24_strategie_prix:'b24direct',b24_annulation_moteur:'b24direct',b24_stripe_actif:'b24direct',b24_stripe_description:'b24direct',
-    b24_paypal_actif:'b24direct',b24_offline_actif:'b24direct',b24_offer_type:'b24direct',b24_near_type:'b24direct',b24_near_days:'b24direct',b24_page_multiplier:'b24direct',
-    b24_blackout_debut:'b24direct',b24_blackout_fin:'b24direct',b24_questions_exigees:'b24direct',
+    b24_sell_priority:'b24tech',b24_control_priority:'b24tech',b24_overbooking:'b24tech',b24_room_charge_display:'b24tech',
+    b24_webhook_url:'b24tech',b24_webhook_version:'b24tech',b24_webhook_header:'b24tech',b24_modeles_email:'b24tech',
+    tva_propriete:'b24tech',b24_cutoff_hour:'b24tech',acompte_pct:'conciergerie',b24_cartes:'conciergerie',
+    b24_strategie_prix:'b24tech',b24_annulation_moteur:'conciergerie',b24_stripe_actif:'conciergerie',b24_stripe_description:'conciergerie',
+    b24_paypal_actif:'conciergerie',b24_offline_actif:'conciergerie',b24_offer_type:'b24tech',b24_near_type:'b24tech',b24_near_days:'b24tech',b24_page_multiplier:'b24tech',
+    b24_blackout_debut:'b24tech',b24_blackout_fin:'b24tech',b24_questions_exigees:'conciergerie',
     nb_chambres:'airbnb',nb_lits:'airbnb',types_lits:'airbnb',nb_sdb:'jamais',arrivees_jours:'jamais',departs_jours:'jamais',
     'majoration_canaux.airbnb':'jamais','majoration_canaux.booking':'jamais','majoration_canaux.vrbo':'jamais',
     methode_checkin:'jamais',enfants_acceptes:'jamais',fumeur_autorise:'jamais',animaux_politique:'jamais',heure_calme_debut:'jamais',heure_calme_fin:'jamais',age_min_locataire:'jamais',langue_communication:'jamais',
@@ -3135,18 +3135,20 @@ async function openForm(k,row,opts){
   };
   const _pill=(bg,fg,t)=>`<span style="background:${bg};color:${fg};font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;margin:0 2px;vertical-align:middle;letter-spacing:.02em">${t}</span>`;
   const _dot=(bg,fg,l,ti)=>`<span title="${ti}" style="display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:${bg};color:${fg};font-size:9px;font-weight:700;flex:none">${l}</span>`;
-  function b24Pre(key){ const v=B24_PUSH[key]; return (v==='b24'||v==='airbnb'||v==='b24direct')? _dot('#14352A','#C9A227','B','Part vers Beds24') : ''; }
+  function b24Pre(key){ const v=B24_PUSH[key];
+    if(v==='conciergerie') return _dot('#14352A','#C9A227','C','DPM Conciergerie — réservation directe (notre site)');
+    return (v==='b24'||v==='airbnb'||v==='b24tech')? _dot('#E8731C','#fff','B','Part vers Beds24') : ''; }
   function b24Suf(key){ const v=B24_PUSH[key]; if(!v) return '';
     if(v==='cablable') return _dot('#c9731f','#fff','~','À câbler (à venir)');
     if(v==='jamais') return _dot('#8a8f98','#fff','B','À saisir dans Beds24 (pas d\'API)');
-    if(v==='b24direct') return _dot('#6b4fa0','#fff','D','Beds24 — réservation directe / réglage interne (ne part pas vers les OTA)');
+    if(v==='conciergerie'||v==='b24tech') return '';
     const a=_dot('#FF5A5F','#fff','A','Airbnb');
     if(v==='airbnb') return a;
     return a+_dot('#003580','#fff','B','Booking')+_dot('#2a7d7d','#fff','V','VRBO'); }
   const VOY_PUSH=new Set(['heure_arrivee','heure_depart','code_porte','wifi_nom','wifi_mdp','instructions_arrivee','contact_urgence','reglement_interieur','gardien_nom','gardien_tel','gardien_horaires']);
   function voyPre(key){ return VOY_PUSH.has(key)? _dot('#C9A227','#14352A','🧳',"Va dans l'application voyageur (messages + page séjour)") : ''; }
   function cleanLabel(l){ return (l||'').replace(/\s*🏷\s*(Airbnb|Booking|VRBO)/g,'').replace(/\s*🏠\s*(Airbnb|Booking|VRBO)/g,'').replace(/\s*🌐/g,'').replace(/\s*🏷/g,'').replace(/\s*🏠/g,''); }
-  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:2.1"><b>Repères de diffusion.</b> '+_dot('#14352A','#C9A227','B','Beds24')+' <b>à gauche</b> = part vers Beds24. <b>À droite</b>, les plateformes : '+_dot('#FF5A5F','#fff','A','Airbnb')+' Airbnb &nbsp;'+_dot('#003580','#fff','B','Booking')+' Booking &nbsp;'+_dot('#2a7d7d','#fff','V','VRBO')+' VRBO. &nbsp;'+_dot('#8a8f98','#fff','B','Beds24 manuel')+' = à régler directement dans Beds24. &nbsp;'+_dot('#6b4fa0','#fff','D','Réservation directe / réglage Beds24')+' = réservation directe ou réglage interne Beds24 (ne part pas vers les OTA). &nbsp;'+_dot('#C9A227','#14352A','🧳','Application voyageur')+' = part aussi dans l\'application voyageur (messages + page séjour). &nbsp;Aucun rond = champ interne.</div>';
+  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:2.1"><b>Repères de diffusion.</b> '+_dot('#14352A','#C9A227','C','DPM Conciergerie')+' = réservation directe sur notre site DPM Conciergerie. &nbsp;'+_dot('#E8731C','#fff','B','Beds24')+' = part vers Beds24. <b>À droite</b>, les plateformes : '+_dot('#FF5A5F','#fff','A','Airbnb')+' Airbnb &nbsp;'+_dot('#003580','#fff','B','Booking')+' Booking &nbsp;'+_dot('#2a7d7d','#fff','V','VRBO')+' VRBO. &nbsp;'+_dot('#8a8f98','#fff','B','Beds24 manuel')+' = à régler directement dans Beds24. &nbsp;'+_dot('#C9A227','#14352A','🧳','Application voyageur')+' = part aussi dans l\'application voyageur (messages + page séjour). &nbsp;Aucun rond = champ interne.</div>';
   const _showB24=(m.table==='bien');
   const body=m.fields.map(f=>{
     const[key,label,o]=f;
