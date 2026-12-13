@@ -888,6 +888,9 @@ const MODULES = {
       ["wifi_mdp","Wifi — mot de passe",{p:1}],
       ["instructions_arrivee","Instructions d'arrivée",{long:1,p:1}],
       ["contact_urgence","Contact d'urgence sur place",{p:1}],
+      ["gardien_nom","Gardien — nom (côté voyageur)",{p:1,placeholder:"Transmis au voyageur, non envoyé aux OTA"}],
+      ["gardien_tel","Gardien — téléphone",{p:1}],
+      ["gardien_horaires","Gardien — horaires / disponibilité",{p:1}],
       ["__s6b","Chambres & lits",{section:1}],
       ["types_lits","",{type:"json_array",label_add:"+ Ajouter une chambre",fields:[["chambre","Chambre"],["type_lit","Type de lit",{opts:["lit_double","lit_simple","lit_king","lit_queen","canape_lit","lit_superpose","lit_bebe"]}],["quantite","Qté",{type:"number",def:1}]]}],
       ["__s7","Équipements 🌐",{section:1}],
@@ -3896,6 +3899,12 @@ async function ensureProprioFromMandat(d){
   const regl=[];
   if(pay.mode) regl.push('Mode : '+pay.mode);
   if(pay.freq) regl.push('Fréquence de reversement : '+pay.freq);
+  if(d.delai_paiement) regl.push('Délai de paiement : '+d.delai_paiement);
+  if(d.delai_recap) regl.push('Délai de récap : '+d.delai_recap);
+  if(d.preavis_plancher) regl.push('Préavis changement de plancher : '+d.preavis_plancher);
+  if(d.seuil_travaux) regl.push('Seuil de travaux sans accord : '+d.seuil_travaux);
+  if(d.comm_agences_type) regl.push('Commission agences : '+d.comm_agences_type);
+  if(d.conso_type) regl.push('Consommables : '+d.conso_type+(d.conso_forfait?(' ('+d.conso_forfait+')'):''));
   const notes=[];
   if(d.nationalite) notes.push('Nationalité : '+d.nationalite);
   if(d.qualite) notes.push('Qualité : '+d.qualite);
@@ -3968,6 +3977,9 @@ async function applyMandat(m, bienIndex){
   setF('f_frais_menage', d.frais_menage||'', 'frais de ménage');
   setF('f_caution', bienDepot, 'caution');
   setF('f_commission_prestation_pct', d.taux||'', 'commission');
+  /* Prix plancher du mandat -> prix/nuit de base (seed, si vide) */
+  const bienPlancher = sub ? (sub.plancher||'') : (d.plancher||'');
+  setF('f_prix_nuit_base', bienPlancher, 'prix/nuit (plancher du mandat)');
   /* Politique d'annulation : le mandat fait foi (champ à valeur par défaut) */
   if(d.annulation_type){ const el=document.getElementById('f_politique_annulation'); if(el)el.value=d.annulation_type; }
   const blob=((bienType+' '+bienNom+' '+bienDesc)+'').toLowerCase();
@@ -3983,7 +3995,11 @@ async function applyMandat(m, bienIndex){
   setF('f_wifi_nom', acces.wifi_nom, 'Wi-Fi (réseau)');
   setF('f_wifi_mdp', acces.wifi_mdp, 'Wi-Fi (mot de passe)');
   setF('f_code_porte', acces.code_appartement||acces.code_boite_cles||'', 'code de porte/boîte');
-  setF('f_contact_urgence', acces.contact_urgence||[acces.gardien_nom,acces.gardien_tel].filter(Boolean).join(' · ')||'', "contact d'urgence");
+  setF('f_contact_urgence', acces.contact_urgence||'', "contact d'urgence");
+  /* Gardien -> champs dédiés côté voyageur (non poussés vers Beds24) */
+  setF('f_gardien_nom', acces.gardien_nom, 'gardien (nom)');
+  setF('f_gardien_tel', acces.gardien_tel, 'gardien (tél.)');
+  setF('f_gardien_horaires', acces.gardien_horaires, 'gardien (horaires)');
   if(acces.methode_arrivee){ const el=document.getElementById('f_methode_checkin'); if(el && !String(el.value||'').trim()){ const mMap={personnel:'en_personne',gardien:'concierge',dpm:'en_personne',boite_a_cles:'boite_a_cles',serrure:'serrure_connectee',autre:'instructions'}; el.value=mMap[acces.methode_arrivee]||'instructions'; recap.push('méthode de check-in'); } }
   { /* instructions d'arrivée : texte du mandat + codes immeuble/garage/lieu boîte + notes */
     const extras=[]; if(acces.code_immeuble)extras.push('Code immeuble : '+acces.code_immeuble); if(acces.code_garage)extras.push('Code garage : '+acces.code_garage); if(acces.boite_cles_lieu)extras.push('Boîte à clés : '+acces.boite_cles_lieu); if(acces.notes)extras.push(String(acces.notes));
