@@ -9503,7 +9503,21 @@ async function calcPrixSaisonnier(bienId,arrivee,depart,nbPersonnes){
   else if(remHebdoPct>0&&nuits>=remHebdoSeuil)remisePct=remHebdoPct;
   const sousTotal=totalNuits+suppPersonnes;
   const remise=remisePct>0?Math.round(sousTotal*remisePct/100):0;
-  return Math.round(sousTotal-remise);
+  const totalHebergement=Math.round(sousTotal-remise);
+  /* Frais ajoutés au total du voyageur (réservations directes) */
+  let fraisSupp=0;
+  const nbTax=nb>0?nb:0; /* si nb inconnu : 0, recalculé quand le nombre de personnes est saisi */
+  fraisSupp+=bien?Number(bien.frais_menage||0):0;                 /* ménage : par séjour */
+  fraisSupp+=(bien?Number(bien.taxe_sejour_nuit||0):0)*nuits*nbTax; /* taxe de séjour : par nuit et par personne */
+  const fp=(bien&&Array.isArray(bien.frais_personnalises))?bien.frais_personnalises:[];
+  for(const f of fp){
+    if(!f||String(f.obligatoire||'oui')!=='oui')continue;          /* seuls les frais obligatoires sont ajoutés d'office */
+    const mnt=Number(f.montant||0); if(!mnt)continue;
+    if(f.type==='par_nuit')fraisSupp+=mnt*nuits;
+    else if(f.type==='par_personne')fraisSupp+=mnt*nbTax;
+    else fraisSupp+=mnt;                                           /* par_sejour (défaut) */
+  }
+  return Math.round(totalHebergement+fraisSupp);
 }
 
 /* ---------- CHECK-IN EN LIGNE ---------- */
