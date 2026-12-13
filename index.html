@@ -3849,9 +3849,38 @@ async function prefillFromMandat(){
   window._mandatsCache=list;
   z.innerHTML='<div style="border:1px solid var(--line);border-radius:8px;overflow:hidden">'+list.map((m,i)=>{
     const d=m.data||{}; const titre=d.bien_nom||d.nom||m.fichier_pdf||('Mandat '+(i+1)); const sous=[d.nom||d.signataire,d.bien_adresse].filter(Boolean).join(' · ');
-    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)"><div><strong style="font-size:13px">'+esc(titre)+'</strong><div class="muted" style="font-size:11px">'+esc(sous)+'</div></div><button type="button" class="btn sm" data-mi="'+i+'">Choisir</button></div>';
+    const nbBiens=Array.isArray(d.biens)?d.biens.length:0;
+    const badge=(m._source==='mandats-perso')?'<span style="background:#14352A;color:#FBFAF6;border-radius:9px;padding:1px 7px;font-size:10px;margin-left:6px">Avec personnel</span>':'';
+    const multi=nbBiens>=2?'<span class="muted" style="font-size:10px;margin-left:6px">'+nbBiens+' biens</span>':'';
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)"><div><strong style="font-size:13px">'+esc(titre)+'</strong>'+badge+multi+'<div class="muted" style="font-size:11px">'+esc(sous)+'</div></div><button type="button" class="btn sm" data-mi="'+i+'">Choisir</button></div>';
   }).join('')+'</div>';
-  z.querySelectorAll('button[data-mi]').forEach(b=>{ b.onclick=()=>applyMandat(window._mandatsCache[Number(b.dataset.mi)]); });
+  z.querySelectorAll('button[data-mi]').forEach(b=>{ b.onclick=()=>{
+    const m=window._mandatsCache[Number(b.dataset.mi)]; const d=m.data||{};
+    if(Array.isArray(d.biens)&&d.biens.length>=2) pickBienDuMandat(Number(b.dataset.mi));
+    else applyMandat(m, null);
+  }; });
+}
+/* Mandat multi-biens : choisir le bien à reprendre */
+function pickBienDuMandat(mi){
+  const m=window._mandatsCache[mi]; const d=m.data||{}; const biens=Array.isArray(d.biens)?d.biens:[];
+  const z=document.getElementById('mandatPickZone'); if(!z) return;
+  z.innerHTML='<div class="phnote" style="font-size:12px;margin-bottom:6px">Ce mandat contient plusieurs biens — choisissez celui à reprendre :</div>'+
+   '<div style="border:1px solid var(--line);border-radius:8px;overflow:hidden">'+biens.map((b,i)=>{
+     const t=b.nom||b.adresse||('Bien '+(i+1));
+     return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)"><div><strong style="font-size:13px">'+esc(t)+'</strong><div class="muted" style="font-size:11px">'+esc(b.adresse||'')+'</div></div><button type="button" class="btn sm" data-bi="'+i+'">Choisir ce bien</button></div>';
+   }).join('')+'</div>';
+  z.querySelectorAll('button[data-bi]').forEach(btn=>{ btn.onclick=()=>applyMandat(m, Number(btn.dataset.bi)); });
+}
+/* Coche (sans jamais décocher) les cases Équipements correspondant aux intitulés du mandat */
+function cocherEquipementsDepuisMandat(labels){
+  if(!Array.isArray(labels)||!labels.length) return 0;
+  const want=new Set(labels.map(x=>String(x||'').trim().toLowerCase()).filter(Boolean));
+  let n=0;
+  document.querySelectorAll('[id^="f_equipements__"]').forEach(cb=>{
+    const lab=(cb.closest('label')?cb.closest('label').textContent:'').trim().toLowerCase();
+    if(lab && want.has(lab) && !cb.checked){ cb.checked=true; n++; }
+  });
+  return n;
 }
 /* Crée ou complète le propriétaire à partir des données du mandat (nom, coordonnées, RIB, reversement…) */
 async function ensureProprioFromMandat(d){
@@ -3908,23 +3937,36 @@ async function ensureProprioFromMandat(d){
   }
   return {rec, filled, existed:!!existing};
 }
-/* Recopie les champs du mandat dans la fiche bien ouverte */
-async function applyMandat(m){
+/* Recopie les champs du mandat dans la fiche bien ouverte (m = mandat, bienIndex = bien choisi si multi) */
+async function applyMandat(m, bienIndex){
   if(!m) return;
   const d=m.data||{};
+  const biens=Array.isArray(d.biens)?d.biens:[];
+  const sub=(bienIndex!=null && biens[bienIndex])?biens[bienIndex]:null;
+  /* Champs du bien : on privilégie le sous-bien (multi) sinon le niveau data (mono) */
+  const bienNom  = sub ? (sub.nom||'')         : (d.bien_nom||'');
+  const bienAdr  = sub ? (sub.adresse||'')     : (d.bien_adresse||'');
+  const bienDesc = sub ? (sub.description||'') : (d.description||'');
+  const bienCap  = sub ? (sub.capacite||'')    : (d.capacite||'');
+  const bienDepot= sub ? (sub.depot||'')       : (d.depot||'');
+  const bienType = sub ? (sub.type||'')        : (d.bien_type||'');
+  const eqList   = sub ? (Array.isArray(sub.equipements)?sub.equipements:[]) : (Array.isArray(d.equipements)?d.equipements:[]);
+  const eqAutres = (sub && (sub.equipements_autres!=null)) ? sub.equipements_autres : (d.equipements_autres||'');
   const setF=(id,val)=>{ const el=document.getElementById(id); if(el && val!=null && val!=='') el.value=val; };
-  setF('f_nom', d.bien_nom||'');
-  setF('f_adresse', d.bien_adresse||'');
-  setF('f_description', d.description||'');
-  setF('f_capacite', d.capacite||'');
+  setF('f_nom', bienNom);
+  setF('f_adresse', bienAdr);
+  setF('f_description', bienDesc);
+  setF('f_capacite', bienCap);
   setF('f_frais_menage', d.frais_menage||'');
-  setF('f_caution', d.depot||'');
+  setF('f_caution', bienDepot);
   if(d.annulation_type) setF('f_politique_annulation', d.annulation_type);
   if(d.taux) setF('f_commission_prestation_pct', d.taux);
-  const blob=(((d.bien_nom||'')+' '+(d.description||''))+'').toLowerCase();
+  const blob=((bienType+' '+bienNom+' '+bienDesc)+'').toLowerCase();
   const typeEl=document.getElementById('f_type');
   if(typeEl){ let t=null; if(blob.includes('villa'))t='Villa'; else if(blob.includes('riad'))t='Riad'; else if(blob.includes('studio'))t='Studio'; else if(blob.includes('appart')||/\bt[1-5]\b/.test(blob))t='Appartement'; if(t)typeEl.value=t; }
-  if(/marrakech/i.test((d.bien_adresse||'')+'')) setF('f_ville','Marrakech');
+  if(/marrakech/i.test(bienAdr+'')) setF('f_ville','Marrakech');
+  /* Équipements : cocher (en plus de l'existant, sans rien décocher) */
+  const nbEq=cocherEquipementsDepuisMandat(eqList);
   const pf=((d.plateformes||'')+'').toLowerCase();
   if(pf){
     const setDiff=(id,on)=>{const el=document.getElementById(id); if(el) el.value=(on?'oui':'non');};
@@ -3941,8 +3983,10 @@ async function applyMandat(m){
     const verbe=pr.existed?'complété':'créé';
     propTxt='<br>👤 Propriétaire '+verbe+' : <b>'+esc(prop.nom)+'</b>'+(pr.filled.length?' — rempli : '+esc(pr.filled.join(', ')):' (déjà complet)');
   }
+  const eqTxt = nbEq>0 ? '<br>✅ '+nbEq+' équipement(s) coché(s) depuis le mandat (ajoutés à l\'existant).' : '';
+  const autresTxt = (eqAutres&&String(eqAutres).trim()) ? '<br>📝 Équipements libres du mandat (à placer où tu veux) : <b>'+esc(String(eqAutres).trim())+'</b>' : '';
   const z=document.getElementById('mandatPickZone');
-  if(z) z.innerHTML='<div class="phnote" style="color:#2a7d2a;font-size:12px">✅ Fiche bien pré-remplie depuis le mandat : <b>'+esc(d.bien_nom||m.fichier_pdf||'')+'</b>.'+propTxt+'<br>Vérifiez / complétez (détail du propriétaire dans l\'onglet Propriétaires), puis Enregistrez.</div>';
+  if(z) z.innerHTML='<div class="phnote" style="color:#2a7d2a;font-size:12px">✅ Fiche bien pré-remplie depuis le mandat : <b>'+esc(bienNom||m.fichier_pdf||'')+'</b>.'+propTxt+eqTxt+autresTxt+'<br>Vérifiez / complétez (détail du propriétaire dans l\'onglet Propriétaires), puis Enregistrez.</div>';
   if(typeof toast==='function') toast('Fiche pré-remplie depuis le mandat');
 }
 
