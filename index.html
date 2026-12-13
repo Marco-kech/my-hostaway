@@ -9505,8 +9505,17 @@ async function renderCheckinOnline(){
   const {data}=await sb.from("checkin_online").select("*").order("created_at",{ascending:false}).limit(50);
   const list=data||[];
   const baseUrl=location.origin+location.pathname+'#checkin=';
+  const sejourUrl=r2=>(r2&&r2.acces_voyageur)?(location.origin+location.pathname.replace(/[^/]*$/,'')+'sejour/#/sejour/'+r2.acces_voyageur):'';
+  const waLink=(c,r2)=>{
+    const tel=(c.telephone||'').replace(/[^0-9]/g,''); if(!tel)return '';
+    const prenom=((c.prenom||c.nom||'').trim().split(' ')[0])||'';
+    const sej=sejourUrl(r2);
+    const txt=encodeURIComponent('Bonjour '+prenom+', ici DPM Conciergerie 👋 Merci pour votre fiche ! Retrouvez toutes les infos de votre séjour (accès, guide, recommandations) ici : '+sej);
+    return 'https://wa.me/'+tel+'?text='+txt;
+  };
   const rows=list.map(c=>{
     const r=(state.opts.reservation||[]).find(x=>x.id===c.reservation_id);
+    const wa=c.statut==='rempli'?waLink(c,r):'';
     return `<tr>
       <td>${r?refName("bien",r.bien_id):'—'}</td>
       <td>${c.nom?esc(c.nom+' '+c.prenom):(r?refName("voyageur",r.voyageur_id):'—')}</td>
@@ -9515,9 +9524,13 @@ async function renderCheckinOnline(){
       <td><div class="act">
         <button class="btn o sm" data-copyci="${baseUrl+c.token}" title="Copier le lien">🔗</button>
         ${c.statut==='rempli'?`<button class="btn o sm" data-viewci="${c.id}" title="Voir les réponses">👁</button>`:''}
+        ${wa?`<a class="btn o sm" href="${wa}" target="_blank" rel="noopener" title="Contacter par WhatsApp (envoie le lien de l'espace voyageur)">📱</a>`:''}
       </div></td>
     </tr>`;}).join("");
-  $("#content").innerHTML=`<div class="phnote" style="margin-bottom:12px">La fiche voyageur se crée toute seule dès qu'une réservation est confirmée. Le voyageur y indique son identité, celle de chaque personne qui l'accompagne, son heure d'arrivée, et s'il accepte d'être contacté par WhatsApp. Vous retrouvez tout ici.</div>
+  const nbRempli=list.filter(c=>c.statut==='rempli').length;
+  const nbWa=list.filter(c=>c.statut==='rempli'&&c.telephone).length;
+  const alerte=nbRempli?`<div class="phnote" style="margin-bottom:12px;background:#f6eccf;border-left:4px solid #C9A227"><b>📥 ${nbRempli} fiche(s) remplie(s)</b>${nbWa?` — ${nbWa} voyageur(s) avec numéro : cliquez 📱 pour leur envoyer le lien de leur espace voyageur par WhatsApp.`:'.'}</div>`:'';
+  $("#content").innerHTML=`${alerte}<div class="phnote" style="margin-bottom:12px">La fiche voyageur se crée toute seule dès qu'une réservation est confirmée. Le voyageur y indique son identité, celle de chaque personne qui l'accompagne, son heure d'arrivée, et s'il accepte d'être contacté par WhatsApp. Vous retrouvez tout ici. Dès qu'une fiche est remplie, un bouton 📱 permet de contacter le voyageur par WhatsApp avec le lien de son espace séjour.</div>
     <div class="panel"><div class="phead"><h3>Check-ins</h3><span class="sp"></span><span class="muted">${list.length}</span></div>
     ${list.length?`<div style="overflow:auto"><table><thead><tr><th>Bien</th><th>Voyageur</th><th>Arrivée</th><th>Statut</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Aucun check-in créé. Créez-en un pour chaque réservation à venir.</div>'}
     </div>`;
@@ -9541,6 +9554,10 @@ async function creerCheckin(){
 }
 function voirCheckin(id,list){
   const c=list.find(x=>x.id===id);if(!c)return;
+  const rCk=(state.opts.reservation||[]).find(x=>x.id===c.reservation_id);
+  const telCk=(c.telephone||'').replace(/[^0-9]/g,'');
+  const sejCk=(rCk&&rCk.acces_voyageur)?(location.origin+location.pathname.replace(/[^/]*$/,'')+'sejour/#/sejour/'+rCk.acces_voyageur):'';
+  const waCk=telCk?('https://wa.me/'+telCk+'?text='+encodeURIComponent('Bonjour '+(((c.prenom||c.nom||'').trim().split(' ')[0])||'')+', ici DPM Conciergerie 👋 Merci pour votre fiche ! Retrouvez toutes les infos de votre séjour (accès, guide, recommandations) ici : '+sejCk)):'';
   const f=(l,v)=>v?`<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)"><span class="muted">${l}</span><b style="text-align:right">${esc(v)}</b></div>`:'';
   const acc=Array.isArray(c.voyageurs)?c.voyageurs:[];
   const tabAcc=acc.length?`<h4 style="margin:14px 0 6px">Autres voyageurs (${acc.length})</h4><div style="overflow:auto"><table><thead><tr><th>Nom</th><th>Prénom</th><th>Né(e) le</th><th>Nationalité</th><th>N° pièce</th></tr></thead><tbody>${acc.map(a=>`<tr><td>${esc(a.nom||'')}</td><td>${esc(a.prenom||'')}</td><td>${a.date_naissance?fdate(a.date_naissance):'—'}</td><td>${esc(a.nationalite||'—')}</td><td>${esc(a.num_piece||'—')}</td></tr>`).join('')}</tbody></table></div>`:'';
@@ -9554,7 +9571,7 @@ function voirCheckin(id,list){
       ${f('Demandes spéciales',c.demandes_speciales)}
       ${f('Remplie le',c.rempli_le?fdate(c.rempli_le):'')}
       ${tabAcc}
-    </div><div class="f"><button class="btn o" id="ciPrint">Imprimer la fiche</button><button class="btn o" onclick="fermer()">Fermer</button></div>`);
+    </div><div class="f">${waCk?`<a class="btn g" href="${waCk}" target="_blank" rel="noopener" title="Contacter par WhatsApp avec le lien de l'espace voyageur">📱 WhatsApp</a>`:''}<button class="btn o" id="ciPrint">Imprimer la fiche</button><button class="btn o" onclick="fermer()">Fermer</button></div>`);
   $("#ciPrint").onclick=()=>{
     const r=(state.opts.reservation||[]).find(x=>x.id===c.reservation_id);
     const tous=[{nom:c.nom,prenom:c.prenom,date_naissance:c.date_naissance,nationalite:c.nationalite,num_piece:c.num_passeport},...acc];
