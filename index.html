@@ -853,6 +853,7 @@ const MODULES = {
       ["prix_enfant_supp","Prix par enfant supplémentaire / nuit 🌐",{type:"number",p:1}],
       ["frais_menage","Frais de ménage",{type:"number"}],
       ["taxe_sejour_nuit","Taxe de séjour / nuit",{type:"number"}],
+      ["tva_propriete","TVA de la propriété (%) 🌐",{type:"number",p:1}],
       ["caution","Caution demandée",{type:"number",p:1}],
       ["remise_hebdo_pct","Remise hebdomadaire (%)",{type:"number"}],
       ["remise_hebdo_seuil","Seuil remise hebdo (jours, défaut 7)",{type:"number",def:7}],
@@ -887,6 +888,7 @@ const MODULES = {
       ["__s7b","Fenêtre de réservation",{section:1}],
       ["delai_reservation_min","Délai minimum avant arrivée (jours)",{type:"number",p:1}],
       ["delai_reservation_max","Réservable jusqu'à (jours à l'avance)",{type:"number",p:1}],
+      ["b24_cutoff_hour","Heure limite de réservation le jour même (0–24) 🌐",{type:"number",p:1}],
       ["jours_preparation","Jours de préparation entre séjours",{type:"number",def:0,p:1}],
       ["arrivees_jours","Jours d'arrivée autorisés",{multi:1,p:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
       ["departs_jours","Jours de départ autorisés",{multi:1,p:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
@@ -906,6 +908,7 @@ const MODULES = {
       ["__s10","Réservation & paiement 🌐",{section:1}],
       ["reservation_instantanee","Réservation instantanée (auto-accept)",{opts:["oui","non"],def:"oui",p:1}],
       ["mode_paiement","Mode de paiement voyageur",{opts:["plateforme","sur_place","les_deux"],def:"plateforme",p:1}],
+      ["acompte_pct","Acompte à la réservation (%) 🌐",{type:"number",p:1,placeholder:"ex: 30 — le solde avant l'arrivée"}],
       ["rib_proprietaire","IBAN / RIB propriétaire (reversement)",{p:1}],
       ["rib_conciergerie","IBAN / RIB conciergerie (commission)",{p:1}],
       ["airbnb_cohost_split_pct","Airbnb : % co-host payout (part DPM)",{type:"number",p:1,placeholder:"ex: 20 — configuré par le propriétaire dans Airbnb"}],
@@ -6329,6 +6332,9 @@ function buildBeds24FromBien(d,P){
   if(P.contact_tel) prop.phone=P.contact_tel;
   if(P.contact_mobile) prop.mobile=P.contact_mobile;
   prop.bookingRules={bookingType:(P.reservation_instantanee==='non'?'requestWithManualConfirmation':'autoConfirmed')};
+  if(P.b24_cutoff_hour!=null&&P.b24_cutoff_hour!=='') prop.bookingRules.bookingCutOffHour=b24Num(P.b24_cutoff_hour);
+  if(P.tva_propriete!=null&&P.tva_propriete!=='') prop.bookingRules.vatRatePercentage=b24Num(P.tva_propriete);
+  if(b24Num(P.acompte_pct)) prop.paymentCollection={depositPayment1:{fixedAmount:0,variableAmount:{type:'percentage',percentageValue:b24Num(P.acompte_pct)}},depositPayment2:{fixedAmount:0,variableAmount:{type:'percentage',percentageValue:100}},depositNonPayment:'cancel'};
   /* Équipements -> featureCodes Beds24 (tableau de tableaux [["CODE"]]) */
   const _eq=Array.isArray(P.equipements)?P.equipements:[];
   const _codes=_eq.map(e=>EQUIP_B24[e]).filter(Boolean);
