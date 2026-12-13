@@ -3952,19 +3952,44 @@ async function applyMandat(m, bienIndex){
   const bienType = sub ? (sub.type||'')        : (d.bien_type||'');
   const eqList   = sub ? (Array.isArray(sub.equipements)?sub.equipements:[]) : (Array.isArray(d.equipements)?d.equipements:[]);
   const eqAutres = (sub && (sub.equipements_autres!=null)) ? sub.equipements_autres : (d.equipements_autres||'');
-  const setF=(id,val)=>{ const el=document.getElementById(id); if(el && val!=null && val!=='') el.value=val; };
-  setF('f_nom', bienNom);
-  setF('f_adresse', bienAdr);
-  setF('f_description', bienDesc);
-  setF('f_capacite', bienCap);
-  setF('f_frais_menage', d.frais_menage||'');
-  setF('f_caution', bienDepot);
-  if(d.annulation_type) setF('f_politique_annulation', d.annulation_type);
-  if(d.taux) setF('f_commission_prestation_pct', d.taux);
+  /* Agrément / taxe / accès (sous-bien d'abord, sinon niveau mandat) */
+  const pick=(k)=> (sub && sub[k]!=null && sub[k]!=='') ? sub[k] : (d[k]!=null?d[k]:'');
+  const agrement = pick('agrement_numero');
+  const acces = (sub && sub.acces && typeof sub.acces==='object') ? sub.acces : ((d.acces && typeof d.acces==='object') ? d.acces : {});
+  const taxeRaw = (sub && sub.taxe_sejour!=null && sub.taxe_sejour!=='') ? sub.taxe_sejour : d.taxe_sejour;
+  const taxe = (taxeRaw==null||taxeRaw===''||isNaN(Number(taxeRaw))) ? '' : Number(taxeRaw);
+  /* Remplit UNIQUEMENT les cases vides (ne jamais écraser), et note le libellé repris */
+  const recap=[];
+  const setF=(id,val,label)=>{ const el=document.getElementById(id); if(el && val!=null && val!=='' && !String(el.value||'').trim()){ el.value=val; if(label)recap.push(label);} };
+  setF('f_nom', bienNom, 'nom');
+  setF('f_adresse', bienAdr, 'adresse');
+  setF('f_description', bienDesc, 'description');
+  setF('f_capacite', bienCap, 'capacité');
+  setF('f_frais_menage', d.frais_menage||'', 'frais de ménage');
+  setF('f_caution', bienDepot, 'caution');
+  setF('f_commission_prestation_pct', d.taux||'', 'commission');
+  /* Politique d'annulation : le mandat fait foi (champ à valeur par défaut) */
+  if(d.annulation_type){ const el=document.getElementById('f_politique_annulation'); if(el)el.value=d.annulation_type; }
   const blob=((bienType+' '+bienNom+' '+bienDesc)+'').toLowerCase();
   const typeEl=document.getElementById('f_type');
-  if(typeEl){ let t=null; if(blob.includes('villa'))t='Villa'; else if(blob.includes('riad'))t='Riad'; else if(blob.includes('studio'))t='Studio'; else if(blob.includes('appart')||/\bt[1-5]\b/.test(blob))t='Appartement'; if(t)typeEl.value=t; }
-  if(/marrakech/i.test(bienAdr+'')) setF('f_ville','Marrakech');
+  if(typeEl){ let t=null; if(blob.includes('villa'))t='Villa'; else if(blob.includes('riad'))t='Riad'; else if(blob.includes('studio'))t='Studio'; else if(blob.includes('appart')||/\bt[1-5]\b/.test(blob))t='Appartement'; if(t&&!String(typeEl.value||'').trim())typeEl.value=t; }
+  if(/marrakech/i.test(bienAdr+'')) setF('f_ville','Marrakech','ville');
+  /* Agrément touristique + taxe de séjour */
+  setF('f_licence_numero', agrement, 'n° de licence/agrément');
+  setF('f_taxe_sejour_nuit', taxe, 'taxe de séjour');
+  /* Accès & arrivée (article XVIII du mandat) */
+  setF('f_heure_arrivee', acces.heure_arrivee, "heure d'arrivée");
+  setF('f_heure_depart', acces.heure_depart, 'heure de départ');
+  setF('f_wifi_nom', acces.wifi_nom, 'Wi-Fi (réseau)');
+  setF('f_wifi_mdp', acces.wifi_mdp, 'Wi-Fi (mot de passe)');
+  setF('f_code_porte', acces.code_appartement||acces.code_boite_cles||'', 'code de porte/boîte');
+  setF('f_contact_urgence', acces.contact_urgence||[acces.gardien_nom,acces.gardien_tel].filter(Boolean).join(' · ')||'', "contact d'urgence");
+  if(acces.methode_arrivee){ const el=document.getElementById('f_methode_checkin'); if(el && !String(el.value||'').trim()){ const mMap={personnel:'en_personne',gardien:'concierge',dpm:'en_personne',boite_a_cles:'boite_a_cles',serrure:'serrure_connectee',autre:'instructions'}; el.value=mMap[acces.methode_arrivee]||'instructions'; recap.push('méthode de check-in'); } }
+  { /* instructions d'arrivée : texte du mandat + codes immeuble/garage/lieu boîte + notes */
+    const extras=[]; if(acces.code_immeuble)extras.push('Code immeuble : '+acces.code_immeuble); if(acces.code_garage)extras.push('Code garage : '+acces.code_garage); if(acces.boite_cles_lieu)extras.push('Boîte à clés : '+acces.boite_cles_lieu); if(acces.notes)extras.push(String(acces.notes));
+    let instr=acces.instructions||''; if(extras.length)instr=(instr?instr+'\n':'')+extras.join('\n');
+    setF('f_instructions_arrivee', instr, "instructions d'arrivée");
+  }
   /* Équipements : cocher (en plus de l'existant, sans rien décocher) */
   const nbEq=cocherEquipementsDepuisMandat(eqList);
   const pf=((d.plateformes||'')+'').toLowerCase();
@@ -3983,10 +4008,11 @@ async function applyMandat(m, bienIndex){
     const verbe=pr.existed?'complété':'créé';
     propTxt='<br>👤 Propriétaire '+verbe+' : <b>'+esc(prop.nom)+'</b>'+(pr.filled.length?' — rempli : '+esc(pr.filled.join(', ')):' (déjà complet)');
   }
+  const recapTxt = recap.length ? '<br>📋 Champs repris (cases vides seulement) : '+esc(recap.join(', '))+'.' : '';
   const eqTxt = nbEq>0 ? '<br>✅ '+nbEq+' équipement(s) coché(s) depuis le mandat (ajoutés à l\'existant).' : '';
   const autresTxt = (eqAutres&&String(eqAutres).trim()) ? '<br>📝 Équipements libres du mandat (à placer où tu veux) : <b>'+esc(String(eqAutres).trim())+'</b>' : '';
   const z=document.getElementById('mandatPickZone');
-  if(z) z.innerHTML='<div class="phnote" style="color:#2a7d2a;font-size:12px">✅ Fiche bien pré-remplie depuis le mandat : <b>'+esc(bienNom||m.fichier_pdf||'')+'</b>.'+propTxt+eqTxt+autresTxt+'<br>Vérifiez / complétez (détail du propriétaire dans l\'onglet Propriétaires), puis Enregistrez.</div>';
+  if(z) z.innerHTML='<div class="phnote" style="color:#2a7d2a;font-size:12px">✅ Fiche bien pré-remplie depuis le mandat : <b>'+esc(bienNom||m.fichier_pdf||'')+'</b>.'+propTxt+recapTxt+eqTxt+autresTxt+'<br>Les champs déjà remplis n\'ont pas été touchés. Vérifiez / complétez, puis Enregistrez.</div>';
   if(typeof toast==='function') toast('Fiche pré-remplie depuis le mandat');
 }
 
