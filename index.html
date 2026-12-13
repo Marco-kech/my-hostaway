@@ -922,12 +922,16 @@ const MODULES = {
       ["contact_mobile","Mobile du contact 🌐",{p:1}],
       ["site_web","Site web de l'annonce 🌐",{p:1,placeholder:"https://…"}],
       ["__sB24pay","Paiements (Beds24) — les clés secrètes restent dans Beds24 🌐",{section:1}],
-      ["b24_cartes","Cartes acceptées",{multi:1,p:1,opts:[["visa","Visa"],["master","Mastercard"],["amex","American Express"]]}],
+      ["b24_cartes","Cartes acceptées (moteur de réservation)",{multi:1,p:1,opts:[["visa","Visa"],["master","Mastercard"],["amex","American Express"],["maestro","Maestro"],["discover","Discover"],["diners","Diners"],["jcb","JCB"],["unionpay","UnionPay"],["cvv","Exiger le code de sécurité (CVV)"]]}],
+      ["b24_stripe_actif","Activer le paiement Stripe 🌐",{type:"bool",p:1,note:"La clé secrète Stripe reste saisie dans Beds24. Ici on active/désactive seulement."}],
+      ["b24_stripe_description","Libellé affiché au paiement Stripe",{p:1,placeholder:"Ex. Séjour DPM Conciergerie"}],
       ["__sB24adv","Réglages Beds24 avancés (pilotés depuis My Hostaway) 🌐",{section:1}],
       ["b24_sell_priority","Priorité de vente (1–100 · vide = masqué)",{type:"number",p:1}],
       ["b24_control_priority","Priorité de contrôle (1–100)",{type:"number",p:1}],
       ["b24_overbooking","Protection surbooking",{opts:[["property","Au niveau de la propriété"],["room","Au niveau de la chambre"]],p:1}],
       ["b24_room_charge_display","Affichage des frais",{opts:[["onePerBooking","Une fois par réservation"],["onePerDate","Une fois par nuit"]],p:1}],
+      ["b24_strategie_prix","Stratégie de prix par durée",{opts:[["allowLower","Autoriser des prix plus bas (défaut)"],["doNotAllowLower","Ne pas autoriser de prix plus bas"]],p:1}],
+      ["b24_annulation_moteur","Annulation par le voyageur (moteur de réservation direct)",{opts:[["never","Jamais"],["always","Toujours autorisée"]],p:1,note:"Concerne la page de réservation directe Beds24, pas la politique Airbnb/Booking."}],
       ["b24_webhook_url","Webhook — URL de notification",{p:1,placeholder:"https://… (notification temps réel)"}],
       ["b24_webhook_version","Webhook — version",{opts:[["one","v1"],["twoNoPersonalData","v2 sans données perso"],["twoWithPersonalData","v2 avec données perso"]],def:"one",p:1}],
       ["b24_webhook_header","Webhook — en-tête personnalisé",{p:1,placeholder:"nom-entete: valeur"}],
@@ -3086,6 +3090,8 @@ async function openForm(k,row,opts){
     reservation_instantanee:'b24',equipements:'b24',heure_arrivee:'b24',heure_arrivee_fin:'b24',heure_depart:'b24',
     b24_sell_priority:'b24',b24_control_priority:'b24',b24_overbooking:'b24',b24_room_charge_display:'b24',
     b24_webhook_url:'b24',b24_webhook_version:'b24',b24_webhook_header:'b24',b24_modeles_email:'b24',
+    tva_propriete:'b24',b24_cutoff_hour:'b24',acompte_pct:'b24',b24_cartes:'b24',
+    b24_strategie_prix:'b24',b24_annulation_moteur:'b24',b24_stripe_actif:'b24',b24_stripe_description:'b24',
     nb_chambres:'airbnb',nb_lits:'airbnb',types_lits:'airbnb',nb_sdb:'jamais',arrivees_jours:'jamais',departs_jours:'jamais',
     'majoration_canaux.airbnb':'jamais','majoration_canaux.booking':'jamais','majoration_canaux.vrbo':'jamais',
     methode_checkin:'jamais',enfants_acceptes:'jamais',fumeur_autorise:'jamais',animaux_politique:'jamais',heure_calme_debut:'jamais',heure_calme_fin:'jamais',age_min_locataire:'jamais',langue_communication:'jamais',
@@ -6336,8 +6342,11 @@ function buildBeds24FromBien(d,P){
   prop.bookingRules={bookingType:(P.reservation_instantanee==='non'?'requestWithManualConfirmation':'autoConfirmed')};
   if(P.b24_cutoff_hour!=null&&P.b24_cutoff_hour!=='') prop.bookingRules.bookingCutOffHour=b24Num(P.b24_cutoff_hour);
   if(P.tva_propriete!=null&&P.tva_propriete!=='') prop.bookingRules.vatRatePercentage=b24Num(P.tva_propriete);
+  if(P.b24_strategie_prix) prop.bookingRules.dailyPriceStrategy=P.b24_strategie_prix;
+  if(P.b24_annulation_moteur) prop.bookingRules.allowGuestCancellation={type:P.b24_annulation_moteur};
   if(b24Num(P.acompte_pct)) prop.paymentCollection={depositPayment1:{fixedAmount:0,variableAmount:{type:'percentage',percentageValue:b24Num(P.acompte_pct)}},depositPayment2:{fixedAmount:0,variableAmount:{type:'percentage',percentageValue:100}},depositNonPayment:'cancel'};
-  if(Array.isArray(P.b24_cartes)){const _c=P.b24_cartes;prop.cardSettings={cardAcceptVisa:_c.includes('visa'),cardAcceptMaster:_c.includes('master'),cardAcceptAmex:_c.includes('amex')};}
+  if(Array.isArray(P.b24_cartes)){const _c=P.b24_cartes;prop.cardSettings={cardAcceptVisa:_c.includes('visa'),cardAcceptMaster:_c.includes('master'),cardAcceptAmex:_c.includes('amex'),cardAcceptMaestro:_c.includes('maestro'),cardAcceptDiscover:_c.includes('discover'),cardAcceptDiners:_c.includes('diners'),cardAcceptJcb:_c.includes('jcb'),cardAcceptUnionpay:_c.includes('unionpay'),cardRequireCVV:_c.includes('cvv')};}
+  if(P.b24_stripe_actif!=null){prop.paymentGateways={stripe:{type:(P.b24_stripe_actif?'enable':'disable')}};if(P.b24_stripe_actif){prop.paymentGateways.stripe.capture=true;if(P.b24_stripe_description)prop.paymentGateways.stripe.paymentDescription=String(P.b24_stripe_description);}}
   /* Équipements -> featureCodes Beds24 (tableau de tableaux [["CODE"]]) */
   const _eq=Array.isArray(P.equipements)?P.equipements:[];
   const _codes=_eq.map(e=>EQUIP_B24[e]).filter(Boolean);
