@@ -3210,6 +3210,7 @@ async function openForm(k,row,opts){
     <div class="b">${_showB24?B24_LEGEND+bienReadinessWrap(row):''}${body.join("")}<div class="err" id="fErr"></div></div>
     <div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn" id="fSave">Enregistrer</button></div>`);
   if(document.getElementById('f_map')) initBienMap();
+  marquerChampsVides(m);
   /* Auto-calcul prix réservation */
   if(m.table==='reservation'){
     const calcPrix=async()=>{
@@ -3878,6 +3879,25 @@ function pickBienDuMandat(mi){
 }
 /* Coche / décoche toutes les cases d'un champ multi-select d'un coup */
 function toggleMultiAll(e,key){ if(e&&e.preventDefault)e.preventDefault(); const boxes=[...document.querySelectorAll('[id^="f_'+key+'__"]')]; const allOn=boxes.length>0&&boxes.every(b=>b.checked); boxes.forEach(b=>{b.checked=!allOn;}); return false; }
+/* Surlignage en direct des champs vides (jaune pastel) et obligatoires non remplis (rosé) ; fond blanc dès qu'on saisit, sans enregistrer */
+function marquerChampsVides(m){
+  if(!m||!m.fields)return;
+  const JAUNE='#FBF3CF', ROSE='#FBE3E0', BLANC='';
+  m.fields.forEach(f=>{
+    const key=f[0], o=f[2]||{};
+    if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.multi||o.type==='json_array'||o.file||o.horaires||o.interloc)return;
+    const el=document.getElementById('f_'+key);
+    if(!el||el.type==='checkbox'||el.type==='radio'||el.type==='file')return;
+    const req=!!o.req;
+    const appliquer=()=>{
+      const vide=(el.value==null||String(el.value).trim()==='');
+      el.style.background = vide ? (req?ROSE:JAUNE) : BLANC;
+    };
+    appliquer();
+    el.addEventListener('input',appliquer);
+    el.addEventListener('change',appliquer);
+  });
+}
 /* Coche (sans jamais décocher) les cases Équipements correspondant aux intitulés du mandat */
 function cocherEquipementsDepuisMandat(labels){
   if(!Array.isArray(labels)||!labels.length) return 0;
