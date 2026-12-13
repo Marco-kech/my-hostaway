@@ -824,6 +824,13 @@ const MODULES = {
       ["description_espace","L'espace 🏷 Airbnb",{long:1,p:1,placeholder:"Décrivez les pièces, la disposition (champ Airbnb 'The Space')"}],
       ["description_quartier","Le quartier 🏷 Airbnb",{long:1,p:1,placeholder:"Décrivez le quartier, les commodités (champ Airbnb 'Neighborhood')"}],
       ["description_transport","Transports 🏷 Airbnb",{p:1,placeholder:"Comment se rendre au logement (champ Airbnb 'Transit')"}],
+      ["__s2en","Descriptions en anglais (EN) — poussées en + du français ; les OTA traduisent le reste 🌐",{section:1}],
+      ["description_en","Description principale (EN)",{long:1,p:1,placeholder:"Version anglaise — laisser vide si non utilisée"}],
+      ["description_courte_en","Résumé court (EN)",{p:1}],
+      ["description_secondaire_en","Description secondaire (EN)",{long:1,p:1}],
+      ["description_espace_en","L'espace (EN)",{long:1,p:1}],
+      ["description_quartier_en","Le quartier (EN)",{long:1,p:1}],
+      ["description_transport_en","Transports (EN)",{p:1}],
       ["__s3","Localisation",{section:1}],
       ["adresse","Adresse",{}],
       ["ville","Ville",{p:1}],
@@ -3100,6 +3107,7 @@ async function openForm(k,row,opts){
   /* --- Repères "poussé vers Beds24 / OTA" sur la fiche bien (basé sur buildBeds24FromBien) --- */
   const B24_PUSH={
     nom:'b24',type:'b24',description:'b24',description_courte:'b24',description_secondaire:'b24',
+    description_en:'b24',description_courte_en:'b24',description_secondaire_en:'b24',description_espace_en:'airbnb',description_quartier_en:'airbnb',description_transport_en:'airbnb',
     description_espace:'airbnb',description_quartier:'airbnb',description_transport:'airbnb',
     reglement_interieur:'b24',conditions_generales:'b24',texte_annulation:'b24',
     adresse:'b24',ville:'b24',pays:'b24',code_postal:'b24',region:'b24',latitude:'b24',longitude:'b24',
@@ -6406,13 +6414,22 @@ function buildBeds24FromBien(d,P){
   const ptxt={language:'fr'};
   if(P.description){ ptxt.propertyDescription=P.description; ptxt.propertyDescription1=P.description; }
   if(P.description_secondaire) ptxt.propertyDescription2=P.description_secondaire;
-  if(P.description_courte) ptxt.headline=P.description_courte;
+  if(P.description_courte) ptxt.headline=String(P.description_courte).slice(0,100);
   if(P.reglement_interieur) ptxt.houseRules=P.reglement_interieur;
   if(P.description_transport) ptxt.directions=P.description_transport;
   if(P.description_quartier) ptxt.locationDescription=P.description_quartier;
   if(P.conditions_generales) ptxt.generalPolicy=P.conditions_generales;
   if(P.texte_annulation) ptxt.cancellationPolicy=P.texte_annulation;
-  if(Object.keys(ptxt).length>1) prop.texts=[ptxt];
+  const ptxts=[];
+  if(Object.keys(ptxt).length>1) ptxts.push(ptxt);
+  const ptxtEn={language:'en'};
+  if(P.description_en){ ptxtEn.propertyDescription=P.description_en; ptxtEn.propertyDescription1=P.description_en; }
+  if(P.description_secondaire_en) ptxtEn.propertyDescription2=P.description_secondaire_en;
+  if(P.description_courte_en) ptxtEn.headline=String(P.description_courte_en).slice(0,100);
+  if(P.description_transport_en) ptxtEn.directions=P.description_transport_en;
+  if(P.description_quartier_en) ptxtEn.locationDescription=P.description_quartier_en;
+  if(Object.keys(ptxtEn).length>1) ptxts.push(ptxtEn);
+  if(ptxts.length) prop.texts=ptxts;
   /* Réglages Beds24 avancés (pilotés depuis My Hostaway) */
   if(b24Num(P.b24_sell_priority)) prop.sellPriority=b24Num(P.b24_sell_priority);
   if(b24Num(P.b24_control_priority)) prop.controlPriority=b24Num(P.b24_control_priority);
@@ -6449,7 +6466,11 @@ function buildBeds24FromBien(d,P){
   };
   /* Texte chambre (description lue par Airbnb) : « L'espace » sinon la description principale */
   const _roomDesc=P.description_espace||P.description;
-  if(_roomDesc) room.texts=[{language:'fr',roomDescription:_roomDesc}];
+  const _roomDescEn=P.description_espace_en||P.description_en;
+  const _rtxts=[];
+  if(_roomDesc)_rtxts.push({language:'fr',roomDescription:_roomDesc});
+  if(_roomDescEn)_rtxts.push({language:'en',roomDescription:_roomDescEn});
+  if(_rtxts.length) room.texts=_rtxts;
   /* Règles de prix : base (slot 1, + prix pers. supp.) + remises durée-de-séjour (slots 2 et 3) */
   const _cap=b24Num(d.capacite)||2;
   const _extra=b24Num(d.prix_personne_supp);
