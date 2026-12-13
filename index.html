@@ -3328,6 +3328,8 @@ async function openForm(k,row,opts){
         if(uid){const rid=Array.isArray(res.data)?res.data[0]?.id:res.data?.id;
           if(rid){await sb.from('reservation').update({unite_id:uid}).eq('id',rid);toast('Chambre attribuée : '+uid.slice(0,8));}}}catch(e){}
     }
+    /* Blocage/déblocage Beds24 pour les réservations directes (évite les doublons OTA) */
+    if(m.table==='reservation'){ const _rr=Array.isArray(res.data)?res.data[0]:res.data; if(_rr) syncResaBeds24(_rr, row.id?row:null); }
     invalidate(m.table); fermer(); toast("Enregistré"); logAction(row.id?'modification':'creation',m.table,null,m.add||m.table);
     if(opts&&opts.onSaved){try{await opts.onSaved(res);}catch(e){console.warn('onSaved',e);} return;}
     /* Envoi vers Beds24 désormais MANUEL : bouton « 🌐 Beds24 » dans la liste des biens (onBeds24Maj). */
@@ -3383,6 +3385,35 @@ async function openForm(k,row,opts){
     }
     goRub(state.rub,state.sub);
   };
+}
+/* Synchro dispo Beds24 pour une réservation directe : recalcule l'occupation réelle (toutes résas actives)
+   sur la plage concernée et pousse numAvail à Beds24 → bloque/rouvre Airbnb/Booking/VRBO. Les résas OTA sont
+   ignorées (déjà connues de Beds24). Hypothèse : location du bien entier (1 unité). */
+async function syncResaBeds24(resa, prevRow){
+  try{
+    if(!resa||!resa.bien_id) return;
+    const canal=String(resa.canal||'').toLowerCase();
+    if(['airbnb','booking','vrbo','expedia','abritel','agoda','trip','google'].includes(canal)) return;
+    const {data:b}=await sb.from('bien').select('parametres').eq('id',resa.bien_id).single();
+    const roomId=b&&b.parametres&&b.parametres.beds24_room_id; if(!roomId) return;
+    const bornes=[]; if(resa.arrivee&&resa.depart)bornes.push(resa.arrivee,resa.depart);
+    if(prevRow&&prevRow.arrivee&&prevRow.depart)bornes.push(prevRow.arrivee,prevRow.depart);
+    bornes.sort(); const minD=bornes[0], maxD=bornes[bornes.length-1]; if(!minD||!maxD) return;
+    const {data:actives}=await sb.from('reservation').select('arrivee,depart')
+      .eq('bien_id',resa.bien_id).not('statut','in','(annulee,no_show)').lt('arrivee',maxD).gt('depart',minD);
+    const occ={}; (actives||[]).forEach(r=>{ let d=new Date(r.arrivee+'T00:00:00'); const e=new Date(r.depart+'T00:00:00'); while(d<e){occ[d.toISOString().slice(0,10)]=(occ[d.toISOString().slice(0,10)]||0)+1; d.setDate(d.getDate()+1);} });
+    const entries=[]; let d=new Date(minD+'T00:00:00'); const end=new Date(maxD+'T00:00:00');
+    let runStart=null, runVal=null, prevK=null;
+    while(d<end){ const k=d.toISOString().slice(0,10); const avail=(occ[k]||0)>0?0:1;
+      if(runVal===null){runStart=k;runVal=avail;}
+      else if(avail!==runVal){entries.push({from:runStart,to:prevK,numAvail:runVal});runStart=k;runVal=avail;}
+      prevK=k; d.setDate(d.getDate()+1);
+    }
+    if(runStart!=null)entries.push({from:runStart,to:prevK,numAvail:runVal});
+    if(!entries.length) return;
+    await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId), calendar:entries}])});
+    toast('📅 Dispos Beds24/OTA mises à jour');
+  }catch(e){ console.warn('syncResaBeds24',e); }
 }
 /* Envoi/màj du contenu d'un bien vers Beds24 par API (propriété + chambre + prix calendrier). Réutilisable. */
 async function majBeds24(bienId){
