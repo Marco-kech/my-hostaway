@@ -3142,8 +3142,10 @@ async function openForm(k,row,opts){
     const a=_dot('#FF5A5F','#fff','A','Airbnb');
     if(v==='airbnb') return a;
     return a+_dot('#003580','#fff','B','Booking')+_dot('#2a7d7d','#fff','V','VRBO'); }
+  const VOY_PUSH=new Set(['heure_arrivee','heure_depart','code_porte','wifi_nom','wifi_mdp','instructions_arrivee','contact_urgence','reglement_interieur','gardien_nom','gardien_tel','gardien_horaires']);
+  function voyPre(key){ return VOY_PUSH.has(key)? _dot('#C9A227','#14352A','🧳',"Va dans l'application voyageur (messages + page séjour)") : ''; }
   function cleanLabel(l){ return (l||'').replace(/\s*🏷\s*(Airbnb|Booking|VRBO)/g,'').replace(/\s*🏠\s*(Airbnb|Booking|VRBO)/g,'').replace(/\s*🌐/g,'').replace(/\s*🏷/g,'').replace(/\s*🏠/g,''); }
-  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:2.1"><b>Repères de diffusion.</b> '+_dot('#14352A','#C9A227','B','Beds24')+' <b>à gauche</b> = part vers Beds24. <b>À droite</b>, les plateformes : '+_dot('#FF5A5F','#fff','A','Airbnb')+' Airbnb &nbsp;'+_dot('#003580','#fff','B','Booking')+' Booking &nbsp;'+_dot('#2a7d7d','#fff','V','VRBO')+' VRBO. &nbsp;'+_dot('#8a8f98','#fff','B','Beds24 manuel')+' = à régler directement dans Beds24. &nbsp;Aucun rond = champ interne.</div>';
+  const B24_LEGEND='<div style="background:#f3f7f4;border:1px solid #dfe8e2;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:12px;line-height:2.1"><b>Repères de diffusion.</b> '+_dot('#14352A','#C9A227','B','Beds24')+' <b>à gauche</b> = part vers Beds24. <b>À droite</b>, les plateformes : '+_dot('#FF5A5F','#fff','A','Airbnb')+' Airbnb &nbsp;'+_dot('#003580','#fff','B','Booking')+' Booking &nbsp;'+_dot('#2a7d7d','#fff','V','VRBO')+' VRBO. &nbsp;'+_dot('#8a8f98','#fff','B','Beds24 manuel')+' = à régler directement dans Beds24. &nbsp;'+_dot('#C9A227','#14352A','🧳','Application voyageur')+' = part aussi dans l\'application voyageur (messages + page séjour). &nbsp;Aucun rond = champ interne.</div>';
   const _showB24=(m.table==='bien');
   const body=m.fields.map(f=>{
     const[key,label,o]=f;
@@ -3199,7 +3201,7 @@ async function openForm(k,row,opts){
     const _dict = !o.section && !o.mandatBtn && !o.mapPicker && !o.opts && !o.ref && !o.multi && !o.file && !o.horaires && !o.interloc && !o.liste && !key.includes('.') && (o.long || _textType);
     const _reqStar=(_showB24&&typeof OTA_REQ!=='undefined'&&OTA_REQ.has(key))?'<span style="color:#c0392b;font-weight:700" title="Requis pour diffuser vers les OTA (Airbnb / Booking / VRBO)"> *</span>':(o.req?" *":"");
     const _lab=_showB24
-      ? `<label style="display:flex;align-items:center;gap:6px">${b24Pre(key)}<span style="flex:1;min-width:0">${esc(cleanLabel(label))}${_reqStar}</span><span style="display:flex;gap:3px;flex:none">${b24Suf(key)}</span></label>`
+      ? `<label style="display:flex;align-items:center;gap:6px">${b24Pre(key)}${voyPre(key)}<span style="flex:1;min-width:0">${esc(cleanLabel(label))}${_reqStar}</span><span style="display:flex;gap:3px;flex:none">${b24Suf(key)}</span></label>`
       : `<label>${esc(label)}${_reqStar}</label>`;
     if(_dict){ return `<div class="field">${_lab}<div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
     return `<div class="field">${_lab}${inp}</div>`;
