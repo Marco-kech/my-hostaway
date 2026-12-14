@@ -131,15 +131,22 @@
         `<div class="dpm-ups-cat">${escH(cat)}</div>` +
         items.map(p => {
           const prix = priceKey === 'logement' ? p.prix_logement : p.prix_exterieur;
+          const prixPromo = priceKey === 'logement' ? p.prix_logement_promo : p.prix_exterieur_promo;
+          const remise = p.remise_pct || 0;
+          const aPromo = remise > 0 && prixPromo != null;
           const unite = p.unite || '';
+          const prixHtml = aPromo
+            ? `<span style="text-decoration:line-through;color:#999;font-size:0.85em">${formatPrice(prix)}</span> <span style="color:${C.or};font-weight:700">${formatPrice(prixPromo)}</span><span style="background:${C.or};color:${C.vert};border-radius:6px;padding:1px 5px;font-size:0.72em;margin-left:4px;font-weight:700">-${remise}%</span>${unite ? ' ' + escH(unite) : ''}`
+            : (prix ? formatPrice(prix) + (unite ? ' ' + escH(unite) : '') : '');
+          const prixResa = aPromo ? prixPromo : (prix || 0);
           return `<div class="dpm-ups-card">
             <div class="dpm-ups-icon">${p.icone || '✨'}</div>
             <div class="dpm-ups-info">
               <div class="dpm-ups-name">${escH(p.nom)}</div>
               ${p.description ? `<div class="dpm-ups-desc">${escH(p.description.slice(0, 80))}</div>` : ''}
             </div>
-            <div class="dpm-ups-price">${prix ? formatPrice(prix) + (unite ? ' ' + escH(unite) : '') : ''}</div>
-            <button class="dpm-ups-btn" data-pid="${p.id}" data-pnom="${escA(p.nom)}" data-prix="${prix || 0}">${L.book}</button>
+            <div class="dpm-ups-price">${prixHtml}</div>
+            <button class="dpm-ups-btn" data-pid="${p.id}" data-pnom="${escA(p.nom)}" data-prix="${prixResa}">${L.book}</button>
           </div>`;
         }).join('')
       ).join('');
