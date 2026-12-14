@@ -35,6 +35,8 @@
 
   const container = document.getElementById('dpm-upsells');
   if (!container) return;
+  // Dédoublonnage : si le thème CPT et ce plugin injectent tous deux #dpm-upsells, garder le premier
+  document.querySelectorAll('#dpm-upsells').forEach(function (el) { if (el !== container) el.remove(); });
 
   const bienId = container.dataset.bienId;
   const lang = container.dataset.lang || 'fr';

@@ -148,6 +148,8 @@
   async function init() {
     const el = document.getElementById('dpm-calendar');
     if (!el) return;
+    // Dédoublonnage : si le thème CPT et ce plugin injectent tous deux #dpm-calendar, garder le premier
+    document.querySelectorAll('#dpm-calendar').forEach(function (n) { if (n !== el) n.remove(); });
 
     const bienId = el.dataset.bienId;
     const mode = el.dataset.mode || 'direct'; // 'direct' or 'edge'
