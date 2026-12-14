@@ -15,7 +15,7 @@
   'use strict';
 
   const SUPABASE_URL = 'https://eztwwzzjzwmhfzmcafyu.supabase.co';
-  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV6dHd3enpqendtaGZ6bWNhZnl1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzIzNjQ4MDYsImV4cCI6MjA0Nzk0MDgwNn0.sb_publishable_v8lL0wuTAC7uHpuNuzE8WQ_O8vIOgg4';
+  const SUPABASE_KEY = 'sb_publishable_v8lL0wuTAC7uHpuNuzE8WQ_O8vIOgg4';
   const RPC_URL = SUPABASE_URL + '/rest/v1/rpc/';
 
   const C = {
