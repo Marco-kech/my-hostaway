@@ -6469,8 +6469,12 @@ async function renderScoreASO(){
   const {data:msgs}=await sb.from("message").select("reservation_id,sens,cree_le");
   const resaBien={};(resas||[]).forEach(r=>{resaBien[r.id]=r.bien_id;});
   const {data:canaux}=await sb.from("canal_bien").select("bien_id,canal,actif");
+  /* Photos : comptées dans bien_photo (pas une colonne du bien) */
+  const {data:photos}=await sb.from("bien_photo").select("bien_id");
+  const photoCount={};(photos||[]).forEach(p=>{photoCount[p.bien_id]=(photoCount[p.bien_id]||0)+1;});
 
-  const cards=biens.map(b=>{
+  const calcBien=(b)=>{
+    const P=(b.parametres&&typeof b.parametres==='object')?b.parametres:{};
     const checks=[];let score=0;const max=100;
     /* 1. Titre (10pts) */
     const titreLen=(b.nom||'').length;
@@ -6478,21 +6482,22 @@ async function renderScoreASO(){
     else if(titreLen>=20){checks.push({label:'Titre',pts:6,max:10,ok:false,tip:'⚠️ Titre court ('+titreLen+'/50) — ajoute des mots-clés (piscine, vue, quartier)'});score+=6;}
     else{checks.push({label:'Titre',pts:2,max:10,ok:false,tip:'❌ Titre trop court ('+titreLen+'/50) — utilise les 50 caractères avec mots-clés pertinents'});score+=2;}
 
-    /* 2. Description (10pts) */
-    const descLen=(b.description||'').length;
-    const descMots=(b.description||'').split(/\s+/).filter(w=>w).length;
+    /* 2. Description (10pts) — texte réel dans parametres.description sinon colonne */
+    const descTxt=(P.description||b.description||'');
+    const descMots=descTxt.split(/\s+/).filter(w=>w).length;
     if(descMots>=300){checks.push({label:'Description',pts:10,max:10,ok:true,tip:'✅ Description riche ('+descMots+' mots)'});score+=10;}
     else if(descMots>=150){checks.push({label:'Description',pts:6,max:10,ok:false,tip:'⚠️ Description correcte ('+descMots+'/300 mots min.) — enrichis avec le quartier, transports, activités'});score+=6;}
     else{checks.push({label:'Description',pts:2,max:10,ok:false,tip:'❌ Description trop courte ('+descMots+' mots) — vise 300+ mots avec hook, espaces, quartier, transport, règles, présentation'});score+=2;}
 
-    /* 3. Photos (15pts — le plus impactant sur le CTR) */
-    const nbPhotos=b.nb_photos||b.photos_count||0;
+    /* 3. Photos (15pts — le plus impactant sur le CTR) — comptées dans bien_photo */
+    const nbPhotos=photoCount[b.id]||0;
     if(nbPhotos>=20){checks.push({label:'Photos',pts:15,max:15,ok:true,tip:'✅ '+nbPhotos+' photos — excellent'});score+=15;}
     else if(nbPhotos>=10){checks.push({label:'Photos',pts:8,max:15,ok:false,tip:'⚠️ '+nbPhotos+' photos — vise 20+ (les 5 premières sont cruciales pour la recherche)'});score+=8;}
     else{checks.push({label:'Photos',pts:3,max:15,ok:false,tip:'❌ Seulement '+nbPhotos+' photos — minimum 20, idéal 30-40. Photos pro recommandées.'});score+=3;}
 
-    /* 4. Équipements essentiels (10pts) */
-    const equips=(b.equipements||b.amenities||'').toLowerCase();
+    /* 4. Équipements essentiels (10pts) — liste dans parametres.equipements */
+    const eqArr=Array.isArray(P.equipements)?P.equipements:[];
+    const equips=(eqArr.join(' ')+' '+String(b.equipements||'')).toLowerCase();
     const mustHave=['wifi','climatisation','cuisine','parking','machine à laver','fer','sèche-cheveux','télévision'];
     const found=mustHave.filter(e=>equips.includes(e.toLowerCase()));
     const eqPts=Math.min(10,Math.round(found.length/mustHave.length*10));
@@ -6542,51 +6547,32 @@ async function renderScoreASO(){
     const pct=Math.round(score);
     const color=pct>=80?'#2a7d2a':pct>=60?'#e67e22':'#c0392b';
     const grade=pct>=90?'A+':pct>=80?'A':pct>=70?'B':pct>=60?'C':pct>=50?'D':'F';
+    return {b,pct,color,grade,checks};
+  };
 
-    const checkRows=checks.map(c=>`<tr>
-      <td>${c.ok?'✅':'⚠️'}</td>
-      <td><strong>${esc(c.label)}</strong></td>
-      <td style="text-align:center"><strong>${c.pts}</strong>/${c.max}</td>
-      <td style="font-size:12px;color:#555">${c.tip}</td>
-    </tr>`).join('');
-
-    return `<div class="panel" style="margin-bottom:16px">
-      <div class="phead">
-        <h3>${esc(b.nom)}</h3><span class="sp"></span>
-        <div style="text-align:center">
-          <div style="font-size:36px;font-weight:bold;color:${color}">${pct}<span style="font-size:16px;color:#999">/100</span></div>
-          <div style="font-size:14px;font-weight:bold;color:${color}">Grade ${grade}</div>
-        </div>
-      </div>
-      <div style="padding:0 16px">
-        <div style="background:#eee;border-radius:8px;height:10px;margin-bottom:12px">
-          <div style="background:${color};width:${pct}%;height:100%;border-radius:8px;transition:width 0.5s"></div>
-        </div>
-      </div>
-      <div style="overflow:auto;padding:0 16px 16px"><table style="font-size:13px"><thead><tr><th></th><th>Facteur</th><th style="text-align:center">Score</th><th>Recommandation</th></tr></thead><tbody>${checkRows}</tbody></table></div>
-    </div>`;
-  }).join('');
-
-  /* Score moyen du portefeuille */
-  const allScores=biens.map(b=>{
-    /* Recalculer vite le score pour le résumé */
-    let s=0;
-    s+=(b.nom||'').length>=30?10:(b.nom||'').length>=20?6:2;
-    s+=(b.description||'').split(/\s+/).filter(w=>w).length>=300?10:(b.description||'').split(/\s+/).filter(w=>w).length>=150?6:2;
-    s+=(b.nb_photos||0)>=20?15:(b.nb_photos||0)>=10?8:3;
-    s+=b.prix_nuit_base?10:0;
-    const ba=(avisData||[]).filter(a=>a.bien_id===b.id);s+=ba.length>=25?15:ba.length>=10?10:ba.length>=1?5:0;
-    s+=b.instant_book?5:0;
-    const bc=(canaux||[]).filter(c=>c.bien_id===b.id&&c.actif).length;s+=bc>=3?10:bc>=1?5:0;
-    return s;
-  });
-  const avg=allScores.length?Math.round(allScores.reduce((a,v)=>a+v,0)/allScores.length):0;
+  const data=biens.map(calcBien);
+  const avg=data.length?Math.round(data.reduce((a,x)=>a+x.pct,0)/data.length):0;
   const avgColor=avg>=70?'#2a7d2a':avg>=50?'#e67e22':'#c0392b';
+
+  const bandeaux=data.map(x=>{
+    const checkRows=x.checks.map(c=>`<tr><td>${c.ok?'✅':'⚠️'}</td><td><strong>${esc(c.label)}</strong></td><td style="text-align:center"><strong>${c.pts}</strong>/${c.max}</td><td style="font-size:12px;color:#555">${c.tip}</td></tr>`).join('');
+    return `<div class="panel" style="margin-bottom:6px;cursor:pointer" onclick="const d=this.nextElementSibling;d.hidden=!d.hidden;const c=this.querySelector('.aso-caret');if(c)c.textContent=d.hidden?'▾':'▴';">
+      <div class="phead" style="align-items:center">
+        <h3 style="margin:0">${esc(x.b.nom||'(sans nom)')}</h3><span class="sp"></span>
+        <div style="display:flex;align-items:center;gap:12px">
+          <div style="width:130px;background:#eee;border-radius:6px;height:8px;overflow:hidden"><div style="background:${x.color};width:${x.pct}%;height:100%"></div></div>
+          <div style="font-size:22px;font-weight:bold;color:${x.color};min-width:66px;text-align:right">${x.pct}<span style="font-size:12px;color:#999">/100</span></div>
+          <span style="background:${x.color};color:#fff;border-radius:6px;padding:2px 9px;font-weight:700">${x.grade}</span>
+          <span class="aso-caret muted" style="font-size:16px">▾</span>
+        </div>
+      </div></div>
+      <div class="panel" hidden style="margin:-2px 0 16px"><div style="overflow:auto;padding:12px 16px"><div class="muted" style="font-size:12px;margin-bottom:6px">Comment ce score est calculé (10 facteurs) :</div><table style="font-size:13px;width:100%"><thead><tr><th></th><th>Facteur</th><th style="text-align:center">Score</th><th>Recommandation</th></tr></thead><tbody>${checkRows}</tbody></table></div></div>`;
+  }).join('');
 
   $("#content").innerHTML=`<div class="panel" style="margin-bottom:16px">
     <div class="phead"><h3>🎯 Score ASO — Optimisation des annonces</h3></div>
-    <p style="padding:0 16px;color:#666;font-size:13px">Le score ASO (Airbnb Search Optimization) mesure la qualité de chaque annonce selon les 10 facteurs de l'algorithme Airbnb 2026. Plus le score est élevé, mieux l'annonce se classe dans les résultats de recherche.</p>
-    <div style="padding:0 16px 16px;display:flex;gap:24px;align-items:center">
+    <p style="padding:0 16px;color:#666;font-size:13px">Un bandeau par bien, avec son score à droite. Cliquez un bien pour dérouler le détail du calcul (10 facteurs de l'algorithme Airbnb).</p>
+    <div style="padding:0 16px 16px;display:flex;gap:24px;align-items:center;flex-wrap:wrap">
       <div style="background:#f0f7f0;border-radius:12px;padding:16px 24px;text-align:center">
         <div style="font-size:32px;font-weight:bold;color:${avgColor}">${avg}<span style="font-size:14px;color:#999">/100</span></div>
         <div style="font-size:12px;color:#666">Score moyen portefeuille</div>
@@ -6595,11 +6581,10 @@ async function renderScoreASO(){
         <div>📊 <strong>${biens.length}</strong> bien(s) analysé(s)</div>
         <div>🏆 Objectif : <strong>80+</strong> pour un classement optimal</div>
         <div>⭐ Le badge <strong>Guest Favorites</strong> vaut ~25% du classement</div>
-        <div>💡 Le facteur n°1 en 2026 : le <strong>taux de conversion</strong></div>
       </div>
     </div>
   </div>
-  ${cards}`;
+  ${bandeaux}`;
 }
 
 /* ---- Construction de l'objet Beds24 complet (propriété + chambre) depuis une fiche bien ---- */
