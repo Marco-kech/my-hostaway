@@ -5828,51 +5828,45 @@ function cgInterHtml(key,v){const l=Array.isArray(v)?v:[];
   return `<div id="f_${key}__box">${l.map(cgInterLigne).join("")}</div><button type="button" class="btn o sm" onclick="document.getElementById('f_${key}__box').insertAdjacentHTML('beforeend',cgInterLigne({}))">+ Ajouter un interlocuteur</button>`;}
 function cgInterLire(key){
   return [...document.querySelectorAll("#f_"+key+"__box .cgInterL")].map(l=>{const o={};l.querySelectorAll("input").forEach(i=>o[i.dataset.k]=i.value.trim());return o;}).filter(o=>o.nom||o.tel||o.email);}
-function cgHorairesHtml(key,v){
-  const h=(v&&typeof v==="object")?v:null;
-  const mode=!h?"libre":(h.mode==="departs"?"departs":"plages");
-  const J=(h&&h.jours)||{};
-  const hs=n=>Array.from({length:25},(_,i)=>`<option ${i===n?"selected":""}>${i}</option>`).join("");
-  const rows=CG_JOURS.map(([d,lab])=>{const j=J[d]||{ouvert:true,de:9,a:19};
-    return `<div style="display:flex;align-items:center;gap:6px;margin:4px 0;flex-wrap:wrap"><label style="min-width:105px;margin:0"><input type="checkbox" id="f_${key}__o${d}" ${j.ouvert?"checked":""}> ${lab}</label>
-      <span class="muted">de</span><select id="f_${key}__d${d}" style="width:auto">${hs(j.de==null?9:j.de)}</select><span class="muted">h à</span><select id="f_${key}__a${d}" style="width:auto">${hs(j.a==null?19:j.a)}</select><span class="muted">h</span></div>`;}).join("");
-  const o=(val,lab)=>`<option value="${val}" ${mode===val?"selected":""}>${lab}</option>`;
-  const pasVal=(h&&h.pas)?h.pas:"";
-  const pasOpts=[15,30,45,60,90,120].map(n=>`<option value="${n}" ${Number(pasVal)===n?"selected":""}>${n} min</option>`).join("");
-  return `<select id="f_${key}__mode" onchange="cgHorairesMaj('${key}')">${o("libre","Toujours disponible (aucune contrainte)")}${o("plages","Plages d'ouverture par jour")}${o("departs","Heures de départ fixes")}</select>
-    <div id="f_${key}__grid" style="margin-top:8px;${mode==="libre"?"display:none":""}">${rows}
-      <div id="f_${key}__pasRow" style="margin-top:8px;display:flex;align-items:center;gap:6px;${mode==="plages"?"":"display:none"}"><span class="muted">Créneaux proposés toutes les</span><select id="f_${key}__pas" style="width:auto"><option value="">— durée —</option>${pasOpts}</select></div>
-      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn o sm" onclick="cgHorairesPreset('${key}','247')">24h/24, 7j/7</button><button type="button" class="btn o sm" onclick="cgHorairesPreset('${key}','8_20')">Tous les jours 8h–20h</button></div></div>
-    <input id="f_${key}__dep" style="margin-top:8px;${mode==="departs"?"":"display:none"}" placeholder="Heures de départ, ex. 09:00, 14:00, 16:30" value="${esc(((h&&h.departs)||[]).join(", "))}">`;
-}
-function cgHorairesPreset(key,preset){
-  CG_JOURS.forEach(([d])=>{
-    const cb=document.getElementById("f_"+key+"__o"+d); if(cb)cb.checked=true;
-    const de=document.getElementById("f_"+key+"__d"+d);
-    const a=document.getElementById("f_"+key+"__a"+d);
-    if(preset==="247"){if(de)de.value="0";if(a)a.value="24";}
-    else{if(de)de.value="8";if(a)a.value="20";}
-  });
-}
-function cgHorairesMaj(key){
-  const m=document.getElementById("f_"+key+"__mode").value;
-  document.getElementById("f_"+key+"__grid").style.display=(m==="libre")?"none":"";
-  document.getElementById("f_"+key+"__dep").style.display=(m==="departs")?"":"none";
-  const pasRow=document.getElementById("f_"+key+"__pasRow");
-  if(pasRow) pasRow.style.display=(m==="plages")?"":"none";
-}
-function cgHorairesLire(key){
-  const m=document.getElementById("f_"+key+"__mode").value;
-  if(m==="libre")return null;
-  const jours={};
-  CG_JOURS.forEach(([d])=>{jours[d]={ouvert:document.getElementById(`f_${key}__o${d}`).checked,
-    de:Number(document.getElementById(`f_${key}__d${d}`).value),a:Number(document.getElementById(`f_${key}__a${d}`).value)};});
-  const h={mode:m,jours};
-  if(m==="plages"){const pasEl=document.getElementById("f_"+key+"__pas");if(pasEl&&pasEl.value)h.pas=Number(pasEl.value);}
-  if(m==="departs"){h.departs=[...new Set(document.getElementById("f_"+key+"__dep").value.split(/[,;\s]+/).map(x=>x.trim().replace("h",":")).filter(x=>/^\d{1,2}:\d{2}$/.test(x))
-    .map(x=>{const[a,b]=x.split(":");return a.padStart(2,"0")+":"+b;}).filter(x=>Number(x.slice(0,2))<24&&Number(x.slice(3))<60))].sort();}
-  return h;
-}
+/* Éditeur d'horaires — reproduction fidèle de DPM Conciergerie (grille cliquable + heures de départ + durée + résumé live) */
+window._hor=window._hor||{};
+function cgHlab(h){return h===24?'24h':h+'h';}
+function cgDuree(min){min=Number(min)||0;return min>=60?(Math.floor(min/60)+' h'+(min%60?' '+String(min%60).padStart(2,'0'):'')):(min+' min');}
+function cgHorDefault(){const j={};CG_JOURS.forEach(([d])=>j[d]={ouvert:true,de:8,a:20});return{mode:'plages',jours:j,departs:[],duree:120,pas:30};}
+function cgHorNorm(v){ if(!v||typeof v!=='object')return null; const h={mode:v.mode==='departs'?'departs':'plages',jours:{},departs:Array.isArray(v.departs)?v.departs.slice():[],duree:v.duree!=null?v.duree:120,pas:v.pas!=null?v.pas:30}; CG_JOURS.forEach(([d])=>{const s=(v.jours&&v.jours[d])||{};h.jours[d]={ouvert:!!s.ouvert,de:s.de!=null?s.de:8,a:s.a!=null?s.a:20};}); return h; }
+function cgHorResume(h){ if(!h)return 'Aucune contrainte'; const ouv=CG_JOURS.filter(([d])=>h.jours[d]&&h.jours[d].ouvert); if(!ouv.length)return 'Fermé'; const fer=CG_JOURS.filter(([d])=>!(h.jours[d]&&h.jours[d].ouvert)).map(([,l])=>l.slice(0,3)); let txt;
+  if(h.mode==='departs'){const d=[...(h.departs||[])].sort(); txt='Départs '+(d.join(', ')||'—')+(h.duree?' ('+cgDuree(h.duree)+')':'');}
+  else{ const g=[]; ouv.forEach(([d,lab])=>{const jj=h.jours[d];const s=cgHlab(jj.de)+'–'+cgHlab(jj.a);const e=g.find(x=>x.s===s);if(e)e.j.push(lab.slice(0,3));else g.push({s,j:[lab.slice(0,3)]});}); txt=g.map(x=>(x.j.length===7?'Tous les jours':x.j.join(', '))+' '+(x.s==='0h–24h'?'24h/24':x.s)).join(' · '); }
+  if(fer.length&&fer.length<7)txt+=' · '+fer.join(', ')+' fermé'; return txt; }
+function cgHorEnsureCss(){ if(document.getElementById('hor-css'))return; const s=document.createElement('style');s.id='hor-css';s.textContent=".hor-grille{display:inline-block;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;max-width:100%;overflow-x:auto;vertical-align:top}.hor-ligne{display:flex;align-items:stretch}.hor-ent .hor-h{background:#fafafa;color:#aaa;font-size:9px;cursor:default;display:flex;align-items:center;justify-content:center}.hor-jour{min-width:78px;padding:2px 6px;display:flex;align-items:center;border-right:1px solid #eee;background:#fafafa}.hor-h{width:18px;height:24px;border:none;border-right:1px solid #f0f0f0;border-top:1px solid #f0f0f0;background:#fff;padding:0;cursor:pointer}.hor-h.on{background:#14352A}.hor-h.sel{background:#C9A227}.hor-h:disabled{background:#f4f4f4;cursor:default}.hor-res{min-width:96px;padding:2px 8px;display:flex;align-items:center;gap:4px;font-size:11px;border-left:1px solid #eee}.hor-ligne.ferme .hor-jour{opacity:.5}.hor-chip{background:#f5f5f5;border-radius:12px;padding:2px 9px;font-size:12px;white-space:nowrap}.hor-chip a,.hor-res a{color:#c0392b;text-decoration:none;font-weight:700}";document.head.appendChild(s);}
+function cgHorGridHtml(key,h){ const sel=h._sel; let head='<div class="hor-ligne hor-ent"><div class="hor-jour"></div>'; for(let i=0;i<24;i++)head+='<div class="hor-h">'+i+'</div>'; head+='<div class="hor-res"></div></div>'; let rows='';
+  CG_JOURS.forEach(([d,lab])=>{ const j=h.jours[d]||{ouvert:false,de:8,a:20}; let cells=''; for(let i=0;i<24;i++){const dans=j.ouvert&&i>=j.de&&i<j.a;const isSel=sel&&sel.d===d&&sel.i===i; cells+='<button type="button" class="hor-h'+(dans?' on':'')+(isSel?' sel':'')+'" '+(j.ouvert?'':'disabled')+' title="'+cgHlab(i)+'–'+cgHlab(i+1)+'" onclick="cgHorHour(\''+key+'\','+d+','+i+')"></button>';}
+    const res=j.ouvert?((sel&&sel.d===d)?'<span class="muted">fin ?</span>':(cgHlab(j.de)+'–'+cgHlab(j.a)+' <a href="#" title="Appliquer à tous les jours" onclick="return cgHorCopy(\''+key+'\','+d+')">⤵</a>')):'<span class="muted">fermé</span>';
+    rows+='<div class="hor-ligne'+(j.ouvert?'':' ferme')+'"><div class="hor-jour"><label style="margin:0;font-size:12px"><input type="checkbox" '+(j.ouvert?'checked':'')+' onchange="cgHorJour(\''+key+'\','+d+')"> '+lab.slice(0,3)+'</label></div>'+cells+'<div class="hor-res">'+res+'</div></div>';});
+  const foot='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o sm" onclick="cgHorPreset(\''+key+'\')">24h/24, 7j/7</button><span class="muted" style="font-size:12px">Créneaux proposés toutes les</span><input type="number" min="5" step="5" value="'+(h.pas||30)+'" style="width:72px" onchange="cgHorPas(\''+key+'\',this.value)"><span class="muted" style="font-size:12px">min</span></div>';
+  return '<div class="muted" style="font-size:12px;margin-bottom:6px">Pour chaque jour : cliquez l\'heure de <b>début</b>, puis l\'heure de <b>fin</b>. Décochez un jour pour le fermer.</div><div class="hor-grille">'+head+rows+'</div>'+foot; }
+function cgHorDepHtml(key,h){ const chips=(h.departs||[]).length?h.departs.map(t=>'<span class="hor-chip">'+esc(t)+(h.duree?' · '+cgDuree(h.duree):'')+' <a href="#" onclick="return cgHorDelDep(\''+key+'\',\''+esc(t)+'\')">×</a></span>').join(' '):'<span class="muted">Aucun départ défini.</span>';
+  const jours=CG_JOURS.map(([d,lab])=>'<label style="margin:0;font-size:12px"><input type="checkbox" '+((h.jours[d]&&h.jours[d].ouvert)?'checked':'')+' onchange="cgHorJour(\''+key+'\','+d+')"> '+lab.slice(0,3)+'</label>').join(' ');
+  return '<div class="muted" style="font-size:12px;margin-bottom:8px">Le voyageur ne peut choisir qu\'une de ces heures de départ (ex. tour de quad : départs 9h et 14h).</div><div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px"><div><div class="muted" style="font-size:11px">Ajouter un départ</div><input type="time" id="hordep_'+key+'" value="09:00" style="width:auto"></div><button type="button" class="btn sm" onclick="cgHorAddDep(\''+key+'\')">+ Ajouter</button><div><div class="muted" style="font-size:11px">Durée (minutes)</div><input type="number" min="5" step="5" value="'+(h.duree!=null?h.duree:120)+'" style="width:84px" onchange="cgHorDuree(\''+key+'\',this.value)"></div></div><div style="display:flex;flex-wrap:wrap;gap:6px">'+chips+'</div><div class="muted" style="font-size:12px;margin:10px 0 4px">Jours de fonctionnement :</div><div style="display:flex;flex-wrap:wrap;gap:12px">'+jours+'</div>'; }
+function cgHorInner(key){ cgHorEnsureCss(); const h=_hor[key];
+  if(!h){ return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="muted">Aucune contrainte d\'horaire : le voyageur choisit librement la date et l\'heure.</span><button type="button" class="btn o sm" onclick="cgHorDefine(\''+key+'\')">Définir des horaires</button></div>'; }
+  const seg='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><button type="button" class="btn '+(h.mode!=='departs'?'':'o')+' sm" onclick="cgHorSetMode(\''+key+'\',\'plages\')">Heures d\'ouverture</button><button type="button" class="btn '+(h.mode==='departs'?'':'o')+' sm" onclick="cgHorSetMode(\''+key+'\',\'departs\')">Heures de départ</button><span style="flex:1"></span><button type="button" class="btn o sm" onclick="cgHorClear(\''+key+'\')">Retirer les horaires</button></div>';
+  const body=h.mode==='departs'?cgHorDepHtml(key,h):cgHorGridHtml(key,h);
+  return seg+body+'<div style="margin-top:8px;font-size:12px;color:#14352A;background:#FBF3CF;border-radius:6px;padding:6px 10px">🕒 '+esc(cgHorResume(h))+'</div>'; }
+function cgHorR(key){const el=document.getElementById('hor_'+key);if(el)el.innerHTML=cgHorInner(key);}
+function cgHorDefine(key){_hor[key]=cgHorDefault();cgHorR(key);}
+function cgHorClear(key){_hor[key]=null;cgHorR(key);}
+function cgHorSetMode(key,m){if(!_hor[key])_hor[key]=cgHorDefault();_hor[key].mode=m;delete _hor[key]._sel;cgHorR(key);}
+function cgHorJour(key,d){const h=_hor[key];if(!h)return;h.jours[d]=h.jours[d]||{ouvert:false,de:8,a:20};h.jours[d].ouvert=!h.jours[d].ouvert;delete h._sel;cgHorR(key);}
+function cgHorHour(key,d,i){const h=_hor[key];if(!h)return;if(h._sel&&h._sel.d===d){const de=Math.min(h._sel.i,i),a=Math.min(24,Math.max(h._sel.i,i)+1);h.jours[d]={ouvert:true,de,a};delete h._sel;}else{h._sel={d,i};}cgHorR(key);}
+function cgHorCopy(key,d){const h=_hor[key];if(!h)return false;const src=Object.assign({},h.jours[d]);CG_JOURS.forEach(([dd])=>h.jours[dd]=Object.assign({},src));cgHorR(key);return false;}
+function cgHorPreset(key){if(!_hor[key])_hor[key]=cgHorDefault();const h=_hor[key];CG_JOURS.forEach(([d])=>h.jours[d]={ouvert:true,de:0,a:24});delete h._sel;cgHorR(key);}
+function cgHorPas(key,v){if(_hor[key]){_hor[key].pas=Number(v)||30;}}
+function cgHorDuree(key,v){if(_hor[key]){_hor[key].duree=Number(v)||0;cgHorR(key);}}
+function cgHorAddDep(key){const h=_hor[key];if(!h)return;const el=document.getElementById('hordep_'+key);const t=el&&el.value;if(t&&!(h.departs||[]).includes(t))h.departs=[...(h.departs||[]),t].sort();cgHorR(key);}
+function cgHorDelDep(key,t){const h=_hor[key];if(!h)return false;h.departs=(h.departs||[]).filter(x=>x!==t);cgHorR(key);return false;}
+function cgHorairesHtml(key,v){ _hor[key]=cgHorNorm(v); return '<div id="hor_'+key+'">'+cgHorInner(key)+'</div>'; }
+function cgHorairesLire(key){ const h=_hor[key]; if(!h)return null; const o=JSON.parse(JSON.stringify(h)); delete o._sel; return o; }
 
 /* ---------- CONCIERGERIE : options par bien ---------- */
 async function renderCgOptions(){
