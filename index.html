@@ -3309,6 +3309,13 @@ async function openForm(k,row,opts){
       }).catch(()=>{});
     }
   }
+  /* Compteur de caractères sous chaque encart descriptif du bien */
+  if(m.table==='bien'){
+    m.fields.forEach(f=>{ const key=f[0]; if(!/^description/.test(key))return; const el=document.getElementById('f_'+key); if(!el||(el.nextElementSibling&&el.nextElementSibling.classList&&el.nextElementSibling.classList.contains('charcnt')))return;
+      const span=document.createElement('div'); span.className='charcnt muted'; span.style.cssText='font-size:11px;text-align:right;margin-top:2px';
+      const upd=()=>{const n=(el.value||'').length;span.textContent=n+' caractère'+(n>1?'s':'');};
+      el.insertAdjacentElement('afterend',span); el.addEventListener('input',upd); upd(); });
+  }
   /* Auto-calcul prix réservation */
   if(m.table==='reservation'){
     const calcPrix=async()=>{
