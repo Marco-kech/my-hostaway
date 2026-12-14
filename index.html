@@ -4087,7 +4087,17 @@ async function applyMandat(m, bienIndex){
   const sub=(bienIndex!=null && biens[bienIndex])?biens[bienIndex]:null;
   /* Champs du bien : on privilégie le sous-bien (multi) sinon le niveau data (mono) */
   const bienNom  = sub ? (sub.nom||'')         : (d.bien_nom||'');
-  const bienAdr  = sub ? (sub.adresse||'')     : (d.bien_adresse||'');
+  /* Adresse : nouveaux champs détaillés (mandats màj 14/12), avec repli sur l'ancienne ligne unique.
+     Mono (outil d'origine) : d.bien_adresse_*  ·  Multi (avec personnel) : sub.adresse_* */
+  const adrGet=(k)=>{ const v = sub ? sub['adresse_'+k] : d['bien_adresse_'+k]; return (v==null?'':String(v)).trim(); };
+  const _aL1=adrGet('ligne1'), _aCo=adrGet('complement'), _aCp=adrGet('cp'),
+        _aVi=adrGet('ville'), _aRe=adrGet('region'), _aPa=adrGet('pays');
+  const _aOld = sub ? (sub.adresse||'') : (d.bien_adresse||'');
+  const bienVille  = _aVi || 'Marrakech';
+  const bienRegion = _aRe || (bienVille==='Marrakech' ? 'Marrakech-Safi' : '');
+  const bienPays   = _aPa || 'Maroc';
+  const bienCp     = _aCp;
+  const bienAdr    = _aL1 ? (_aL1 + (_aCo ? ', '+_aCo : '')) : String(_aOld||'');
   const bienDesc = sub ? (sub.description||'') : (d.description||'');
   const bienCap  = sub ? (sub.capacite||'')    : (d.capacite||'');
   const bienDepot= sub ? (sub.depot||'')       : (d.depot||'');
@@ -4118,7 +4128,10 @@ async function applyMandat(m, bienIndex){
   const blob=((bienType+' '+bienNom+' '+bienDesc)+'').toLowerCase();
   const typeEl=document.getElementById('f_type');
   if(typeEl){ let t=null; if(blob.includes('villa'))t='Villa'; else if(blob.includes('riad'))t='Riad'; else if(blob.includes('studio'))t='Studio'; else if(blob.includes('appart')||/\bt[1-5]\b/.test(blob))t='Appartement'; if(t&&!String(typeEl.value||'').trim())typeEl.value=t; }
-  if(/marrakech/i.test(bienAdr+'')) setF('f_ville','Marrakech','ville');
+  setF('f_code_postal', bienCp, 'code postal');
+  setF('f_ville', bienVille, 'ville');
+  setF('f_region', bienRegion, 'région');
+  setF('f_pays', bienPays, 'pays');
   /* Agrément touristique + taxe de séjour */
   setF('f_licence_numero', agrement, 'n° de licence/agrément');
   setF('f_taxe_sejour_nuit', taxe, 'taxe de séjour');
