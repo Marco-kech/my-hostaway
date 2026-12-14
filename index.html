@@ -6490,11 +6490,12 @@ async function renderScoreASO(){
     else if(titreLen>=20){checks.push({label:'Titre',pts:6,max:10,ok:false,tip:'⚠️ Titre court ('+titreLen+'/50) — ajoute des mots-clés (piscine, vue, quartier)'});score+=6;}
     else{checks.push({label:'Titre',pts:2,max:10,ok:false,tip:'❌ Titre trop court ('+titreLen+'/50) — utilise les 50 caractères avec mots-clés pertinents'});score+=2;}
 
-    /* 2. Description (10pts) — texte réel dans parametres.description sinon colonne */
-    const descTxt=(P.description||b.description||'');
-    const descMots=descTxt.split(/\s+/).filter(w=>w).length;
-    if(descMots>=300){checks.push({label:'Description',pts:10,max:10,ok:true,tip:'✅ Description riche ('+descMots+' mots)'});score+=10;}
-    else if(descMots>=150){checks.push({label:'Description',pts:6,max:10,ok:false,tip:'⚠️ Description correcte ('+descMots+'/300 mots min.) — enrichis avec le quartier, transports, activités'});score+=6;}
+    /* 2. Description (10pts) — somme de TOUS les encarts descriptifs (principal + court + secondaire + espace + quartier + transport) */
+    const descKeys=['description','description_courte','description_secondaire','description_espace','description_quartier','description_transport'];
+    const descTxt=descKeys.map(k=>P[k]||'').filter(Boolean).join(' ');
+    const descMots=descTxt.trim()?descTxt.trim().split(/\s+/).length:0;
+    if(descMots>=300){checks.push({label:'Description',pts:10,max:10,ok:true,tip:'✅ Description riche ('+descMots+' mots, tous encarts cumulés)'});score+=10;}
+    else if(descMots>=150){checks.push({label:'Description',pts:6,max:10,ok:false,tip:'⚠️ Description correcte ('+descMots+'/300 mots, tous encarts cumulés) — enrichis quartier, transports, activités'});score+=6;}
     else{checks.push({label:'Description',pts:2,max:10,ok:false,tip:'❌ Description trop courte ('+descMots+' mots) — vise 300+ mots avec hook, espaces, quartier, transport, règles, présentation'});score+=2;}
 
     /* 3. Photos (15pts — le plus impactant sur le CTR) — comptées dans bien_photo */
