@@ -6529,17 +6529,19 @@ async function renderScoreASO(){
     else if(nbAvis>=1){checks.push({label:'Avis',pts:5,max:15,ok:false,tip:'⚠️ '+nbAvis+' avis seulement — demande un avis après chaque séjour, vise 25+'});score+=5;}
     else{checks.push({label:'Avis',pts:0,max:15,ok:false,tip:'❌ Aucun avis — priorité absolue : les premiers avis font toute la différence'});}
 
-    /* 7. Réservation instantanée (5pts) */
-    const instantBook=b.instant_book||b.reservation_instantanee||false;
-    if(instantBook){checks.push({label:'Instant Book',pts:5,max:5,ok:true,tip:'✅ Réservation instantanée activée — boost de classement'});score+=5;}
-    else{checks.push({label:'Instant Book',pts:0,max:5,ok:false,tip:'⚠️ Active la réservation instantanée — Airbnb favorise fortement les annonces Instant Book'});}
+    /* 7. Réservation instantanée (5pts) — lu dans la fiche (parametres.reservation_instantanee) */
+    const instantBook=(P.reservation_instantanee==='oui'||P.reservation_instantanee===true);
+    if(instantBook){checks.push({label:'Réservation instantanée',pts:5,max:5,ok:true,tip:'✅ Réservation instantanée activée — boost de classement'});score+=5;}
+    else{checks.push({label:'Réservation instantanée',pts:0,max:5,ok:false,tip:'⚠️ Active la réservation instantanée dans la fiche (section Réservation & paiement) — Airbnb favorise fortement les annonces Instant Book'});}
 
-    /* 8. Canaux connectés (10pts) */
-    const bCanaux=(canaux||[]).filter(c=>c.bien_id===b.id&&c.actif);
-    const nbCanaux=bCanaux.length;
-    if(nbCanaux>=3){checks.push({label:'Multi-canal',pts:10,max:10,ok:true,tip:'✅ Présent sur '+nbCanaux+' plateformes'});score+=10;}
-    else if(nbCanaux>=1){checks.push({label:'Multi-canal',pts:5,max:10,ok:false,tip:'⚠️ Seulement '+nbCanaux+' plateforme(s) — vise Airbnb + Booking + VRBO minimum'});score+=5;}
-    else{checks.push({label:'Multi-canal',pts:0,max:10,ok:false,tip:'❌ Aucune plateforme connectée — va dans Canaux pour activer'});}
+    /* 8. Diffusion multi-plateformes (10pts) — lu dans la fiche (parametres.diffusion_*) */
+    const difKeys=[['diffusion_airbnb','Airbnb'],['diffusion_booking','Booking'],['diffusion_vrbo','VRBO']];
+    const difOn=difKeys.filter(([k])=>P[k]==='oui'||P[k]===true);
+    const difOff=difKeys.filter(([k])=>!(P[k]==='oui'||P[k]===true)).map(([,l])=>l);
+    const nbCanaux=difOn.length;
+    if(nbCanaux>=3){checks.push({label:'Multi-plateformes',pts:10,max:10,ok:true,tip:'✅ Diffusé sur Airbnb + Booking + VRBO'});score+=10;}
+    else if(nbCanaux>=1){checks.push({label:'Multi-plateformes',pts:5,max:10,ok:false,tip:'⚠️ Diffusé sur '+nbCanaux+' plateforme(s) — active aussi : '+difOff.join(', ')+' (section Diffusion de la fiche)'});score+=5;}
+    else{checks.push({label:'Multi-plateformes',pts:0,max:10,ok:false,tip:'❌ Aucune diffusion activée — active Airbnb / Booking / VRBO dans la section Diffusion de la fiche'});}
 
     /* 9. Temps de réponse (10pts) */
     const bMsgs=(msgs||[]).filter(m=>m.sens==='sortant'&&resaBien[m.reservation_id]===b.id);
