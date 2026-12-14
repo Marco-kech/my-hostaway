@@ -6464,8 +6464,8 @@ async function loadAndOpenForm(k,id){
 
 async function renderScoreASO(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
-  await loadOpts("bien");
-  const biens=state.opts.bien||[];
+  const {data:biensFresh}=await sb.from("bien").select("*").limit(500);
+  const biens=biensFresh||[]; state.opts.bien=biens;
   if(!biens.length){$("#content").innerHTML=`<div class="panel"><div class="empty">Aucun bien — ajoute d'abord un bien dans Annonces → Liste</div></div>`;return;}
   /* Charger les réservations et avis pour les métriques */
   const today=new Date().toISOString().slice(0,10);
@@ -6502,14 +6502,16 @@ async function renderScoreASO(){
     else if(nbPhotos>=10){checks.push({label:'Photos',pts:8,max:15,ok:false,tip:'⚠️ '+nbPhotos+' photos — vise 20+ (les 5 premières sont cruciales pour la recherche)'});score+=8;}
     else{checks.push({label:'Photos',pts:3,max:15,ok:false,tip:'❌ Seulement '+nbPhotos+' photos — minimum 20, idéal 30-40. Photos pro recommandées.'});score+=3;}
 
-    /* 4. Équipements essentiels (10pts) — liste dans parametres.equipements */
+    /* 4. Équipements essentiels (10pts) — liste dans parametres.equipements ; correspondance accents/synonymes */
+    const _norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
     const eqArr=Array.isArray(P.equipements)?P.equipements:[];
-    const equips=(eqArr.join(' ')+' '+String(b.equipements||'')).toLowerCase();
-    const mustHave=['wifi','climatisation','cuisine','parking','machine à laver','fer','sèche-cheveux','télévision'];
-    const found=mustHave.filter(e=>equips.includes(e.toLowerCase()));
+    const equipsN=eqArr.map(_norm).join(' | ');
+    const mustHave=[['Wifi',['wifi','wi-fi']],['Climatisation',['clim']],['Cuisine',['cuisine']],['Parking',['parking']],['Lave-linge',['lave-linge','lave linge','machine a laver']],['Fer à repasser',['fer a repasser']],['Sèche-cheveux',['seche-cheveux','seche cheveux','sechoir']],['Télévision',['tv','television','televiseur']]];
+    const has=syn=>syn.some(s=>equipsN.includes(_norm(s)));
+    const found=mustHave.filter(([,syn])=>has(syn));
+    const missing=mustHave.filter(([,syn])=>!has(syn)).map(([l])=>l);
     const eqPts=Math.min(10,Math.round(found.length/mustHave.length*10));
-    const missing=mustHave.filter(e=>!equips.includes(e.toLowerCase()));
-    if(eqPts>=8){checks.push({label:'Équipements',pts:eqPts,max:10,ok:true,tip:'✅ '+found.length+'/'+mustHave.length+' essentiels cochés'});score+=eqPts;}
+    if(eqPts>=8){checks.push({label:'Équipements',pts:eqPts,max:10,ok:true,tip:'✅ '+found.length+'/'+mustHave.length+' essentiels présents'});score+=eqPts;}
     else{checks.push({label:'Équipements',pts:eqPts,max:10,ok:false,tip:'⚠️ '+found.length+'/'+mustHave.length+' — manque : '+missing.join(', ')});score+=eqPts;}
 
     /* 5. Prix compétitif (10pts) */
