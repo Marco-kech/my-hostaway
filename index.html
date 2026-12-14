@@ -1077,41 +1077,36 @@ const MODULES = {
       ["prix_logement","Prix",v=>money(v)],
       ["commission_logement","Commission",(v,r)=>{if(!r||r.type!=='externe')return'<span class="muted">comm. DPM</span>';const m=r.mode_commission_logement==='montant';return v?(v+(m?' DH':' %')):'—';}],
       ["net_partenaire","Net partenaire",v=>money(v)],["actif","Active",v=>v?pill("actif"):pill("inactif")]],
-    fields:[["__sprest","Prestataire — à choisir en premier",{section:1}],
-      ["type","Type",{opts:["externe","interne","dpm"],def:"externe",req:1}],
-      ["partenaire_id","Partenaire (obligatoire si « externe »)",{ref:"partenaire"}],
-      ["proprietaire_id","Propriétaire (obligatoire si « interne »)",{ref:"proprietaire"}],
-      ["service_interne_id","Service interne concerné",{ref:"service_interne"}],
-      ["__sinfos","La prestation",{section:1}],
-      ["nom","Nom de la prestation",{req:1}],["categorie","Catégorie (bien-être, repas, excursion…)",{}],
-      ["unite","Unité (par personne, par heure, forfait…)",{}],["icone","Icône (emoji, affichée au voyageur)",{}],["description","Description",{long:1}],
-      ["photo","Photo d'en-tête (URL)",{}],["theme","Thème / étiquette",{}],
-      ["s1","Au logement",{section:1}],
-      ["au_logement","Proposée au logement",{opts:["true","false"],def:"true"}],
-      ["prix_logement","Prix facturé au voyageur",{type:"number",def:0}],
-      ["prix_public_logement","Prix public affiché sur le site",{type:"number",def:0}],
-      ["commission_logement","Commission",{type:"number",def:0}],
-      ["mode_commission_logement","Commission exprimée en",{opts:["pct","montant"],def:"pct"}],
-      ["s2","À l'extérieur",{section:1}],
-      ["a_l_exterieur","Proposée à l'extérieur",{opts:["false","true"],def:"false"}],
-      ["prix_exterieur","Prix facturé au voyageur",{type:"number",def:0}],
-      ["prix_public_exterieur","Prix public affiché sur le site",{type:"number",def:0}],
-      ["commission_exterieur","Commission",{type:"number",def:0}],
-      ["mode_commission_exterieur","Commission exprimée en",{opts:["pct","montant"],def:"pct"}],
-      ["s3","Reversement et règles",{section:1}],
-      ["net_partenaire","Net reversé au partenaire",{type:"number",def:0}],
-      ["cout","Coût de revient (prestation DPM)",{type:"number",def:0}],
-      ["validation","Validation des commandes",{opts:["auto","manuelle"],def:"auto"}],
-      ["preavis_heures","Préavis minimum (heures)",{type:"number"}],
-      ["s4","Disponibilité",{section:1}],
-      ["horaires","Horaires de la prestation",{horaires:1}],
-      ["duree_prestation","Durée d'un créneau en minutes (ex. 120 = 2 h ; vide si sans objet)",{type:"number"}],
-      ["capacite","Places par créneau",{type:"number"}],
-      ["quota","Quota : nombre max de réservations",{type:"number"}],
-      ["ressource","Ressource / matériel (ex. véhicule)",{}],
-      ["veille","Réserver la veille uniquement (à confirmer)",{opts:["false","true"],def:"false"}],
-      ["diffusion","Visible où ? (réglage de départ, ajustable bien par bien)",{opts:CG_DIFF,def:"application"}],
-      ["actif","Active",{opts:["true","false"],def:"true"}]],
+    fields:[["__sp","La prestation",{section:1}],
+      ["nom","Nom",{req:1}],
+      ["categorie","Catégorie",{}],
+      ["type","Type",{opts:[["dpm","DPM (sourcée par DPM)"],["externe","Partenaire (externe)"],["interne","Interne (propriétaire)"]],def:"externe",req:1}],
+      ["partenaire_id","Partenaire",{ref:"partenaire",whenType:["externe"]}],
+      ["proprietaire_id","Propriétaire",{ref:"proprietaire",whenType:["interne"]}],
+      ["icone","Icône (emoji)",{}],
+      ["unite","Unité",{def:"pers."}],
+      ["preavis_heures","Préavis (heures)",{type:"number",def:24}],
+      ["cout","Coût unitaire (DH)",{type:"number",def:0,whenType:["interne","dpm"]}],
+      ["validation","Validation",{opts:[["auto","Automatique"],["manuelle","Manuelle"]],def:"manuelle"}],
+      ["description","Description",{long:1}],
+      ["__sh","Horaires",{section:1}],
+      ["horaires","Horaires (jours et heures d'ouverture, ou heures de départ)",{horaires:1}],
+      ["__slv","Lieux & tarifs — Au logement (villa)",{section:1}],
+      ["au_logement","Proposée à la villa / au logement",{opts:["true","false"],def:"false"}],
+      ["prix_logement","Prix villa (DH)",{type:"number",def:0}],
+      ["prix_public_logement","Prix public partenaire (DH)",{type:"number",def:0,whenType:["externe"]}],
+      ["commission_logement","Commission DPM",{type:"number",def:0,whenType:["externe"]}],
+      ["mode_commission_logement","Mode",{opts:[["pct","%"],["montant","Montant (DH)"]],def:"pct",whenType:["externe"]}],
+      ["__sle","À l'extérieur",{section:1}],
+      ["a_l_exterieur","Proposée à l'extérieur",{opts:["true","false"],def:"true"}],
+      ["prix_exterieur","Prix extérieur (DH)",{type:"number",def:0}],
+      ["prix_public_exterieur","Prix public partenaire (DH)",{type:"number",def:0,whenType:["externe"]}],
+      ["commission_exterieur","Commission DPM",{type:"number",def:0,whenType:["externe"]}],
+      ["mode_commission_exterieur","Mode",{opts:[["pct","%"],["montant","Montant (DH)"]],def:"pct",whenType:["externe"]}],
+      ["net_partenaire","Net reversé au partenaire (DH)",{type:"number",def:0,whenType:["externe"]}],
+      ["__sd","Diffusion & statut",{section:1}],
+      ["diffusion","Visible où ? (My Hostaway — ajustable bien par bien)",{opts:CG_DIFF,def:"application"}],
+      ["actif","Prestation active",{opts:["true","false"],def:"true"}]],
     valide:d=>{
       if(d.type==="externe"&&!d.partenaire_id) return "Une prestation externe doit être rattachée à un partenaire.";
       if(d.type==="interne"&&!d.proprietaire_id) return "Une prestation interne doit être rattachée à un propriétaire.";
@@ -3292,14 +3287,24 @@ async function openForm(k,row,opts){
     const _lab=_showB24
       ? `<label style="display:flex;align-items:center;gap:6px">${b24Pre(key)}${voyPre(key)}<span style="flex:1;min-width:0">${esc(cleanLabel(label))}${_reqStar}</span><span style="display:flex;gap:3px;flex:none">${b24Suf(key)}</span></label>`
       : `<label>${esc(label)}${_reqStar}</label>`;
-    if(_dict){ return `<div class="field">${_lab}<div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
-    return `<div class="field">${_lab}${inp}</div>`;
+    const _wt=o.whenType?` data-wt="${o.whenType.join(',')}"`:'';
+    if(_dict){ return `<div class="field"${_wt}>${_lab}<div class="inpwrap">${inp}<button type="button" class="micf" title="Dicter dans ce champ" onclick="dictField('f_${key}',this)">🎤</button></div></div>`; }
+    return `<div class="field"${_wt}>${_lab}${inp}</div>`;
   });
   ouvrir(`<div class="h"><h3>${row.id?"Modifier":m.add}</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b">${_showB24?B24_LEGEND+bienReadinessWrap(row):''}${body.join("")}<div class="err" id="fErr"></div></div>
     <div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn" id="fSave">Enregistrer</button></div>`);
   if(document.getElementById('f_map')) initBienMap();
   marquerChampsVides(m);
+  /* Affichage conditionnel par type (comme DPM Conciergerie) : champs data-wt visibles selon le type choisi */
+  {
+    const _wtEls=document.querySelectorAll('[data-wt]');
+    if(_wtEls.length){
+      const applyWT=()=>{ const te=document.getElementById('f_type'); const tv=te?te.value:''; _wtEls.forEach(el=>{ el.style.display=el.getAttribute('data-wt').split(',').includes(tv)?'':'none'; }); };
+      const te=document.getElementById('f_type'); if(te) te.addEventListener('change',applyWT);
+      applyWT();
+    }
+  }
   /* RIB conciergerie DPM : valeur par défaut (compte DPM constant), si le champ est vide */
   if(m.table==='bien'){
     const _rc=document.getElementById('f_rib_conciergerie');
