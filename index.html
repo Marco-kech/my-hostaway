@@ -2517,7 +2517,7 @@ async function renderCgParBien(){
     const diff=(l&&l.diffusion)?l.diffusion:'application et site';
     return `<tr data-pid="${p.id}">
       <td style="text-align:center"><input type="checkbox" class="pbChk" ${coche?'checked':''}></td>
-      <td><b>${esc(p.nom)}</b><div class="muted" style="font-size:11px">${esc(p.categorie||'')}</div></td>
+      <td><button type="button" class="pbOpen" data-pid="${p.id}" title="Ouvrir la prestation" style="background:none;border:none;padding:0;margin:0;color:#14352A;font-weight:700;cursor:pointer;text-decoration:underline;text-align:left">${esc(p.nom)}</button><div class="muted" style="font-size:11px">${esc(p.categorie||'')}</div></td>
       <td style="font-size:12px">${esc(fournisseur||'—')}</td>
       <td><input type="number" class="pbPrix" value="${prixDef}" min="0" step="any" style="width:90px"> <span class="muted">MAD</span></td>
       <td><input type="number" class="pbNet" value="${netDef}" min="0" step="any" style="width:90px"> <span class="muted">MAD</span></td>
@@ -2536,6 +2536,7 @@ async function renderCgParBien(){
       <button class="btn g" id="pbSave">Enregistrer</button><span class="muted" id="pbMsg" style="font-size:12px"></span></div></div>`;
   document.getElementById('pbBienF').onchange=e=>{state.cgParBienSel=e.target.value;renderCgParBien();};
   document.getElementById('pbSave').onclick=()=>cgParBienSave(sel);
+  document.querySelectorAll('#content .pbOpen').forEach(b=>{ b.onclick=()=>{ const p=(state.opts.prestation||[]).find(x=>x.id===b.dataset.pid); if(p) openForm('prestations', p); }; });
 }
 async function cgParBienSave(bienId){
   if(!bienId)return;
