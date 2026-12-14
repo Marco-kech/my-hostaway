@@ -808,6 +808,7 @@ const MODULES = {
     cols:[["nom","Nom",(v,r)=>{let n=r&&r.type_unite==='enfant'?'<span class="muted" style="padding-left:18px">↳ '+esc(v)+'</span>':(r&&r.type_unite==='parent'?'<strong>'+esc(v)+'</strong>':esc(v));const tags=(r?._etiquettes||[]);if(tags.length){n+='<br>'+tags.map(e=>`<span style="background:${esc(e.couleur||'#C9A227')}22;color:${esc(e.couleur||'#C9A227')};border:1px solid ${esc(e.couleur||'#C9A227')}44;padding:1px 6px;border-radius:10px;font-size:10px">${esc(e.nom)}</span>`).join(' ');}return n;}],["id","Réf",v=>'<span class="muted" style="font-size:11px">'+esc(String(v||'').slice(0,8))+'</span>'],["type","Type"],["type_unite","Unité",v=>pill(v)],["parametres","Emplacement",v=>{const p=v||{};const loc=[p.ville,p.pays].filter(Boolean).join(', ');return loc?esc(loc):'<span class="muted">—</span>';}],["capacite","Capacité"],["prix_nuit_base","Prix/nuit",v=>money(v)],["statut","Statut",v=>pill(v)],["proprete","Propreté",v=>pill(v)]],
     fields:[
       ["__mandatbtn","Pré-remplir depuis un mandat",{mandatBtn:1}],
+      ["__siteid","",{siteId:1}],
       ["__s1","Informations générales",{section:1}],
       ["nom","Nom de l'annonce",{req:1}],
       ["type","Type de bien",{opts:["Appartement","Villa","Riad","Studio","Maison","Chambre"]}],
@@ -3155,6 +3156,7 @@ async function openForm(k,row,opts){
     if(o.section) return `<div class="fsec">${esc(_showB24?cleanLabel(label):label)}</div>`;
     if(o.mandatBtn){ return row.id?'' : `<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #C9A227;background:#C9A22712;color:#14352A;font-weight:600" onclick="prefillFromMandat()">📋 Pré-remplir depuis un mandat (conciergerie)</button><div id="mandatPickZone" style="margin-top:8px"></div></div>`; }
     if(o.beds24RulesBtn){ return row.id?`<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #14352A;background:#14352A10;color:#14352A;font-weight:600" onclick="prepReglesBeds24('${row.id}')">🌐 Régler dans Beds24 (via Claude) — salles de bain · jours · majoration</button><div class="muted" style="font-size:11px;margin-top:4px">Ces réglages ne partent pas par API. Le bouton prépare l'envoi à Claude, qui les pose dans Beds24 (ta session).</div></div>` : `<div class="muted" style="font-size:12px;margin:0 0 10px">💾 Enregistre d'abord le bien pour pouvoir régler ces éléments dans Beds24.</div>`; }
+    if(o.siteId){ return row.id?`<div class="field"><label>🔗 ID pour le site conciergerie</label><div style="display:flex;gap:6px;align-items:center"><input readonly value="${row.id}" style="flex:1;font-family:monospace;font-size:12px;background:#FBFAF6" onclick="this.select()"><button type="button" class="btn o" style="white-space:nowrap" onclick="navigator.clipboard.writeText('${row.id}').then(()=>{const b=this;b.textContent='✓ Copié';setTimeout(()=>b.textContent='📋 Copier',1500);})">📋 Copier</button></div><div class="muted" style="font-size:11px;margin-top:4px">Pour publier ce bien sur le site : dans WordPress, crée/ouvre la fiche du bien et colle cet ID dans « My Hostaway — ID Supabase ». Photos, calendrier, caractéristiques et upsells s'afficheront automatiquement.</div></div>`:''; }
     if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div></div>`; }
     /* Support dotted keys: majoration_canaux.airbnb → row.majoration_canaux?.airbnb */
     const gvDot=(key,o)=>{
@@ -3244,7 +3246,7 @@ async function openForm(k,row,opts){
   $("#fSave").onclick=async()=>{
     const d={}; const params={...(row.parametres||{})};
     for(const f of m.fields){const[key,,o]=f;
-      if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn)continue;
+      if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.siteId)continue;
       /* json_array → lire le tableau dynamique (vers parametres si p:1) */
       if(o.type==='json_array'){ const _ja=jaReadValues('ja_'+key,key); if(o.p)params[key]=_ja; else d[key]=_ja; continue; }
       /* Dotted keys → stocker dans l'objet parent */
@@ -3929,7 +3931,7 @@ function marquerChampsVides(m){
   const JAUNE='#FBF3CF', ROSE='#FBE3E0', BLANC='';
   m.fields.forEach(f=>{
     const key=f[0], o=f[2]||{};
-    if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.multi||o.type==='json_array'||o.file||o.horaires||o.interloc)return;
+    if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.siteId||o.multi||o.type==='json_array'||o.file||o.horaires||o.interloc)return;
     const el=document.getElementById('f_'+key);
     if(!el||el.type==='checkbox'||el.type==='radio'||el.type==='file')return;
     const req=!!o.req;
