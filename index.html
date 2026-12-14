@@ -3309,11 +3309,12 @@ async function openForm(k,row,opts){
       }).catch(()=>{});
     }
   }
-  /* Compteur de caractères sous chaque encart descriptif du bien */
+  /* Compteur (caractères + mots) sous le titre et chaque encart descriptif du bien */
   if(m.table==='bien'){
-    m.fields.forEach(f=>{ const key=f[0]; if(!/^description/.test(key))return; const el=document.getElementById('f_'+key); if(!el||(el.nextElementSibling&&el.nextElementSibling.classList&&el.nextElementSibling.classList.contains('charcnt')))return;
+    m.fields.forEach(f=>{ const key=f[0]; if(!(/^description/.test(key)||key==='nom'))return; const el=document.getElementById('f_'+key); if(!el)return;
+      const sib=el.nextElementSibling; if(sib&&sib.classList&&sib.classList.contains('charcnt'))return;
       const span=document.createElement('div'); span.className='charcnt muted'; span.style.cssText='font-size:11px;text-align:right;margin-top:2px';
-      const upd=()=>{const n=(el.value||'').length;span.textContent=n+' caractère'+(n>1?'s':'');};
+      const upd=()=>{const t=el.value||'';const nc=t.length;const nm=t.trim()?t.trim().split(/\s+/).length:0;span.textContent=nc+' caractère'+(nc>1?'s':'')+' · '+nm+' mot'+(nm>1?'s':'');};
       el.insertAdjacentElement('afterend',span); el.addEventListener('input',upd); upd(); });
   }
   /* Auto-calcul prix réservation */
