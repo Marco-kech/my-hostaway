@@ -1331,6 +1331,7 @@ const RUBRIQUES=[
   {k:"partenaires",label:"Partenaires",icon:"🤝",subs:[
     ["liste","Liste des partenaires",{m:"partenaires"}],
     ["presta","Leurs prestations",{cgprestapart:1}],
+    ["parbien","Par bien (tarifs)",{cgparbien:1}],
     ["resa","Réservations reçues",{cgresapart:1}],
     ["stats","Statistiques partenaires",{cgstatspart:1}],
     ["msg","Messages",{cgmessages:1,role:"partenaire"}],
@@ -2001,6 +2002,7 @@ function goRub(rk,sk){
   if(t.cgliens)return renderCgLiens();
   /* Partenaires */
   if(t.cgprestapart)return renderPrestaPartenaires();
+  if(t.cgparbien)return renderCgParBien();
   if(t.cgresapart)return renderResaPartenaires();
   if(t.cgstatspart)return renderStatsPartenaires();
   if(t.cgapppart){window.open(location.origin+location.pathname.replace(/[^/]*$/,'')+'partenaire/','_blank');goRub('partenaires','liste');return;}
@@ -2492,6 +2494,67 @@ async function renderPrestaPartenaires(){
     <div style="overflow:auto">${prestas.length?`<table class="tbl" style="font-size:13px"><thead><tr><th>Prestation</th><th>Catégorie</th>${sel?'':'<th>Partenaire</th>'}<th>Prix logement</th><th>Prix extérieur</th><th>Net partenaire</th><th>Visible sur</th><th>Statut</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:'<div class="empty" style="padding:16px">Aucune prestation partenaire.'+(sel?' Cliquez sur + Ajouter pour en créer.':'')+'</div>'}</div></div>`;
   document.getElementById('cgPartF').onchange=e=>{state.cgPartSel=e.target.value;renderPrestaPartenaires();};
   document.getElementById('cgAddPresta').onclick=()=>{const pre=sel==='dpm'?{type:'dpm'}:{type:'externe'};if(sel&&sel!=='dpm')pre.partenaire_id=sel;openForm('prestations',pre);};
+}
+
+/* Attribution des prestations par bien + tarif propre au bien */
+async function renderCgParBien(){
+  $("#topAdd").hidden=true;
+  await Promise.all([loadOpts("bien"),loadOpts("partenaire"),loadOpts("proprietaire"),loadOpts("prestation")]);
+  const biens=(state.opts.bien||[]).slice().sort((a,b)=>(a.nom||'').localeCompare(b.nom||''));
+  if(!biens.length){ $("#content").innerHTML='<div class="panel"><div class="empty" style="padding:16px">Aucun bien. Créez d\'abord un bien dans Annonces.</div></div>'; return; }
+  const sel=state.cgParBienSel&&biens.some(b=>b.id===state.cgParBienSel)?state.cgParBienSel:biens[0].id;
+  state.cgParBienSel=sel;
+  const bien=biens.find(b=>b.id===sel);
+  const prestas=(state.opts.prestation||[]).filter(p=>p.actif!==false && (p.type!=='interne' || (bien && p.proprietaire_id===bien.proprietaire_id)));
+  let links=[];
+  const {data:ld}=await sb.from('bien_prestation').select('*').eq('bien_id',sel); links=ld||[];
+  const lmap={}; links.forEach(l=>lmap[l.prestation_id]=l);
+  const rows=prestas.map(p=>{
+    const l=lmap[p.id], coche=!!l;
+    const fournisseur=p.type==='dpm'?'DPM Conciergerie':(p.type==='interne'?refName('proprietaire',p.proprietaire_id):refName('partenaire',p.partenaire_id));
+    const prixDef=(l&&l.prix_public_logement!=null)?l.prix_public_logement:(p.prix_public_logement!=null?p.prix_public_logement:(p.prix_logement||0));
+    const netDef=(l&&l.net_partenaire!=null)?l.net_partenaire:(p.net_partenaire||0);
+    const diff=(l&&l.diffusion)?l.diffusion:'application et site';
+    return `<tr data-pid="${p.id}">
+      <td style="text-align:center"><input type="checkbox" class="pbChk" ${coche?'checked':''}></td>
+      <td><b>${esc(p.nom)}</b><div class="muted" style="font-size:11px">${esc(p.categorie||'')}</div></td>
+      <td style="font-size:12px">${esc(fournisseur||'—')}</td>
+      <td><input type="number" class="pbPrix" value="${prixDef}" min="0" step="any" style="width:90px"> <span class="muted">MAD</span></td>
+      <td><input type="number" class="pbNet" value="${netDef}" min="0" step="any" style="width:90px"> <span class="muted">MAD</span></td>
+      <td><select class="pbDiff" style="font-size:12px">
+        <option value="application et site" ${diff==='application et site'?'selected':''}>Site + appli</option>
+        <option value="site" ${diff==='site'?'selected':''}>Site seulement</option>
+        <option value="application" ${diff==='application'?'selected':''}>Appli seulement</option>
+      </select></td></tr>`;
+  }).join('');
+  $("#content").innerHTML=`<div class="panel">
+    <div class="phead"><h3>Prestations par bien</h3><span class="sp"></span>
+      <select id="pbBienF" style="max-width:260px">${biens.map(b=>`<option value="${b.id}" ${b.id===sel?'selected':''}>${esc(b.nom||'(sans nom)')}</option>`).join('')}</select></div>
+    <p class="phnote" style="padding:0 14px 6px">Cochez les prestations proposées pour <b>ce bien</b> et fixez le <b>prix voyageur propre à ce bien</b> (un transfert n'a pas le même prix d'un bien à l'autre). Non coché = non proposée ici. « Visible » choisit où elle apparaît (site public, appli voyageur, ou les deux).</p>
+    <div style="overflow:auto">${prestas.length?`<table class="tbl" style="font-size:13px"><thead><tr><th>Proposée</th><th>Prestation</th><th>Fournisseur</th><th>Prix voyageur (ce bien)</th><th>Net partenaire</th><th>Visible</th></tr></thead><tbody>${rows}</tbody></table>`:'<div class="empty" style="padding:16px">Aucune prestation au catalogue. Créez-en d\'abord dans Partenaires → Leurs prestations.</div>'}</div>
+    <div style="padding:12px 14px;display:flex;gap:8px;align-items:center">
+      <button class="btn g" id="pbSave">Enregistrer</button><span class="muted" id="pbMsg" style="font-size:12px"></span></div></div>`;
+  document.getElementById('pbBienF').onchange=e=>{state.cgParBienSel=e.target.value;renderCgParBien();};
+  document.getElementById('pbSave').onclick=()=>cgParBienSave(sel);
+}
+async function cgParBienSave(bienId){
+  if(!bienId)return;
+  const btn=document.getElementById('pbSave'); if(btn)btn.disabled=true;
+  const msg=document.getElementById('pbMsg'); if(msg)msg.textContent='Enregistrement…';
+  const trs=[...document.querySelectorAll('#content tbody tr[data-pid]')];
+  const toUpsert=[], toDelete=[];
+  trs.forEach(tr=>{
+    const pid=tr.dataset.pid;
+    if(!tr.querySelector('.pbChk').checked){ toDelete.push(pid); return; }
+    const prix=parseFloat(tr.querySelector('.pbPrix').value), net=parseFloat(tr.querySelector('.pbNet').value), diff=tr.querySelector('.pbDiff').value;
+    toUpsert.push({tenant_id:state.tenant.id,bien_id:bienId,prestation_id:pid,prix_public_logement:isNaN(prix)?null:prix,net_partenaire:isNaN(net)?null:net,diffusion:diff,visible_site:(diff==='site'||diff==='application et site')});
+  });
+  try{
+    if(toUpsert.length){ const {error}=await sb.from('bien_prestation').upsert(toUpsert,{onConflict:'bien_id,prestation_id'}); if(error)throw error; }
+    if(toDelete.length){ const {error}=await sb.from('bien_prestation').delete().eq('bien_id',bienId).in('prestation_id',toDelete); if(error)throw error; }
+    if(msg)msg.textContent='✓ Enregistré'; toast('Prestations du bien enregistrées');
+  }catch(e){ if(msg)msg.textContent='Erreur : '+(e.message||e); toast('Erreur : '+(e.message||e)); }
+  if(btn)btn.disabled=false;
 }
 
 async function renderResaPartenaires(){
