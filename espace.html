@@ -81,6 +81,36 @@ async function majPresta(id){
   }catch(e){toast('Erreur ('+e.message+')',true);}
   if(btn){btn.disabled=false;btn.textContent='Enregistrer';}
 }
+async function reload(){try{const d=await rpc('espace_par_lien',{p_token:TOKEN});if(d&&!d.error){DATA=d;render();}}catch(e){}}
+const STATUTS={attente:'⏳ En attente de validation',confirme:'✅ Confirmée',refuse:'❌ Refusée',fait:'✔️ Faite',venu:'Venu',annule:'Annulée'};
+function statutLabel(s){return STATUTS[s]||s||'';}
+function creneauxOptions(h){
+  if(!h||typeof h!=='object'||h.mode!=='departs')return[];
+  const set=new Set();const j=h.jours||{};
+  for(const d of ORDRE){const jr=j[d];if(jr&&Array.isArray(jr.departs))jr.departs.forEach(x=>{if(x.h)set.add(x.h);});}
+  return[...set].sort();
+}
+function toggleDemande(id){const el=document.getElementById('dem_'+id);if(el)el.style.display=el.style.display==='none'?'block':'none';}
+async function demander(id){
+  const g=k=>{const el=document.getElementById(k+'_'+id);return el?el.value:'';};
+  const date=g('dd'),heure=g('dh'),qte=g('dq')||'1';
+  if(!date){toast('Choisissez une date',true);return;}
+  const btn=document.getElementById('db_'+id);if(btn){btn.disabled=true;btn.textContent='…';}
+  try{
+    const r=await rpc('espace_demander',{p_token:TOKEN,p_prestation_id:id,p_date:date,p_heure:heure,p_quantite:parseInt(qte,10)||1});
+    if(r&&r.error){toast(r.error,true);}
+    else{toast(r&&r.a_valider?'Demande envoyée — en attente de validation':'Demande confirmée ✓');await reload();}
+  }catch(e){toast('Erreur ('+e.message+')',true);}
+  if(btn){btn.disabled=false;btn.textContent='Envoyer la demande';}
+}
+async function valider(cmdId,dec){
+  const btn=document.getElementById((dec==='valider'?'vok_':'vno_')+cmdId);if(btn){btn.disabled=true;}
+  try{
+    const r=await rpc('espace_valider',{p_token:TOKEN,p_commande_id:cmdId,p_decision:dec});
+    if(r&&r.error){toast(r.error,true);}else{toast(dec==='valider'?'Demande validée ✓':'Demande refusée');await reload();}
+  }catch(e){toast('Erreur ('+e.message+')',true);}
+  if(btn){btn.disabled=false;}
+}
 function head(titre,sousTitre){
   return '<header><span class="logo">DPM</span><div style="font-size:13px">Conciergerie</div><div class="who">'+esc(sousTitre||'')+'</div></header>';
 }
@@ -131,9 +161,15 @@ function renderPart(d,app){
         '<p class="muted" style="margin-top:8px">Accès planning : les tarifs ne sont pas affichés.</p></div>';
     }
   } else if(TAB===2){
-    const cols=[{t:'Date',k:'date'},{t:'Heure',k:'heure'},{t:'Prestation',k:'prestation'},{t:'Qté',k:'quantite'},{t:'Lieu',k:'lieu'},{t:'Statut',html:r=>'<span class="pill">'+esc(r.statut||'')+'</span>'}];
+    const resv=d.reservations||[];const enAttente=resv.filter(r=>r.statut==='attente').length;
+    const cols=[{t:'Date',k:'date'},{t:'Heure',k:'heure'},{t:'Prestation',k:'prestation'},{t:'Qté',k:'quantite'},{t:'Lieu',k:'lieu'},
+      {t:'Statut',html:r=>r.statut==='attente'
+        ? '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span class="pill" style="background:#fff3cd;color:#7a5b00">⏳ à valider</span>'+
+          '<button class="btn sm" id="vok_'+r.id+'" onclick="valider(\''+r.id+'\',\'valider\')" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:4px 10px;cursor:pointer">Valider</button>'+
+          '<button class="btn sm" id="vno_'+r.id+'" onclick="valider(\''+r.id+'\',\'refuser\')" style="background:#c0392b;color:#fff;border:none;border-radius:8px;padding:4px 10px;cursor:pointer">Refuser</button></div>'
+        : '<span class="pill">'+esc(statutLabel(r.statut))+'</span>'}];
     if(fin)cols.push({t:'Reversement',r:1,html:r=>money(r.reversement)});
-    body='<div class="card"><h3>Réservations</h3>'+tbl(cols,d.reservations||[],'Aucune réservation.')+'</div>';
+    body='<div class="card"><h3>Réservations'+(enAttente?' · <span style="color:#7a5b00">'+enAttente+' à valider</span>':'')+'</h3>'+tbl(cols,resv,'Aucune réservation.')+'</div>';
   } else if(TAB===3&&fin){
     const rv=d.revenus||{};
     body='<div class="kpi"><div class="b"><div class="v">'+money(rv.total_reverse)+'</div><div class="l">Total reversé</div></div>'+
@@ -179,11 +215,29 @@ function renderVoy(d,app){
       .filter(x=>x[1]).map(x=>'<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>';
   } else if(TAB===1){
     const cat=d.catalogue||[];
-    const cols=[{t:'Prestation',html:r=>'<b>'+esc(r.nom)+'</b>'+(r.categorie?'<div class="muted">'+esc(r.categorie)+'</div>':'')+(horResume(r.horaires)?'<div class="creneaux">🕒 '+esc(horResume(r.horaires))+(r.duree?' · '+dureeTxt(r.duree):'')+'</div>':'')},
-      {t:'Prix',r:1,html:r=>{const p=(r.remise_pct>0&&r.prix_logement_promo!=null)?r.prix_logement_promo:(r.prix_logement!=null?r.prix_logement:r.prix_exterieur);return (p!=null?money(p):'')+(r.remise_pct>0?' <span style="color:var(--or);font-weight:700;font-size:11px">-'+r.remise_pct+'%</span>':'');}}];
-    body='<div class="card"><h3>Catalogue des prestations</h3><p class="muted" style="margin:0 0 8px">Les créneaux affichés viennent du planning du partenaire.</p>'+tbl(cols,cat,'Aucune prestation proposée.')+'</div>';
+    const today=new Date().toISOString().slice(0,10);
+    const cartes=cat.map(r=>{
+      const p=(r.remise_pct>0&&r.prix_logement_promo!=null)?r.prix_logement_promo:(r.prix_logement!=null?r.prix_logement:r.prix_exterieur);
+      const prix=(p!=null?money(p):'')+(r.remise_pct>0?' <span style="color:var(--or);font-weight:700;font-size:12px">-'+r.remise_pct+'%</span>':'');
+      const cre=horResume(r.horaires)?'<div class="creneaux">🕒 '+esc(horResume(r.horaires))+(r.duree?' · '+dureeTxt(r.duree):'')+'</div>':'';
+      const opts=creneauxOptions(r.horaires);
+      const heureInput=opts.length?('<select id="dh_'+r.id+'" style="padding:6px"><option value="">Créneau…</option>'+opts.map(h=>'<option value="'+esc(h)+'">'+esc(h)+'</option>').join('')+'</select>'):('<input id="dh_'+r.id+'" type="time" style="padding:6px">');
+      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'+
+        '<div><b>'+esc(r.nom)+'</b>'+(r.categorie?'<div class="muted">'+esc(r.categorie)+'</div>':'')+cre+'</div>'+
+        '<div style="text-align:right;white-space:nowrap"><div style="font-weight:700">'+prix+'</div>'+
+        '<button class="btn" onclick="toggleDemande(\''+r.id+'\')" style="margin-top:6px;background:var(--or);color:#3a2d00;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:700">Demander</button></div></div>'+
+        '<div id="dem_'+r.id+'" style="display:none;margin-top:10px;border-top:1px solid var(--ligne);padding-top:10px">'+
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+          '<label class="muted">Date <input id="dd_'+r.id+'" type="date" min="'+today+'" style="padding:6px"></label>'+
+          '<label class="muted">Heure '+heureInput+'</label>'+
+          '<label class="muted">Qté <input id="dq_'+r.id+'" type="number" min="1" value="1" style="width:60px;padding:6px"></label>'+
+          '<button class="btn" id="db_'+r.id+'" onclick="demander(\''+r.id+'\')" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:6px 14px;cursor:pointer">Envoyer la demande</button></div>'+
+          (opts.length?'<p class="muted" style="margin:6px 0 0;font-size:11px">Créneaux proposés par le partenaire.</p>':'')+
+        '</div></div>';
+    }).join('');
+    body='<p class="muted" style="margin:0 0 10px">Choisissez une prestation, une date et un créneau. Les créneaux viennent du planning du partenaire. Certaines demandes sont confirmées tout de suite, d\'autres passent en validation.</p>'+(cat.length?cartes:'<div class="card"><p class="muted">Aucune prestation proposée.</p></div>');
   } else if(TAB===2){
-    const cols=[{t:'Date',k:'date'},{t:'Heure',k:'heure'},{t:'Prestation',k:'prestation'},{t:'Qté',k:'quantite'},{t:'Statut',html:r=>'<span class="pill">'+esc(r.statut||'')+'</span>'}];
+    const cols=[{t:'Date',k:'date'},{t:'Heure',k:'heure'},{t:'Prestation',k:'prestation'},{t:'Qté',k:'quantite'},{t:'Statut',html:r=>'<span class="pill">'+esc(statutLabel(r.statut))+'</span>'}];
     body='<div class="card"><h3>Mes demandes</h3>'+tbl(cols,d.demandes||[],'Aucune demande pour le moment.')+'</div>';
   }
   app.innerHTML=head('',b.nom||'Voyageur')+'<div class="wrap"><h1>Mon espace séjour</h1>'+
