@@ -3549,9 +3549,8 @@ async function onBeds24Maj(bienId){
   const {data:photos}=await sb.from('bien_photo').select('url,pousser,ordre').eq('bien_id',bienId).order('ordre',{ascending:true});
   const retenues=(photos||[]).filter(p=>p.pousser!==false);
   const lignes=[];
-  if(b.nb_sdb) lignes.push('- Salles de bain : '+b.nb_sdb);
-  const aj=Array.isArray(P.arrivees_jours)?P.arrivees_jours:[]; if(aj.length)lignes.push("- Jours d'arrivée autorisés : "+aj.join(', '));
-  const dj=Array.isArray(P.departs_jours)?P.departs_jours:[]; if(dj.length)lignes.push('- Jours de départ autorisés : '+dj.join(', '));
+  const aj=Array.isArray(P.arrivees_jours)?P.arrivees_jours:[]; if(aj.length&&aj.length<7)lignes.push("- Jours d'arrivée autorisés : "+aj.join(', '));
+  const dj=Array.isArray(P.departs_jours)?P.departs_jours:[]; if(dj.length&&dj.length<7)lignes.push('- Jours de départ autorisés : '+dj.join(', '));
   const mc=P.majoration_canaux||{}; ['airbnb','booking','vrbo'].forEach(c=>{if(mc[c])lignes.push('- Majoration '+c+' : '+mc[c]+' %');});
   if(!retenues.length && !lignes.length){ toast('✅ Beds24 à jour. Aucune photo ni réglage manuel à poser.'); return; }
   let n=0; const parts=[`Claude, finalise la mise à jour Beds24 pour le bien « ${b.nom} »${propId?' (propriété '+propId+(roomId?', chambre '+roomId:'')+')':''}. Le contenu (texte, prix, équipements, lits) vient d'être poussé par l'app.`];
@@ -7070,16 +7069,20 @@ function buildBeds24FromBien(d,P){
     if(_rmp) _pr.push({id:3,name:'Remise '+_rms+' nuits et +',minimumStay:_rms,priceFor:_pf});
     room.priceRules=_pr;
   }
-  /* Config chambres/lits -> featureCodes de la chambre (lus par Airbnb). 1 groupe BEDROOM par chambre, lits répartis. */
+  /* Config chambres/lits + salles de bain -> featureCodes de la chambre (lus par Airbnb).
+     1 groupe BEDROOM par chambre (lits répartis) + 1 groupe BATHROOM par salle de bain (nb_sdb). */
   const BED_CODE={lit_double:'BED_DOUBLE',lit_simple:'BED_SINGLE',lit_king:'BED_KING',lit_queen:'BED_QUEEN',canape_lit:'BED_SOFA',lit_superpose:'BED_BUNK',lit_bebe:'CRIB'};
   const _beds=[];
   (Array.isArray(d.types_lits)?d.types_lits:[]).forEach(t=>{const c=BED_CODE[t&&t.type_lit];const q=Number(t&&t.quantite)||1;if(c)for(let i=0;i<q;i++)_beds.push(c);});
-  if(_beds.length){
-    const _nr=Math.max(1,b24Num(d.nb_chambres)||1);
-    const _groups=[];for(let i=0;i<_nr;i++)_groups.push(['BEDROOM']);
-    _beds.forEach((c,i)=>_groups[i%_nr].push(c));
-    room.featureCodes=_groups;
-  }
+  const _groups=[];
+  const _nr=b24Num(d.nb_chambres)||(_beds.length?1:0);
+  for(let i=0;i<_nr;i++)_groups.push(['BEDROOM']);
+  if(_nr)_beds.forEach((c,i)=>_groups[i%_nr].push(c));
+  /* Salles de bain : douche + WC par défaut, + baignoire si l'équipement est présent */
+  const _nsdb=b24Num(d.nb_sdb)||0;
+  const _hasTub=(Array.isArray(P.equipements)?P.equipements:[]).some(e=>/baignoire/i.test(String(e)));
+  for(let i=0;i<_nsdb;i++)_groups.push(_hasTub?['BATHROOM','BATH_SHOWER','BATH_TOILET','BATH_BATHTUB']:['BATHROOM','BATH_SHOWER','BATH_TOILET']);
+  if(_groups.length) room.featureCodes=_groups;
   if(P.beds24_prop_id) prop.id=Number(P.beds24_prop_id);
   if(P.beds24_room_id) room.id=Number(P.beds24_room_id);
   Object.keys(prop).forEach(k=>prop[k]===undefined&&delete prop[k]);
