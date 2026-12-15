@@ -1766,12 +1766,56 @@ async function syncInboxMessages(){
   state._inboxSyncing=true;
   try{
     const r=await channelBridge('getMessages',{});
-    if(r&&r.ok&&r.data&&r.data._synced>0&&state.inboxActive){
-      const ta=document.getElementById('ibxMsg');
-      if(!(ta&&ta.value.trim())) renderInbox();
+    if(r&&r.ok&&r.data&&r.data._synced>0){
+      await autoReplyOTA();
+      if(state.inboxActive){
+        const ta=document.getElementById('ibxMsg');
+        if(!(ta&&ta.value.trim())) renderInbox();
+      }
     }
   }catch(e){/* silencieux : on réessaie au prochain cycle */}
   finally{state._inboxSyncing=false;}
+}
+/* ---------- AUTO-RÉPONSE IA SUR LES MESSAGES OTA (Airbnb/Booking/VRBO) ---------- */
+/* Déclenchée après l'arrivée de nouveaux messages. Par bien : parametres.ia_auto = off | brouillon | auto.
+   Garde-fous : clé IA requise, escalade (gérée par genererReponseIA) = pas de réponse, jamais de double-réponse. */
+async function autoReplyOTA(){
+  try{
+    if(!state.tenant) return;
+    const iaCfg=await reglGet('ia');
+    if(!iaCfg||!iaCfg.anthropic_key) return; /* pas de clé IA -> rien */
+    const depuis=new Date(Date.now()-7*864e5).toISOString();
+    const {data:ins}=await sb.from('message').select('id,corps,reservation_id,voyageur_id,canal,cree_le')
+      .eq('tenant_id',state.tenant.id).eq('sens','entrant')
+      .in('canal',['airbnb','booking','vrbo','plateforme'])
+      .gte('cree_le',depuis).order('cree_le',{ascending:false}).limit(30);
+    if(!ins||!ins.length) return;
+    for(const m of ins){
+      if(!m.reservation_id) continue;
+      /* source_id dédié : une seule réponse IA par message entrant */
+      const {data:dejaIA}=await sb.from('message').select('id').eq('tenant_id',state.tenant.id).eq('source_id','ia_'+m.id).limit(1);
+      if(dejaIA&&dejaIA.length) continue;
+      const {data:r}=await sb.from('reservation').select('id,bien_id,arrivee,depart,statut,canal,source_platform,source_id,voyageur_id').eq('id',m.reservation_id).maybeSingle();
+      if(!r) continue;
+      const b=(state.opts.bien||[]).find(x=>x.id===r.bien_id);
+      const mode=((b&&b.parametres&&b.parametres.ia_auto)||'off');
+      if(mode==='off') continue;
+      /* déjà répondu (un sortant après ce message entrant) ? */
+      const {data:rep}=await sb.from('message').select('id').eq('reservation_id',m.reservation_id).eq('sens','sortant').gt('cree_le',m.cree_le).limit(1);
+      if(rep&&rep.length) continue;
+      const pm=(b&&b.parametres)||{};
+      const ctx=`Bien : ${b?b.nom:''}. Check-in ${pm.heure_arrivee||pm.heure_checkin||'15:00'}, check-out ${pm.heure_depart||pm.heure_checkout||'11:00'}. WiFi ${pm.wifi_nom||''} / ${pm.wifi_mdp||''}. Séjour ${r.arrivee||''} → ${r.depart||''}. Canal ${r.canal||''}.`;
+      const res=await genererReponseIA(m.corps||'',ctx);
+      if(!res||res.error||!res.reply) continue; /* escalade / erreur -> laissé à l'humain */
+      const bookingId=(r.source_platform==='beds24'&&r.source_id)?r.source_id:null;
+      if(mode==='auto'&&bookingId){
+        let ok=false; try{const pr=await channelBridge('postMessage',{bookingId,message:res.reply});ok=!!(pr&&pr.ok);}catch(e){}
+        await sb.from('message').insert({tenant_id:state.tenant.id,canal:r.canal||'plateforme',sens:'sortant',corps:res.reply,reservation_id:m.reservation_id,voyageur_id:r.voyageur_id,statut:ok?'envoye':'echoue',cree_le:new Date().toISOString(),envoye_le:new Date().toISOString(),source_id:'ia_'+m.id,destinataire:'voyageur'});
+      }else{
+        await sb.from('message').insert({tenant_id:state.tenant.id,canal:r.canal||'plateforme',sens:'sortant',corps:res.reply,reservation_id:m.reservation_id,voyageur_id:r.voyageur_id,statut:'brouillon',cree_le:new Date().toISOString(),source_id:'ia_'+m.id,destinataire:'voyageur'});
+      }
+    }
+  }catch(e){console.warn('autoReplyOTA',e);}
 }
 /* ---------- SYNCHRO AUTOMATIQUE BEDS24 (interrupteurs) ---------- */
 async function renderSyncAuto(){
@@ -1785,9 +1829,11 @@ async function renderSyncAuto(){
   const biens=(state.opts.bien||[]).filter(b=>b.type_unite!=='enfant');
   const bienRows=biens.map(b=>{
     const on=((b.parametres||{}).sync_messages)!==false;
-    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line,#eee)">
-      <span>${esc(b.nom||'—')}</span>
-      <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px"><input type="checkbox" class="sa-bien" data-id="${b.id}" ${on?'checked':''}> Recevoir les messages</label>
+    const iaMode=((b.parametres||{}).ia_auto)||'off';
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line,#eee);flex-wrap:wrap">
+      <span style="flex:1;min-width:110px">${esc(b.nom||'—')}</span>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px"><input type="checkbox" class="sa-bien" data-id="${b.id}" ${on?'checked':''}> Messages</label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px">Réponse IA <select class="sa-ia" data-id="${b.id}" style="font-size:12px;padding:2px 4px"><option value="off" ${iaMode==='off'?'selected':''}>Off</option><option value="brouillon" ${iaMode==='brouillon'?'selected':''}>Brouillon</option><option value="auto" ${iaMode==='auto'?'selected':''}>Auto</option></select></label>
     </div>`;
   }).join('')||'<div class="muted">Aucun bien.</div>';
   $("#content").innerHTML=`<div class="panel" style="max-width:720px">
@@ -1805,14 +1851,14 @@ async function renderSyncAuto(){
         <div class="muted" style="font-size:12px;margin-top:3px">${waConfigured?"Réception et envoi des WhatsApp des voyageurs dans l'inbox. Numéro unique, partagé entre tous les biens (le rattachement à un bien se fait via le voyageur). Décoche pour suspendre.":"WhatsApp n'est pas configuré. Renseigne l'instance Green API dans les réglages WhatsApp pour l'activer."}</div>
       </div>
     </div>
-    <h4 style="margin:18px 0 4px">Messages par bien</h4>
-    <p class="muted" style="font-size:12px;margin:0 0 8px">Décoche un bien pour ne PAS récupérer ses conversations (utile pour tester le live sur un bien pendant que le cron tourne sur les autres).</p>
+    <h4 style="margin:18px 0 4px">Par bien : messages & réponse IA</h4>
+    <p class="muted" style="font-size:12px;margin:0 0 8px"><strong>Messages</strong> : décoche pour ne pas récupérer les conversations d'un bien. <strong>Réponse IA</strong> : <em>Off</em> = rien ; <em>Brouillon</em> = l'IA prépare une réponse à relire (recommandé) ; <em>Auto</em> = l'IA répond seule sur Airbnb/Booking. L'IA consomme ta clé Anthropic ; les messages sensibles (litige, prix, remboursement, menace…) sont toujours laissés à un humain.</p>
     <div>${bienRows}</div>
     <div style="margin-top:18px;padding:12px 14px;border:1px dashed var(--line,#ccc);border-radius:10px">
-      <strong style="font-size:13px">Prochaines options (à activer ensuite)</strong>
+      <strong style="font-size:13px">À venir</strong>
       <ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;color:#555">
+        <li><strong>Réponse IA 24/7 (app fermée)</strong> : aujourd'hui l'IA répond quand l'app est ouverte ; prochaine étape = la faire répondre aussi quand personne n'est connecté (côté serveur).</li>
         <li><strong>Webhook réservations</strong> : rend les nouvelles réservations instantanées. Les messages, eux, restent en pull — Beds24 ne sait pas « pousser » un message.</li>
-        <li><strong>Réponse automatique IA</strong> : l'IA répond seule aux voyageurs sur Airbnb (consomme ta clé IA ; activable par bien, avec garde-fous pour ne pas répondre seule sur les sujets sensibles).</li>
       </ul>
     </div>
   </div>`;
@@ -1838,6 +1884,14 @@ async function renderSyncAuto(){
     if(error){toast('Erreur : '+error.message);cb.checked=!cb.checked;return;}
     b.parametres=p;
     toast(cb.checked?('Messages activés — '+(b.nom||'ce bien')):('Messages désactivés — '+(b.nom||'ce bien')));
+  });
+  document.querySelectorAll('.sa-ia').forEach(sel=>sel.onchange=async()=>{
+    const id=sel.dataset.id, b=(state.opts.bien||[]).find(x=>x.id===id); if(!b)return;
+    const p={...(b.parametres||{}), ia_auto:sel.value};
+    const {error}=await sb.from('bien').update({parametres:p}).eq('id',id);
+    if(error){toast('Erreur : '+error.message);return;}
+    b.parametres=p;
+    toast('Réponse IA « '+sel.value+' » — '+(b.nom||'ce bien'));
   });
 }
 /* Annulation d'une réservation, avec raison (ajoutée aux notes). Le voyageur n'est prévenu que s'il existe un modèle « annulation ». */
@@ -3893,6 +3947,7 @@ async function renderDashboard(){
         const synced=rr&&rr.ok?(rr.data?._synced||0):0;
         const rm=await channelBridge("getMessages",{});
         const syncedMsg=rm&&rm.ok?(rm.data?._synced||0):0;
+        if(syncedMsg>0){try{await autoReplyOTA();}catch(e){}}
         const {count:resaCount}=await sb.from("reservation").select("id",{count:"exact",head:true}).not("source_id","is",null);
         const {count:bienCount}=await sb.from("bien").select("id",{count:"exact",head:true}).eq("tenant_id",state.tenant.id);
         dashHT.innerHTML=`<span style="color:#2a7d2a">✅ Connecté Beds24 — ${bienCount||0} bien(s) · ${resaCount||0} résa(s)${synced?' · '+synced+' synchro':''}${syncedMsg?' · '+syncedMsg+' msg':''}</span>`;
