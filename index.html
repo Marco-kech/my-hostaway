@@ -6185,7 +6185,7 @@ async function renderCgLiens(){
         <a class="btn o sm" href="${esc(base+r.acces_voyageur)}" target="_blank" rel="noopener">Ouvrir</a>
         <button class="btn o sm cglOff" data-id="${r.id}">Désactiver</button></div>`
       :`<button class="btn sm cglOn" data-id="${r.id}">Créer le lien</button>`;
-    return `<tr><td>${esc(nom(biens,r.bien_id))}</td><td>${esc(nom(voys,r.voyageur_id))}</td><td>${fdate(r.arrivee)} → ${fdate(r.depart)}</td><td>${pill(r.statut)}</td><td style="text-align:center">${n||"—"}</td><td>${lien}</td></tr>`;}).join("");
+    return `<tr><td>${esc(nom(biens,r.bien_id))}</td><td>${esc(nom(voys,r.voyageur_id))}</td><td>${fdate(r.arrivee)} → ${fdate(r.depart)}</td><td>${pill(r.statut)}</td><td style="text-align:center">${n||"—"}</td><td><button class="btn o sm" style="margin-bottom:4px" onclick="cgApercuEspace('voyageur','${r.id}')">👁 Voir son espace</button><br>${lien}</td></tr>`;}).join("");
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Liens voyageurs</h3></div>
     <p class="phnote">Chaque voyageur accède à son séjour par un lien personnel, sans compte : informations du logement (wifi, code de porte, arrivée), catalogue des prestations du bien, et ses demandes. Envoyez-lui le lien par message. Le lien ne fonctionne que pour une réservation confirmée ou terminée, jusqu'à 30 jours après le départ. « Désactiver » le coupe immédiatement.</p>
     <span class="err" id="cglErr" style="display:block;padding:0 16px"></span>
@@ -6355,6 +6355,193 @@ async function cgVoirComme(c,parts,props){
     <div class="f"><button class="btn o" onclick="fermer()">Fermer</button></div>`);
 }
 
+/* ================= APERÇU DES ESPACES (lecture seule, reproduit DPM Conciergerie, données My Hostaway) ================= */
+const AP_TABS={
+  partenaire:[['auj',"Aujourd'hui"],['presta','Mes prestations'],['resa','Réservations'],['stat','Statistiques'],['fiche','Ma fiche'],['msg','Messages']],
+  proprietaire:[['biens','Mes biens'],['planning','Planning & remplissage'],['revenus','Revenus'],['resa','Réservations'],['stat','Statistiques'],['fiche','Ma fiche'],['msg','Messages']],
+  voyageur:[['bien','Mon bien'],['cat','Catalogue'],['dem','Mes demandes'],['msg','Messages']]
+};
+const AP_LABEL={partenaire:'Espace partenaire',proprietaire:'Espace propriétaire',voyageur:'Espace voyageur'};
+function apStat(v,l,tone){return `<div style="background:${tone==='gold'?'#FBF3CF':'#fff'};border:1px solid #eee;border-radius:12px;padding:14px 16px;flex:1;min-width:120px"><div style="font-size:26px;font-weight:700;color:#14352A">${v}</div><div style="font-size:12px;color:#777">${esc(l)}</div></div>`;}
+function apCard(title,inner){return `<div style="background:#fff;border:1px solid #eee;border-radius:12px;padding:14px 16px;margin-bottom:12px">${title?`<h4 style="margin:0 0 10px;color:#14352A;font-family:'Cormorant Garamond',Georgia,serif">${esc(title)}</h4>`:''}${inner}</div>`;}
+function apTable(heads,rows,vide){return rows.length?`<div style="overflow:auto"><table style="width:100%;font-size:13px"><thead><tr>${heads.map(h=>`<th style="text-align:${/^·/.test(h)?'right':'left'};padding:6px 8px;border-bottom:2px solid #eee;color:#777">${esc(h.replace(/^· /,''))}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<div style="text-align:center;padding:26px;color:#999">${esc(vide)}</div>`;}
+function apRO(label,val){return `<div style="margin-bottom:8px"><div style="font-size:11px;color:#888">${esc(label)}</div><div style="background:#f7f7f5;border:1px solid #eee;border-radius:8px;padding:7px 10px;font-size:14px;min-height:18px">${val==null||val===''?'<span style="color:#bbb">—</span>':esc(String(val))}</div></div>`;}
+const AP_CONF=new Set(['confirme','confirmee','fait','venu','paye']);
+
+async function cgApercuEspace(role,fid){
+  const ex=document.getElementById('apercuEsp'); if(ex)ex.remove();
+  const tabs=AP_TABS[role]||[]; state._apercu={role,fid,tab:tabs[0][0]};
+  const ov=document.createElement('div'); ov.id='apercuEsp';
+  ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;padding:18px;overflow:auto';
+  ov.innerHTML=`<div style="background:#FBFAF6;max-width:800px;width:100%;border-radius:14px;overflow:hidden;box-shadow:0 12px 44px rgba(0,0,0,.35)">
+    <div style="background:#14352A;color:#FBFAF6;padding:12px 16px;display:flex;align-items:center;gap:10px">
+      <div style="font-family:'Cormorant Garamond',Georgia,serif;font-size:1.25em;font-weight:700">${AP_LABEL[role]}</div>
+      <span style="background:#C9A227;color:#14352A;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700">Aperçu — lecture seule</span>
+      <span style="flex:1"></span>
+      <button id="apClose" style="background:none;border:none;color:#FBFAF6;font-size:24px;cursor:pointer;line-height:1">×</button>
+    </div>
+    <div id="apTabs" style="display:flex;gap:2px;background:#14352A;padding:0 8px;overflow-x:auto">${tabs.map(([k,l])=>`<button data-aptab="${k}" style="background:${k===state._apercu.tab?'#FBFAF6':'transparent'};color:${k===state._apercu.tab?'#14352A':'#FBFAF6'};border:none;padding:9px 13px;border-radius:9px 9px 0 0;cursor:pointer;white-space:nowrap;font-size:13px;font-weight:600">${l}</button>`).join('')}</div>
+    <div id="apBody" style="padding:16px;min-height:320px;max-height:72vh;overflow:auto"><div class="center"><span class="spin"></span></div></div>
+  </div>`;
+  document.body.appendChild(ov);
+  document.getElementById('apClose').onclick=()=>ov.remove();
+  ov.addEventListener('click',e=>{if(e.target===ov)ov.remove();});
+  document.querySelectorAll('#apTabs [data-aptab]').forEach(b=>b.onclick=()=>{state._apercu.tab=b.dataset.aptab;document.querySelectorAll('#apTabs [data-aptab]').forEach(x=>{const on=x.dataset.aptab===b.dataset.aptab;x.style.background=on?'#FBFAF6':'transparent';x.style.color=on?'#14352A':'#FBFAF6';});cgApercuTab();});
+  cgApercuTab();
+}
+async function cgApercuTab(){
+  const {role,fid,tab}=state._apercu||{}; const body=document.getElementById('apBody'); if(!body)return;
+  body.innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  try{
+    if(role==='partenaire') await cgApPartenaire(tab,fid,body);
+    else if(role==='proprietaire') await cgApProprietaire(tab,fid,body);
+    else if(role==='voyageur') await cgApVoyageur(tab,fid,body);
+  }catch(e){ body.innerHTML=`<div style="color:#c0392b;padding:14px">Erreur d'aperçu : ${esc(e.message||e)}</div>`; }
+}
+
+/* ---- ESPACE PARTENAIRE (reproduit partenaire/* de DPM Conciergerie) ---- */
+async function cgApPartenaire(tab,fid,body){
+  const {data:part}=await sb.from('partenaire').select('*').eq('id',fid).maybeSingle();
+  const nom=part?.nom||'partenaire';
+  if(tab==='fiche'){
+    const interl=Array.isArray(part?.interlocuteurs)?part.interlocuteurs:[];
+    const ress=Array.isArray(part?.ressources)?part.ressources.join(', '):(part?.ressources||'');
+    body.innerHTML=
+      apCard('Identité', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Nom',part?.nom)}${apRO('Catégorie',part?.categorie)}${apRO('Responsable / contact',part?.contact)}${apRO('Ville',part?.ville)}</div>`)
+      +apCard('Coordonnées', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Téléphone',part?.tel)}${apRO('E-mail',part?.email)}${apRO('Site web',part?.site)}${apRO('ICE',part?.ice)}</div>`)
+      +apCard('Interlocuteurs', interl.length?interl.map(i=>`<div style="font-size:13px;padding:3px 0">${esc(i.nom||i.role||'')} ${i.tel?'· '+esc(i.tel):''} ${i.email?'· '+esc(i.email):''}</div>`).join(''):'<span style="color:#999">Aucun interlocuteur.</span>')
+      +apCard('Organisation & règlement', apRO('Ressources (pour le planning)',ress)+apRO('Coordonnées de règlement (reversements)',part?.reglement)+apRO('Note / conditions',part?.note));
+    return;
+  }
+  const {data:prests}=await sb.from('prestation').select('*').eq('partenaire_id',fid).order('nom');
+  const pl=prests||[];
+  if(tab==='presta'){
+    const rows=pl.map(p=>`<tr><td style="padding:6px 8px"><b>${esc(p.nom)}</b></td><td style="padding:6px 8px">${p.categorie?'<span style="background:#FBF3CF;border-radius:10px;padding:1px 8px;font-size:12px">'+esc(p.categorie)+'</span>':'<span style="color:#bbb">—</span>'}</td><td style="padding:6px 8px;text-align:right">${money(p.prix_logement||p.prix_exterieur)}</td><td style="padding:6px 8px;text-align:right">${money(p.net_partenaire)}</td><td style="padding:6px 8px">${p.actif?'<span style="color:#2a7d2a">Oui</span>':'<span style="color:#999">Non</span>'}</td></tr>`);
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Vos prestations proposées via DPM.</p>`+apCard('', apTable(['Prestation','Catégorie','· Prix','· Votre net','Active'],rows,'Aucune prestation.'));
+    return;
+  }
+  const pids=pl.map(p=>p.id); const nomP={};pl.forEach(p=>nomP[p.id]=p.nom);
+  let cmds=[]; if(pids.length){const r=await sb.from('commande').select('id,date,heure,quantite,statut,reversement,prestation_id').in('prestation_id',pids).order('date',{ascending:false}).limit(100);cmds=r.data||[];}
+  const stBadge=s=>`<span style="background:${AP_CONF.has(s)?'#e6f4e6':s==='attente'?'#FBF3CF':'#f0f0f0'};border-radius:10px;padding:1px 8px;font-size:12px">${esc(s)}</span>`;
+  if(tab==='auj'){
+    const auj=new Date().toISOString().slice(0,10); const moisDeb=auj.slice(0,7)+'-01';
+    const aConf=cmds.filter(c=>c.statut==='attente').length;
+    const netMois=cmds.filter(c=>AP_CONF.has(c.statut)&&c.date>=moisDeb).reduce((s,c)=>s+(c.reversement||0),0);
+    const actives=pl.filter(p=>p.actif).length;
+    const prochaines=cmds.filter(c=>c.date>=auj).sort((a,b)=>a.date<b.date?-1:1).slice(0,8)
+      .map(c=>`<tr><td style="padding:6px 8px">${esc(nomP[c.prestation_id]||'—')}</td><td style="padding:6px 8px">${fdate(c.date)}${c.heure?' '+esc(c.heure):''}</td><td style="padding:6px 8px;text-align:right">${c.quantite||1}</td><td style="padding:6px 8px;text-align:right">${money(c.reversement)}</td><td style="padding:6px 8px">${stBadge(c.statut)}</td></tr>`);
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Bonjour, ${esc(nom)}.</p>`
+      +`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${apStat(aConf,'Réservations à confirmer',aConf?'gold':'')}${apStat(money(netMois),'Votre net — ce mois')}${apStat(actives,'Prestations actives')}</div>`
+      +apCard('Prochaines réservations', apTable(['Prestation','Date','· Qté','· Votre net','Statut'],prochaines,'Aucune réservation à venir.'));
+    return;
+  }
+  if(tab==='resa'){
+    const rows=cmds.map(c=>`<tr><td style="padding:6px 8px">${esc(nomP[c.prestation_id]||'—')}</td><td style="padding:6px 8px">${fdate(c.date)}${c.heure?' '+esc(c.heure):''}</td><td style="padding:6px 8px;text-align:right">${c.quantite||1}</td><td style="padding:6px 8px;text-align:right">${money(c.reversement)}</td><td style="padding:6px 8px">${stBadge(c.statut)}</td></tr>`);
+    const nbA=cmds.filter(c=>c.statut==='attente').length;
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">${nbA?nbA+' réservation(s) en attente de votre réponse.':'Aucune réservation en attente.'}</p>`+apCard('', apTable(['Prestation','Date','· Qté','· Votre net','Statut'],rows,'Aucune réservation.'));
+    return;
+  }
+  if(tab==='stat'){
+    const conf=cmds.filter(c=>AP_CONF.has(c.statut));
+    const net=conf.reduce((s,c)=>s+(c.reversement||0),0);
+    body.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${apStat(conf.length,'Réservations confirmées')}${apStat(money(net),'Votre net cumulé')}${apStat(pl.length,'Prestations au catalogue')}</div>`
+      +apCard('Par prestation', apTable(['Prestation','· Commandes','· Net'], pl.map(p=>{const cc=conf.filter(c=>c.prestation_id===p.id);return `<tr><td style="padding:6px 8px">${esc(p.nom)}</td><td style="padding:6px 8px;text-align:right">${cc.length}</td><td style="padding:6px 8px;text-align:right">${money(cc.reduce((s,c)=>s+(c.reversement||0),0))}</td></tr>`;}),'Aucune donnée.'));
+    return;
+  }
+  if(tab==='msg'){ body.innerHTML=apCard('Messages','<p style="color:#777;font-size:13px;margin:0">Fil de discussion avec l\'administration DPM. (Aperçu lecture seule — l\'envoi se fait depuis l\'espace réel.)</p>'); return; }
+}
+
+/* ---- ESPACE PROPRIÉTAIRE (reproduit proprietaire/* de DPM Conciergerie) ---- */
+async function cgApProprietaire(tab,fid,body){
+  const {data:prop}=await sb.from('proprietaire').select('*').eq('id',fid).maybeSingle();
+  if(tab==='fiche'){
+    const interl=Array.isArray(prop?.interlocuteurs)?prop.interlocuteurs:[];
+    body.innerHTML=
+      apCard('Identité & coordonnées', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Nom / société',prop?.nom)}${apRO('Téléphone',prop?.tel)}${apRO('E-mail',prop?.email)}${apRO('Adresse',prop?.adresse)}${apRO('Ville',prop?.ville)}${apRO('ICE',prop?.ice)}</div>`)
+      +apCard('Interlocuteurs', interl.length?interl.map(i=>`<div style="font-size:13px;padding:3px 0">${esc(i.nom||i.role||'')} ${i.tel?'· '+esc(i.tel):''} ${i.email?'· '+esc(i.email):''}</div>`).join(''):'<span style="color:#999">Aucun interlocuteur.</span>')
+      +apCard('Règlement', apRO('Coordonnées de règlement (reversements DPM)',prop?.reglement));
+    return;
+  }
+  const {data:biens}=await sb.from('bien').select('*').eq('proprietaire_id',fid).order('nom');
+  const bl=biens||[]; const bids=bl.map(b=>b.id); const nomB={};bl.forEach(b=>nomB[b.id]=b.nom);
+  let resas=[]; if(bids.length){const r=await sb.from('reservation').select('id,bien_id,arrivee,depart,statut,prix_total,nb_personnes,cree_le').in('bien_id',bids).order('arrivee',{ascending:false}).limit(200);resas=r.data||[];}
+  if(tab==='biens'){
+    const auj=new Date().toISOString().slice(0,10);
+    const occ=b=>resas.some(r=>r.bien_id===b.id&&r.arrivee<=auj&&r.depart>auj&&['confirmee','confirme'].includes(r.statut));
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">${bl.length} bien(s) · ${bl.filter(occ).length} occupé(s) aujourd'hui.</p>`+
+      (bl.length?bl.map(b=>{const P=b.parametres||{};return apCard('', `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><h3 style="margin:0;color:#14352A;font-size:18px">${esc(b.nom)}</h3><span style="flex:1"></span>${occ(b)?'<span style="background:#e6f4e6;border-radius:10px;padding:2px 9px;font-size:12px">Occupé</span>':'<span style="background:#f0f0f0;border-radius:10px;padding:2px 9px;font-size:12px">Libre</span>'}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Adresse',b.adresse)}${apRO('Capacité (pers.)',b.capacite)}${apRO('Prix / nuit (DH)',b.prix_nuit_base!=null?money(b.prix_nuit_base):'')}${apRO('Règles',P.reglement_interieur)}</div>
+        ${apRO('Présentation',P.description)}
+        <div style="font-size:12px;color:#888;margin:8px 0 4px;font-weight:600">Informations voyageur</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Wifi — réseau',P.wifi_nom)}${apRO('Wifi — code',P.wifi_mdp)}${apRO('Code portail / porte',P.code_porte)}${apRO('Check-in',P.heure_arrivee)}${apRO('Check-out',P.heure_depart)}${apRO('Contact sur place',P.contact_nom)}${apRO('Téléphone contact',P.contact_tel)}</div>
+        ${apRO("Instructions d'arrivée",P.instructions_arrivee)}`);}).join(''):'<div style="text-align:center;padding:26px;color:#999">Aucun bien rattaché.</div>');
+    return;
+  }
+  if(tab==='planning'){
+    const now=new Date(); const y=now.getFullYear(),mo=now.getMonth(); const debM=new Date(y,mo,1), finM=new Date(y,mo+1,0);
+    const joursMois=finM.getDate();
+    let nuitsOcc=0, arrivees=0;
+    resas.filter(r=>['confirmee','confirme'].includes(r.statut)).forEach(r=>{const a=new Date(r.arrivee),d=new Date(r.depart);if(a>=debM&&a<=finM)arrivees++;for(let t=new Date(Math.max(a,debM));t<d&&t<=finM;t.setDate(t.getDate()+1))nuitsOcc++;});
+    const capaciteNuits=bl.length*joursMois; const taux=capaciteNuits?Math.round(nuitsOcc/capaciteNuits*100):0;
+    body.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${apStat(taux+' %','Taux d\'occupation du mois','gold')}${apStat(nuitsOcc,'Nuits occupées (tous biens)')}${apStat(arrivees,'Arrivées dans le mois')}</div>`
+      +apCard('Par bien', apTable(['Bien','· Nuits occupées (mois)'], bl.map(b=>{let n=0;resas.filter(r=>r.bien_id===b.id&&['confirmee','confirme'].includes(r.statut)).forEach(r=>{const a=new Date(r.arrivee),d=new Date(r.depart);for(let t=new Date(Math.max(a,debM));t<d&&t<=finM;t.setDate(t.getDate()+1))n++;});return `<tr><td style="padding:6px 8px">${esc(b.nom)}</td><td style="padding:6px 8px;text-align:right">${n}</td></tr>`;}),'Aucun bien.'));
+    return;
+  }
+  if(tab==='revenus'){
+    const conf=resas.filter(r=>['confirmee','confirme','terminee'].includes(r.statut));
+    const total=conf.reduce((s,r)=>s+(r.prix_total||0),0);
+    const parBien=bl.map(b=>{const rr=conf.filter(r=>r.bien_id===b.id);let nuits=0;rr.forEach(r=>{nuits+=Math.max(0,(new Date(r.depart)-new Date(r.arrivee))/864e5);});return {nom:b.nom,nuits:Math.round(nuits),loc:rr.reduce((s,r)=>s+(r.prix_total||0),0)};});
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Revenu consolidé — location (séjours confirmés).</p>`
+      +`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${apStat(money(total),'Revenu total','gold')}${apStat(conf.length,'Séjours confirmés')}</div>`
+      +apCard('Détail par bien', apTable(['Bien','· Nuits','· Location'], parBien.map(x=>`<tr><td style="padding:6px 8px">${esc(x.nom)}</td><td style="padding:6px 8px;text-align:right">${x.nuits}</td><td style="padding:6px 8px;text-align:right">${money(x.loc)}</td></tr>`),'Aucun revenu.'));
+    return;
+  }
+  if(tab==='resa'){
+    const stBadge=s=>`<span style="background:${['confirmee','confirme'].includes(s)?'#e6f4e6':s==='attente'||s==='demande'?'#FBF3CF':'#f0f0f0'};border-radius:10px;padding:1px 8px;font-size:12px">${esc(s)}</span>`;
+    body.innerHTML=apCard('Réservations sur vos biens', apTable(['Bien','Arrivée','Départ','· Montant','Statut'], resas.map(r=>`<tr><td style="padding:6px 8px">${esc(nomB[r.bien_id]||'—')}</td><td style="padding:6px 8px">${fdate(r.arrivee)}</td><td style="padding:6px 8px">${fdate(r.depart)}</td><td style="padding:6px 8px;text-align:right">${money(r.prix_total)}</td><td style="padding:6px 8px">${stBadge(r.statut)}</td></tr>`),'Aucune réservation.'));
+    return;
+  }
+  if(tab==='stat'){
+    const conf=resas.filter(r=>['confirmee','confirme','terminee'].includes(r.statut));
+    body.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${apStat(bl.length,'Biens')}${apStat(conf.length,'Séjours confirmés')}${apStat(money(conf.reduce((s,r)=>s+(r.prix_total||0),0)),'Revenu cumulé')}</div>`;
+    return;
+  }
+  if(tab==='msg'){ body.innerHTML=apCard('Messages','<p style="color:#777;font-size:13px;margin:0">Fil de discussion avec l\'administration DPM. (Aperçu lecture seule.)</p>'); return; }
+}
+
+/* ---- ESPACE VOYAGEUR (reproduit voyageur/* de DPM Conciergerie) ---- */
+async function cgApVoyageur(tab,fid,body){
+  const {data:resa}=await sb.from('reservation').select('*').eq('id',fid).maybeSingle();
+  if(!resa){ body.innerHTML='<div style="padding:14px;color:#999">Séjour introuvable.</div>'; return; }
+  const [{data:bien},{data:voy}]=await Promise.all([
+    sb.from('bien').select('*').eq('id',resa.bien_id).maybeSingle(),
+    resa.voyageur_id?sb.from('voyageur').select('*').eq('id',resa.voyageur_id).maybeSingle():Promise.resolve({data:null})
+  ]);
+  const P=bien?.parametres||{};
+  if(tab==='bien'){
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Bonjour ${esc(voy?.nom||'')}, bienvenue ${bien?.nom?'au '+esc(bien.nom):''}.</p>`
+      +apCard('Votre séjour', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Logement',bien?.nom)}${apRO('Arrivée',fdate(resa.arrivee))}${apRO('Départ',fdate(resa.depart))}${apRO('Voyageurs',resa.nb_personnes)}</div>`)
+      +apCard("Accès & arrivée", `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Check-in',P.heure_arrivee)}${apRO('Check-out',P.heure_depart)}${apRO('Wifi — réseau',P.wifi_nom)}${apRO('Wifi — code',P.wifi_mdp)}${apRO('Code portail / porte',P.code_porte)}${apRO('Contact sur place',P.contact_nom)}</div>${apRO("Instructions d'arrivée",P.instructions_arrivee)}`);
+    return;
+  }
+  if(tab==='cat'){
+    let cat=null; try{ const {data}=await sb.rpc('upsells_catalogue',{p_bien_id:resa.bien_id}); cat=data; }catch(e){}
+    const prestas=(cat&&cat.prestations)||[];
+    const rows=prestas.map(p=>{const prix=p.remise_pct>0&&p.prix_logement_promo!=null?p.prix_logement_promo:(p.prix_logement!=null?p.prix_logement:p.prix_exterieur);return `<tr><td style="padding:6px 8px">${p.icone||'✨'} <b>${esc(p.nom)}</b><div style="font-size:11px;color:#888">${esc(p.categorie||'')}</div></td><td style="padding:6px 8px;text-align:right">${prix!=null?money(prix):''}${p.remise_pct>0?' <span style="color:#C9A227;font-weight:700;font-size:11px">-'+p.remise_pct+'%</span>':''}</td></tr>`;});
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Les prestations proposées pour votre logement.</p>`+apCard('', apTable(['Prestation','· Prix'],rows,'Aucune prestation proposée pour ce bien.'));
+    return;
+  }
+  if(tab==='dem'){
+    const {data:cmds}=await sb.from('commande').select('id,date,heure,quantite,statut,montant,prestation_id').eq('reservation_id',fid).order('date',{ascending:false});
+    let nomP={}; const cl=cmds||[]; const pids=[...new Set(cl.map(c=>c.prestation_id).filter(Boolean))];
+    if(pids.length){const {data:pp}=await sb.from('prestation').select('id,nom').in('id',pids);(pp||[]).forEach(p=>nomP[p.id]=p.nom);}
+    const stBadge=s=>`<span style="background:${AP_CONF.has(s)?'#e6f4e6':s==='attente'?'#FBF3CF':'#f0f0f0'};border-radius:10px;padding:1px 8px;font-size:12px">${esc(s)}</span>`;
+    body.innerHTML=apCard('Mes demandes', apTable(['Prestation','Date','· Qté','· Montant','Statut'], cl.map(c=>`<tr><td style="padding:6px 8px">${esc(nomP[c.prestation_id]||'—')}</td><td style="padding:6px 8px">${fdate(c.date)}${c.heure?' '+esc(c.heure):''}</td><td style="padding:6px 8px;text-align:right">${c.quantite||1}</td><td style="padding:6px 8px;text-align:right">${money(c.montant)}</td><td style="padding:6px 8px">${stBadge(c.statut)}</td></tr>`),'Aucune demande.'));
+    return;
+  }
+  if(tab==='msg'){ body.innerHTML=apCard('Messages','<p style="color:#777;font-size:13px;margin:0">Fil de discussion avec la conciergerie. (Aperçu lecture seule.)</p>'); return; }
+}
+
 /* ---------- FICHES & DROITS ---------- */
 async function renderCgFiches(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
@@ -6428,7 +6615,9 @@ async function renderCgFiches(){
   document.querySelectorAll("[data-ftab]").forEach(b=>b.onclick=()=>{state.cgFichesTab=b.dataset.ftab;renderCgFiches();});
   document.querySelectorAll("[data-fvoir]").forEach(b=>b.onclick=()=>{
     const [type,id]=b.dataset.fvoir.split("_",2);
-    if(type==="part")fichePartenaire(id); else ficheProprietaire(id);});
+    if(type==="part")cgApercuEspace('partenaire',id);
+    else if(type==="voy")cgApercuEspace('voyageur',id);
+    else cgApercuEspace('proprietaire',id);});
   document.querySelectorAll("[data-fed]").forEach(b=>b.onclick=()=>{
     const [mod,id]=b.dataset.fed.split("_",2);
     const k=mod==="partenaire"?"partenaires":"proprietaires_liste";
