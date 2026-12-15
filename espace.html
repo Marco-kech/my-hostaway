@@ -68,7 +68,19 @@ async function rpc(fn,args){
 function tok(){const u=new URL(location.href);return u.searchParams.get('t')||u.searchParams.get('token')||(location.hash.match(/t=([0-9a-f-]+)/i)||[])[1];}
 function erreur(msg){document.getElementById('app').innerHTML='<div class="err"><div class="big">🔒</div><h1>Accès indisponible</h1><p class="muted">'+esc(msg)+'</p></div>';}
 
-let DATA=null, TAB=0;
+let DATA=null, TAB=0, TOKEN=null;
+function toast(msg,err){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--vert);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;z-index:99;box-shadow:0 4px 16px rgba(0,0,0,.2)';document.body.appendChild(t);}t.style.background=err?'#c0392b':'var(--vert)';t.textContent=msg;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.opacity='0';},2600);}
+async function majPresta(id){
+  const g=k=>{const el=document.getElementById(k+'_'+id);return el?el.value:undefined;};
+  const patch={prix_public_logement:g('pl'),prix_public_exterieur:g('pe'),net_partenaire:g('np')};
+  const ac=document.getElementById('ac_'+id);if(ac)patch.actif=ac.checked;
+  const btn=document.getElementById('sv_'+id);if(btn){btn.disabled=true;btn.textContent='…';}
+  try{
+    const r=await rpc('espace_maj_prestation',{p_token:TOKEN,p_prestation_id:id,p_patch:patch});
+    if(r&&r.error){toast(r.error,true);}else{toast('Enregistré ✓');const p=(DATA.prestations||[]).find(x=>x.id===id);if(p){p.prix_public_logement=patch.prix_public_logement;p.prix_public_exterieur=patch.prix_public_exterieur;p.net_partenaire=patch.net_partenaire;if(ac)p.actif=patch.actif;}}
+  }catch(e){toast('Erreur ('+e.message+')',true);}
+  if(btn){btn.disabled=false;btn.textContent='Enregistrer';}
+}
 function head(titre,sousTitre){
   return '<header><span class="logo">DPM</span><div style="font-size:13px">Conciergerie</div><div class="who">'+esc(sousTitre||'')+'</div></header>';
 }
@@ -98,12 +110,26 @@ function renderPart(d,app){
       [['Nom',f.nom],['Catégorie',f.categorie],['Contact',f.contact],['Ville',f.ville],['Téléphone',f.tel],['E-mail',f.email],['Site',f.site],['ICE',f.ice]]
       .filter(x=>x[1]).map(x=>'<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>';
   } else if(TAB===1){
-    const cols=[{t:'Prestation',html:r=>'<b>'+esc(r.nom)+'</b>'+(horResume(r.horaires)?'<div class="creneaux">🕒 '+esc(horResume(r.horaires))+(r.duree?' · '+dureeTxt(r.duree):'')+'</div>':'')},
-      {t:'Lieu',html:r=>[r.au_logement?'Au logement':'',r.a_l_exterieur?'À l\'extérieur':''].filter(Boolean).join(' / ')}];
-    if(fin){cols.push({t:'Prix logement',r:1,html:r=>money(r.prix_public_logement!=null?r.prix_public_logement:r.prix_logement)});
-            cols.push({t:'Net partenaire',r:1,html:r=>money(r.net_partenaire)});}
-    body='<div class="card"><h3>Mes prestations'+(fin?'':' — planning')+'</h3>'+tbl(cols,d.prestations||[],'Aucune prestation.')+
-      (fin?'':'<p class="muted" style="margin-top:8px">Accès planning : les tarifs ne sont pas affichés.</p>')+'</div>';
+    if(fin){
+      // Boss : édition des tarifs et de l'activation
+      const rows=(d.prestations||[]).map(r=>{
+        const cre=horResume(r.horaires)?'<div class="creneaux">🕒 '+esc(horResume(r.horaires))+(r.duree?' · '+dureeTxt(r.duree):'')+'</div>':'';
+        return '<tr><td><b>'+esc(r.nom)+'</b><div class="muted">'+[r.au_logement?'Au logement':'',r.a_l_exterieur?'À l\'extérieur':''].filter(Boolean).join(' / ')+'</div>'+cre+'</td>'+
+          '<td class="r"><input id="pl_'+r.id+'" type="number" value="'+(r.prix_public_logement!=null?r.prix_public_logement:'')+'" style="width:90px;text-align:right" '+(r.au_logement?'':'disabled')+'></td>'+
+          '<td class="r"><input id="pe_'+r.id+'" type="number" value="'+(r.prix_public_exterieur!=null?r.prix_public_exterieur:'')+'" style="width:90px;text-align:right" '+(r.a_l_exterieur?'':'disabled')+'></td>'+
+          '<td class="r"><input id="np_'+r.id+'" type="number" value="'+(r.net_partenaire!=null?r.net_partenaire:'')+'" style="width:90px;text-align:right"></td>'+
+          '<td style="text-align:center"><input id="ac_'+r.id+'" type="checkbox" '+(r.actif?'checked':'')+'></td>'+
+          '<td><button class="btn sm" id="sv_'+r.id+'" onclick="majPresta(\''+r.id+'\')" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:6px 12px;cursor:pointer">Enregistrer</button></td></tr>';
+      }).join('');
+      body='<div class="card"><h3>Mes prestations — tarifs</h3><p class="muted" style="margin:0 0 10px">Modifiez vos prix publics (MAD) et votre net. Enregistrez chaque ligne.</p>'+
+        (d.prestations&&d.prestations.length?'<table><thead><tr><th>Prestation</th><th class="r">Prix public logement</th><th class="r">Prix public extérieur</th><th class="r">Net partenaire</th><th style="text-align:center">Actif</th><th></th></tr></thead><tbody>'+rows+'</tbody></table>':'<p class="muted">Aucune prestation.</p>')+'</div>';
+    } else {
+      // Employé : planning uniquement, aucun tarif
+      const cols=[{t:'Prestation',html:r=>'<b>'+esc(r.nom)+'</b>'+(horResume(r.horaires)?'<div class="creneaux">🕒 '+esc(horResume(r.horaires))+(r.duree?' · '+dureeTxt(r.duree):'')+'</div>':'')},
+        {t:'Lieu',html:r=>[r.au_logement?'Au logement':'',r.a_l_exterieur?'À l\'extérieur':''].filter(Boolean).join(' / ')}];
+      body='<div class="card"><h3>Mes prestations — planning</h3>'+tbl(cols,d.prestations||[],'Aucune prestation.')+
+        '<p class="muted" style="margin-top:8px">Accès planning : les tarifs ne sont pas affichés.</p></div>';
+    }
   } else if(TAB===2){
     const cols=[{t:'Date',k:'date'},{t:'Heure',k:'heure'},{t:'Prestation',k:'prestation'},{t:'Qté',k:'quantite'},{t:'Lieu',k:'lieu'},{t:'Statut',html:r=>'<span class="pill">'+esc(r.statut||'')+'</span>'}];
     if(fin)cols.push({t:'Reversement',r:1,html:r=>money(r.reversement)});
@@ -165,7 +191,7 @@ function renderVoy(d,app){
 }
 
 (async function(){
-  const t=tok();
+  const t=tok();TOKEN=t;
   if(!t){erreur('Aucun lien fourni.');return;}
   try{
     const d=await rpc('espace_par_lien',{p_token:t});
