@@ -99,7 +99,9 @@ async function demander(id){
   try{
     const r=await rpc('espace_demander',{p_token:TOKEN,p_prestation_id:id,p_date:date,p_heure:heure,p_quantite:parseInt(qte,10)||1});
     if(r&&r.error){toast(r.error,true);}
-    else{toast(r&&r.a_valider?'Demande envoyée — en attente de validation':'Demande confirmée ✓');await reload();}
+    else{toast(r&&r.a_valider?'Demande envoyée — en attente de validation':'Demande confirmée ✓');
+      fetch(SB_URL+'/functions/v1/envoyer-whatsapp',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}}).catch(()=>{});
+      await reload();}
   }catch(e){toast('Erreur ('+e.message+')',true);}
   if(btn){btn.disabled=false;btn.textContent='Envoyer la demande';}
 }

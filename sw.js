@@ -1,4 +1,4 @@
-const CACHE = 'dpm-hostaway-v67';
+const CACHE = 'dpm-hostaway-v68';
 const URLS = ['./index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
