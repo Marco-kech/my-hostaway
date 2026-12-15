@@ -3537,6 +3537,28 @@ async function majBeds24(bienId){
   }
   return {ok:true,propId,roomId,bien:b};
 }
+/* Contrôle anti-rejet OTA : Airbnb/Booking refusent liens et coordonnées dans les textes.
+   Renvoie les occurrences interdites (champ, type, extrait) pour alerter AVANT l'envoi. */
+function scanAirbnbInterdits(b){
+  const P=(b&&b.parametres)||{};
+  const champs={
+    'Description':P.description,'Accroche':P.description_courte,'Description secondaire':P.description_secondaire,
+    "L'espace (chambre)":P.description_espace,'Le quartier':P.description_quartier,'Transports':P.description_transport,
+    'Règlement intérieur':P.reglement_interieur,'Conditions générales':P.conditions_generales,"Texte d'annulation":P.texte_annulation
+  };
+  const regles=[
+    {type:'WhatsApp/Telegram',re:/\b(whatsapp|telegram|wechat|viber|signal app)\b/i},
+    {type:'E-mail',re:/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/},
+    {type:'Lien/URL',re:/(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|fr|ma|net|org)\b)/i},
+    {type:'Téléphone',re:/\+?\d[\d\s().-]{6,}\d/},
+    {type:'@identifiant',re:/@[A-Za-z0-9_]{2,}/}
+  ];
+  const out=[];
+  Object.keys(champs).forEach(nom=>{const v=champs[nom]; if(!v)return;
+    regles.forEach(r=>{const m=String(v).match(r.re); if(m)out.push({champ:nom,type:r.type,extrait:String(m[0]).slice(0,40)});});
+  });
+  return out;
+}
 /* Bouton « 🌐 Beds24 » de la liste : pousse le contenu par API, puis prépare photos + réglages gris pour Claude. */
 async function onBeds24Maj(bienId){
   toast('📡 Envoi du contenu vers Beds24…');
@@ -3548,18 +3570,21 @@ async function onBeds24Maj(bienId){
   const propId=P.beds24_prop_id, roomId=P.beds24_room_id;
   const {data:photos}=await sb.from('bien_photo').select('url,pousser,ordre').eq('bien_id',bienId).order('ordre',{ascending:true});
   const retenues=(photos||[]).filter(p=>p.pousser!==false);
+  const interdits=scanAirbnbInterdits(b);
+  const warnHtml=interdits.length?`<div class="callout" style="border-left:3px solid #c0392b;background:#fdecea;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px"><b>⚠️ Attention OTA</b> — Airbnb/Booking refusent les liens et coordonnées dans les textes. À retirer avant publication :<ul style="margin:6px 0 0 16px;padding:0">`+interdits.map(i=>`<li><b>${esc(i.champ)}</b> : ${esc(i.type)} (« ${esc(i.extrait)} »)</li>`).join('')+`</ul></div>`:'';
   const lignes=[];
   const aj=Array.isArray(P.arrivees_jours)?P.arrivees_jours:[]; if(aj.length&&aj.length<7)lignes.push("- Jours d'arrivée autorisés : "+aj.join(', '));
   const dj=Array.isArray(P.departs_jours)?P.departs_jours:[]; if(dj.length&&dj.length<7)lignes.push('- Jours de départ autorisés : '+dj.join(', '));
   const mc=P.majoration_canaux||{}; ['airbnb','booking','vrbo'].forEach(c=>{if(mc[c])lignes.push('- Majoration '+c+' : '+mc[c]+' %');});
-  if(!retenues.length && !lignes.length){ toast('✅ Beds24 à jour. Aucune photo ni réglage manuel à poser.'); return; }
+  if(!retenues.length && !lignes.length && !interdits.length){ toast('✅ Beds24 à jour. Aucune photo ni réglage manuel à poser.'); return; }
   let n=0; const parts=[`Claude, finalise la mise à jour Beds24 pour le bien « ${b.nom} »${propId?' (propriété '+propId+(roomId?', chambre '+roomId:'')+')':''}. Le contenu (texte, prix, équipements, lits) vient d'être poussé par l'app.`];
-  if(retenues.length){ n++; parts.push(`\n${n}) Pousse les photos retenues vers les images externes Beds24, dans cet ordre (skill photos-beds24-dpm) :\n`+retenues.map((p,i)=>(i+1)+'. '+p.url).join('\n')); }
+  if(retenues.length){ n++; parts.push(`\n${n}) Charge les photos retenues dans la GALERIE PRINCIPALE Beds24 (Moteur de réservation › Images) et donne-leur une POSITION 1, 2, 3… dans cet ordre — surtout PAS « Images externes » (en « non utilisé » / externe elles ne partent pas vers les OTA). skill photos-beds24-dpm :\n`+retenues.map((p,i)=>'position '+(i+1)+' : '+p.url).join('\n')); }
   if(lignes.length){ n++; parts.push(`\n${n}) Règle dans l'interface Beds24 (skill regler-beds24-ui-dpm) :\n`+lignes.join('\n')); }
   const msg=parts.join('\n');
   ouvrir(`<div class="h"><h3>🌐 Mise à jour Beds24 — ${esc(b.nom)}</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b">
       <div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">✅ Le contenu (texte, prix, équipements, lits) a été envoyé à Beds24.</div>
+      ${warnHtml}
       <div class="callout" style="border-left:3px solid #C9A227;background:#fffdf5;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px">Il reste ${retenues.length?'les photos':''}${retenues.length&&lignes.length?' et ':''}${lignes.length?'les réglages manuels':''}, qui passent par le navigateur. Clique <b>« Ouvrir Claude + copier »</b>, Claude les pose dans Beds24 (ta session).</div>
       <textarea id="bmMsg" rows="9" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()">${esc(msg)}</textarea>
     </div>
