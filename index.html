@@ -1327,7 +1327,7 @@ const RUBRIQUES=[
     ["minnuits","Minimum de nuits",{minnuits:1}]]},
   {k:"gcanaux",label:"Gestionnaire de canaux",icon:"⇄",subs:[
     ["beds24","Réglages Beds24 (compte)",{beds24cfg:1}],
-    ["syncauto","Synchro automatique",{syncauto:1}],
+    ["syncauto","Synchro & IA",{syncauto:1}],
     ["comptes","Comptes OTA",{m:"comptes_ota"}],
     ["liste","Canaux connectés",{m:"canaux"}],
     ["carte","Carte des annonces",{canauxcarte:1}],
@@ -1826,6 +1826,10 @@ async function renderSyncAuto(){
   const waCfg=await reglGet('whatsapp');
   const waConfigured=!!(waCfg.idInstance&&waCfg.apiTokenInstance);
   const waOn=waConfigured&&waCfg.actif!==false;
+  const iaCfg=await reglGet('ia');
+  const iaReady=!!(iaCfg&&iaCfg.anthropic_key&&iaCfg.anthropic_key.length>10);
+  const escCfg=await reglGet('ia_escalades');
+  const escOn=!!(escCfg&&escCfg.actif);
   const biens=(state.opts.bien||[]).filter(b=>b.type_unite!=='enfant');
   const bienRows=biens.map(b=>{
     const on=((b.parametres||{}).sync_messages)!==false;
@@ -1849,6 +1853,16 @@ async function renderSyncAuto(){
       <label style="position:relative;cursor:pointer"><input type="checkbox" id="saWa" ${waOn?'checked':''} ${waConfigured?'':'disabled'} style="width:20px;height:20px;cursor:pointer"></label>
       <div><strong>Messagerie WhatsApp (Green API)</strong>
         <div class="muted" style="font-size:12px;margin-top:3px">${waConfigured?"Réception et envoi des WhatsApp des voyageurs dans l'inbox. Numéro unique, partagé entre tous les biens (le rattachement à un bien se fait via le voyageur). Décoche pour suspendre.":"WhatsApp n'est pas configuré. Renseigne l'instance Green API dans les réglages WhatsApp pour l'activer."}</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line,#eee);border-radius:10px;margin:14px 0">
+      <div style="font-size:20px">${iaReady?'🤖':'⚠️'}</div>
+      <div><strong>Réponse automatique par IA</strong>
+        <div class="muted" style="font-size:12px;margin-top:3px">
+          Clé IA : ${iaReady?'<span style="color:#2a7d2a">configurée ✅</span>':'<span style="color:#c0392b">non configurée</span> — Réglages › IA pour coller ta clé Anthropic'}.<br>
+          Garde-fou escalade : ${escOn?'<span style="color:#2a7d2a">actif</span> (litige / prix / remboursement → laissé à un humain)':'inactif — configurable dans Réglages › Escalades IA'}.<br>
+          Active l'IA bien par bien ci-dessous (Off / Brouillon / Auto). Elle répond aussi bien app ouverte que 24/7 côté serveur. Elle consomme ta clé Anthropic (~0,001 $/réponse).
+        </div>
       </div>
     </div>
     <h4 style="margin:18px 0 4px">Par bien : messages & réponse IA</h4>
