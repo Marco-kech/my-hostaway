@@ -1327,6 +1327,7 @@ const RUBRIQUES=[
     ["minnuits","Minimum de nuits",{minnuits:1}]]},
   {k:"gcanaux",label:"Gestionnaire de canaux",icon:"⇄",subs:[
     ["beds24","Réglages Beds24 (compte)",{beds24cfg:1}],
+    ["syncauto","Synchro automatique",{syncauto:1}],
     ["comptes","Comptes OTA",{m:"comptes_ota"}],
     ["liste","Canaux connectés",{m:"canaux"}],
     ["carte","Carte des annonces",{canauxcarte:1}],
@@ -1765,6 +1766,56 @@ async function syncInboxMessages(){
   }catch(e){/* silencieux : on réessaie au prochain cycle */}
   finally{state._inboxSyncing=false;}
 }
+/* ---------- SYNCHRO AUTOMATIQUE BEDS24 (interrupteurs) ---------- */
+async function renderSyncAuto(){
+  $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  await loadOpts("bien");
+  const cfg=await reglGet('beds24_sync_cfg');
+  const cronOn = cfg.cron!==false; /* activé par défaut */
+  const biens=(state.opts.bien||[]).filter(b=>b.type_unite!=='enfant');
+  const bienRows=biens.map(b=>{
+    const on=((b.parametres||{}).sync_messages)!==false;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line,#eee)">
+      <span>${esc(b.nom||'—')}</span>
+      <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px"><input type="checkbox" class="sa-bien" data-id="${b.id}" ${on?'checked':''}> Recevoir les messages</label>
+    </div>`;
+  }).join('')||'<div class="muted">Aucun bien.</div>';
+  $("#content").innerHTML=`<div class="panel" style="max-width:720px">
+    <h3 style="margin-top:0;color:var(--dpm-vert,#14352A)">Synchronisation automatique Beds24</h3>
+    <p class="muted" style="font-size:13px">Les messages Airbnb/Booking et les réservations sont récupérés depuis Beds24. Quand tu es dans l'app, l'inbox se met à jour toute seule toutes les 25 s. La synchro de fond ci-dessous continue <strong>même quand l'app est fermée</strong>.</p>
+    <div style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line,#eee);border-radius:10px;margin:14px 0;background:var(--gold-soft,#FBFAF6)">
+      <label style="position:relative;cursor:pointer"><input type="checkbox" id="saCron" ${cronOn?'checked':''} style="width:20px;height:20px;cursor:pointer"></label>
+      <div><strong>Synchro de fond (toutes les 2 min)</strong>
+        <div class="muted" style="font-size:12px;margin-top:3px"><strong>Activée</strong> : réservations et messages rentrent même app fermée (le badge de l'inbox s'allume tout seul).<br><strong>Désactivée</strong> : ils ne rentrent que quand tu es dans l'app. Coche/décoche pour comparer le mode live et le relais automatique.</div>
+      </div>
+    </div>
+    <h4 style="margin:18px 0 4px">Messages par bien</h4>
+    <p class="muted" style="font-size:12px;margin:0 0 8px">Décoche un bien pour ne PAS récupérer ses conversations (utile pour tester le live sur un bien pendant que le cron tourne sur les autres).</p>
+    <div>${bienRows}</div>
+    <div style="margin-top:18px;padding:12px 14px;border:1px dashed var(--line,#ccc);border-radius:10px">
+      <strong style="font-size:13px">Prochaines options (à activer ensuite)</strong>
+      <ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;color:#555">
+        <li><strong>Webhook réservations</strong> : rend les nouvelles réservations instantanées. Les messages, eux, restent en pull — Beds24 ne sait pas « pousser » un message.</li>
+        <li><strong>Réponse automatique IA</strong> : l'IA répond seule aux voyageurs sur Airbnb (consomme ta clé IA ; activable par bien, avec garde-fous pour ne pas répondre seule sur les sujets sensibles).</li>
+      </ul>
+    </div>
+  </div>`;
+  document.getElementById('saCron').onchange=async(e)=>{
+    const v={...cfg,cron:e.target.checked};
+    const err=await reglSet('beds24_sync_cfg',v);
+    if(err){toast('Erreur : '+err.message);e.target.checked=!e.target.checked;return;}
+    cfg.cron=e.target.checked;
+    toast(e.target.checked?'Synchro de fond activée':'Synchro de fond désactivée');
+  };
+  document.querySelectorAll('.sa-bien').forEach(cb=>cb.onchange=async()=>{
+    const id=cb.dataset.id, b=(state.opts.bien||[]).find(x=>x.id===id); if(!b)return;
+    const p={...(b.parametres||{}), sync_messages:cb.checked};
+    const {error}=await sb.from('bien').update({parametres:p}).eq('id',id);
+    if(error){toast('Erreur : '+error.message);cb.checked=!cb.checked;return;}
+    b.parametres=p;
+    toast(cb.checked?('Messages activés — '+(b.nom||'ce bien')):('Messages désactivés — '+(b.nom||'ce bien')));
+  });
+}
 /* Annulation d'une réservation, avec raison (ajoutée aux notes). Le voyageur n'est prévenu que s'il existe un modèle « annulation ». */
 async function annulerReservation(rid,apres){
   const {data:r}=await sb.from('reservation').select('id,canal,notes,statut').eq('id',rid).maybeSingle();
@@ -1979,6 +2030,7 @@ function goRub(rk,sk){
   if(t.tachesarch)return renderTachesArch();
   if(t.iaconfig)return renderIaConfig();
   if(t.beds24cfg)return renderBeds24Config();
+  if(t.syncauto)return renderSyncAuto();
   if(t.escalades)return renderEscaladesIA();
   if(t.autosmsg)return renderAutoMsg();
   if(t.catdep)return renderCatDep();
