@@ -3815,10 +3815,12 @@ async function renderDashboard(){
         dashHT.innerHTML=`<span style="color:#e67e22">⏳ Synchro réservations...</span>`;
         const rr=await channelBridge("getReservations",{});
         const synced=rr&&rr.ok?(rr.data?._synced||0):0;
+        const rm=await channelBridge("getMessages",{});
+        const syncedMsg=rm&&rm.ok?(rm.data?._synced||0):0;
         const {count:resaCount}=await sb.from("reservation").select("id",{count:"exact",head:true}).not("source_id","is",null);
         const {count:bienCount}=await sb.from("bien").select("id",{count:"exact",head:true}).eq("tenant_id",state.tenant.id);
-        dashHT.innerHTML=`<span style="color:#2a7d2a">✅ Connecté Beds24 — ${bienCount||0} bien(s) · ${resaCount||0} résa(s)${synced?' · '+synced+' synchro':''}</span>`;
-        if(synced)toast(`Auto-sync Beds24 : ${synced} réservation(s)`);
+        dashHT.innerHTML=`<span style="color:#2a7d2a">✅ Connecté Beds24 — ${bienCount||0} bien(s) · ${resaCount||0} résa(s)${synced?' · '+synced+' synchro':''}${syncedMsg?' · '+syncedMsg+' msg':''}</span>`;
+        if(synced||syncedMsg)toast(`Auto-sync Beds24 : ${synced} réservation(s)${syncedMsg?', '+syncedMsg+' message(s)':''}`);
       }catch(e){
         dashHT.innerHTML=`<span style="color:#e67e22">⏳ Bridge hors ligne — <a href="#" onclick="goRub('canaux','canauxcarte');return false" style="color:#2a5db0">tester</a></span>`;
       }
