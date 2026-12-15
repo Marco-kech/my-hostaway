@@ -6464,7 +6464,13 @@ async function cgApProprietaire(tab,fid,body){
   }
   const {data:biens}=await sb.from('bien').select('*').eq('proprietaire_id',fid).order('nom');
   const bl=biens||[]; const bids=bl.map(b=>b.id); const nomB={};bl.forEach(b=>nomB[b.id]=b.nom);
-  let resas=[]; if(bids.length){const r=await sb.from('reservation').select('id,bien_id,arrivee,depart,statut,prix_total,nb_personnes,cree_le').in('bien_id',bids).order('arrivee',{ascending:false}).limit(200);resas=r.data||[];}
+  let resas=[], cmds=[], nomP={};
+  if(bids.length){
+    const r=await sb.from('reservation').select('id,bien_id,arrivee,depart,statut,prix_total,nb_personnes,cree_le').in('bien_id',bids).order('arrivee',{ascending:false}).limit(200);resas=r.data||[];
+    const rc=await sb.from('commande').select('id,bien_id,prestation_id,date,heure,quantite,statut,montant,part_proprietaire').in('bien_id',bids).order('date',{ascending:false}).limit(200);cmds=rc.data||[];
+    const pids=[...new Set(cmds.map(c=>c.prestation_id).filter(Boolean))];
+    if(pids.length){const rp=await sb.from('prestation').select('id,nom').in('id',pids);(rp.data||[]).forEach(p=>nomP[p.id]=p.nom);}
+  }
   if(tab==='biens'){
     const auj=new Date().toISOString().slice(0,10);
     const occ=b=>resas.some(r=>r.bien_id===b.id&&r.arrivee<=auj&&r.depart>auj&&['confirmee','confirme'].includes(r.statut));
@@ -6489,16 +6495,20 @@ async function cgApProprietaire(tab,fid,body){
   }
   if(tab==='revenus'){
     const conf=resas.filter(r=>['confirmee','confirme','terminee'].includes(r.statut));
-    const total=conf.reduce((s,r)=>s+(r.prix_total||0),0);
-    const parBien=bl.map(b=>{const rr=conf.filter(r=>r.bien_id===b.id);let nuits=0;rr.forEach(r=>{nuits+=Math.max(0,(new Date(r.depart)-new Date(r.arrivee))/864e5);});return {nom:b.nom,nuits:Math.round(nuits),loc:rr.reduce((s,r)=>s+(r.prix_total||0),0)};});
-    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Revenu consolidé — location (séjours confirmés).</p>`
-      +`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${apStat(money(total),'Revenu total','gold')}${apStat(conf.length,'Séjours confirmés')}</div>`
-      +apCard('Détail par bien', apTable(['Bien','· Nuits','· Location'], parBien.map(x=>`<tr><td style="padding:6px 8px">${esc(x.nom)}</td><td style="padding:6px 8px;text-align:right">${x.nuits}</td><td style="padding:6px 8px;text-align:right">${money(x.loc)}</td></tr>`),'Aucun revenu.'));
+    const cmdConf=cmds.filter(c=>AP_CONF.has(c.statut));
+    const totalLoc=conf.reduce((s,r)=>s+(r.prix_total||0),0);
+    const totalServ=cmdConf.reduce((s,c)=>s+(c.part_proprietaire||0),0);
+    const parBien=bl.map(b=>{const rr=conf.filter(r=>r.bien_id===b.id);let nuits=0;rr.forEach(r=>{nuits+=Math.max(0,(new Date(r.depart)-new Date(r.arrivee))/864e5);});const loc=rr.reduce((s,r)=>s+(r.prix_total||0),0);const serv=cmdConf.filter(c=>c.bien_id===b.id).reduce((s,c)=>s+(c.part_proprietaire||0),0);return {nom:b.nom,nuits:Math.round(nuits),loc,serv,total:loc+serv};});
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Revenu consolidé — location (nuits × prix) + services internes confirmés.</p>`
+      +`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${apStat(money(totalLoc+totalServ),'Revenu total','gold')}${apStat(money(totalLoc),'Location')}${apStat(money(totalServ),'Services internes (marge 100 %)')}</div>`
+      +apCard('Détail par bien', apTable(['Bien','· Nuits','· Location','· Services','· Total'], parBien.map(x=>`<tr><td style="padding:6px 8px">${esc(x.nom)}</td><td style="padding:6px 8px;text-align:right">${x.nuits}</td><td style="padding:6px 8px;text-align:right">${money(x.loc)}</td><td style="padding:6px 8px;text-align:right">${money(x.serv)}</td><td style="padding:6px 8px;text-align:right">${money(x.total)}</td></tr>`),'Aucun revenu.'))
+      +`<div style="font-size:12px;color:#888">Les prestations de partenaires (ex. excursions) n'apparaissent pas ici : elles relèvent du partenaire et de DPM.</div>`;
     return;
   }
   if(tab==='resa'){
-    const stBadge=s=>`<span style="background:${['confirmee','confirme'].includes(s)?'#e6f4e6':s==='attente'||s==='demande'?'#FBF3CF':'#f0f0f0'};border-radius:10px;padding:1px 8px;font-size:12px">${esc(s)}</span>`;
-    body.innerHTML=apCard('Réservations sur vos biens', apTable(['Bien','Arrivée','Départ','· Montant','Statut'], resas.map(r=>`<tr><td style="padding:6px 8px">${esc(nomB[r.bien_id]||'—')}</td><td style="padding:6px 8px">${fdate(r.arrivee)}</td><td style="padding:6px 8px">${fdate(r.depart)}</td><td style="padding:6px 8px;text-align:right">${money(r.prix_total)}</td><td style="padding:6px 8px">${stBadge(r.statut)}</td></tr>`),'Aucune réservation.'));
+    const stBadge=s=>`<span style="background:${AP_CONF.has(s)?'#e6f4e6':s==='attente'||s==='demande'?'#FBF3CF':'#f0f0f0'};border-radius:10px;padding:1px 8px;font-size:12px">${esc(s)}</span>`;
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Services internes de vos biens (restauration, etc.).</p>`
+      +apCard('', apTable(['Prestation','Bien','Date','· Qté','· Montant','Statut'], cmds.map(c=>`<tr><td style="padding:6px 8px">${esc(nomP[c.prestation_id]||'—')}</td><td style="padding:6px 8px">${esc(nomB[c.bien_id]||'—')}</td><td style="padding:6px 8px">${fdate(c.date)}${c.heure?' '+esc(c.heure):''}</td><td style="padding:6px 8px;text-align:right">${c.quantite||1}</td><td style="padding:6px 8px;text-align:right">${money(c.montant)}</td><td style="padding:6px 8px">${stBadge(c.statut)}</td></tr>`),'Aucune réservation de service interne.'));
     return;
   }
   if(tab==='stat'){
