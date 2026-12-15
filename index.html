@@ -6258,6 +6258,71 @@ async function renderCgAccesPartProp(){
   hostdiv.querySelectorAll(".cgaOff").forEach(b=>b.onclick=()=>setActif(b.dataset.id,false,"Lien désactivé"));
   hostdiv.querySelectorAll(".cgaOn").forEach(b=>b.onclick=()=>setActif(b.dataset.id,true,"Lien réactivé"));
   hostdiv.querySelectorAll(".cgaCopier").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.u);toast("Lien copié");}catch(e){$("#cgaErr").textContent="Copie impossible : sélectionnez le lien.";}});
+  renderCgDestinataires();
+}
+
+/* Destinataires d'alerte + armement WhatsApp (GREEN-API) */
+async function renderCgDestinataires(){
+  const host=document.createElement("div");host.id="cgDest";host.innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  $("#content").appendChild(host);
+  const [rd,rb,rp,rw]=await Promise.all([
+    sb.from("notif_destinataire").select("*").order("nom"),
+    sb.from("bien").select("id,nom").order("nom"),
+    sb.from("prestation").select("id,nom,categorie").eq("actif",true).order("nom"),
+    sb.from("reglage").select("valeur").eq("cle","whatsapp_actif").maybeSingle()
+  ]);
+  const dests=rd.data||[],biens=rb.data||[],prestas=rp.data||[];
+  const arme=!!(rw.data&&(rw.data.valeur===true||rw.data.valeur==="true"));
+  const cats=[...new Set(prestas.map(p=>p.categorie).filter(Boolean))].sort();
+  const bnom=id=>{const b=biens.find(x=>x.id===id);return b?b.nom:'';};
+  const pnom=id=>{const p=prestas.find(x=>x.id===id);return p?p.nom:'';};
+  const portee=d=>d.prestation_id?('Prestation : '+esc(pnom(d.prestation_id))):d.bien_id?('Bien : '+esc(bnom(d.bien_id))):d.categorie?('Catégorie : '+esc(d.categorie)):'Toutes les demandes';
+  const rows=dests.map(d=>`<tr><td><b>${esc(d.nom)}</b></td><td>${esc(d.tel||'—')}</td><td>${esc(d.canal)}</td><td>${portee(d)}</td><td style="text-align:center">${d.actif?'✅':'—'}</td><td><button class="btn o sm ndDel" data-id="${d.id}">Supprimer</button></td></tr>`).join('');
+  host.innerHTML=`
+   <div class="panel" style="margin-top:16px"><div class="phead"><h3>Alertes WhatsApp</h3></div>
+     <p class="phnote">Les demandes des voyageurs créent des alertes pour les destinataires ci-dessous. L'envoi WhatsApp est ${arme?'<b style="color:#2a7d2a">ARMÉ</b>':'<b style="color:#c0392b">DÉSARMÉ</b>'}. ${arme?'Les alertes partent réellement (envois facturés par GREEN-API).':'Aucun message ne part tant que ce n’est pas armé.'}</p>
+     <div style="padding:0 16px 12px"><button class="btn ${arme?'o':''}" id="waArm">${arme?'Désarmer les envois WhatsApp':'Armer les envois WhatsApp'}</button>
+       <button class="btn o" id="waTest" style="margin-left:8px">Envoyer un test…</button>
+       <span class="err" id="ndErr" style="margin-left:10px"></span></div></div>
+   <div class="panel"><div class="phead"><h3>Destinataires des alertes</h3></div>
+     <p class="phnote">Une demande peut prévenir plusieurs personnes (ex. la femme de ménage attitrée ET sa directrice, ou le boss ET le centre). « Toutes les demandes » = reçoit tout.</p>
+     <div style="padding:0 16px 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+       <label>Nom<br><input id="ndNom" placeholder="ex. Fatima (ménage)"></label>
+       <label>Numéro WhatsApp<br><input id="ndTel" placeholder="2126XXXXXXXX"></label>
+       <label>Canal<br><select id="ndCanal"><option value="whatsapp">WhatsApp</option><option value="app">Appli</option><option value="email">E-mail</option></select></label>
+       <label>Portée<br><select id="ndScope"><option value="tous">Toutes les demandes</option><option value="bien">Un bien</option><option value="presta">Une prestation</option><option value="cat">Une catégorie</option></select></label>
+       <span id="ndCibleWrap"></span>
+       <button class="btn" id="ndAdd">Ajouter</button></div>
+     ${dests.length?`<div style="overflow:auto"><table><thead><tr><th>Nom</th><th>Numéro</th><th>Canal</th><th>Portée</th><th style="text-align:center">Actif</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Aucun destinataire pour le moment.</div>'}</div>`;
+  const cibleWrap=host.querySelector("#ndCibleWrap");
+  const majCible=()=>{const s=host.querySelector("#ndScope").value;
+    if(s==='bien')cibleWrap.innerHTML='<label>Bien<br><select id="ndCible">'+biens.map(b=>`<option value="${b.id}">${esc(b.nom)}</option>`).join('')+'</select></label>';
+    else if(s==='presta')cibleWrap.innerHTML='<label>Prestation<br><select id="ndCible">'+prestas.map(p=>`<option value="${p.id}">${esc(p.nom)}</option>`).join('')+'</select></label>';
+    else if(s==='cat')cibleWrap.innerHTML='<label>Catégorie<br><select id="ndCible">'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')+'</select></label>';
+    else cibleWrap.innerHTML='';};
+  host.querySelector("#ndScope").onchange=majCible;majCible();
+  host.querySelector("#ndAdd").onclick=async()=>{$("#ndErr").textContent="";
+    const nom=host.querySelector("#ndNom").value.trim();if(!nom){$("#ndErr").textContent="Nom requis";return;}
+    const rec={tenant_id:state.tenant.id,nom,tel:host.querySelector("#ndTel").value.trim()||null,canal:host.querySelector("#ndCanal").value};
+    const s=host.querySelector("#ndScope").value;const ce=host.querySelector("#ndCible");const cv=ce?ce.value:null;
+    if(s==='bien')rec.bien_id=cv;else if(s==='presta')rec.prestation_id=cv;else if(s==='cat')rec.categorie=cv;
+    const {error}=await sb.from("notif_destinataire").insert(rec);
+    if(error){$("#ndErr").textContent=error.message;return;}toast("Destinataire ajouté");renderCgLiens();};
+  host.querySelectorAll(".ndDel").forEach(b=>b.onclick=async()=>{$("#ndErr").textContent="";
+    const {error}=await sb.from("notif_destinataire").delete().eq("id",b.dataset.id);
+    if(error){$("#ndErr").textContent=error.message;return;}toast("Destinataire supprimé");renderCgLiens();});
+  host.querySelector("#waArm").onclick=async()=>{$("#ndErr").textContent="";
+    const next=!arme;
+    if(next&&!confirm("Armer les envois WhatsApp ? Les alertes partiront réellement et seront facturées par GREEN-API."))return;
+    const e=await reglSet("whatsapp_actif",next);if(e){$("#ndErr").textContent=e.message;return;}
+    toast(next?"Envois WhatsApp armés":"Envois WhatsApp désarmés");renderCgLiens();};
+  host.querySelector("#waTest").onclick=async()=>{$("#ndErr").textContent="";
+    const tel=prompt("Numéro WhatsApp pour le test (format international, ex. 2126XXXXXXXX) :");if(!tel)return;
+    const {error}=await sb.from("notif_envoi").insert({tenant_id:state.tenant.id,canal:"whatsapp",tel:tel.trim(),message:"Test DPM Conciergerie — ceci est un message de test.",statut:"a_envoyer"});
+    if(error){$("#ndErr").textContent=error.message;return;}
+    try{const r=await fetch("https://eztwwzzjzwmhfzmcafyu.supabase.co/functions/v1/envoyer-whatsapp",{method:"POST",headers:{apikey:"sb_publishable_v8lL0wuTAC7uHpuNuzE8WQ_O8vIOgg4",Authorization:"Bearer sb_publishable_v8lL0wuTAC7uHpuNuzE8WQ_O8vIOgg4"}});const j=await r.json();
+      toast(j.sent?("Test envoyé ("+j.sent+")"):(j.skipped?"Désarmé — arme d'abord les envois":"Aucun envoi ("+(j.errors||0)+" err.)"));
+    }catch(e){$("#ndErr").textContent="Appel fonction impossible : "+e.message;}};
 }
 
 async function renderCgComptes(){
