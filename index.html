@@ -6537,8 +6537,11 @@ async function cgApVoyageur(tab,fid,body){
   if(tab==='cat'){
     let cat=null; try{ const {data}=await sb.rpc('upsells_catalogue',{p_bien_id:resa.bien_id}); cat=data; }catch(e){}
     const prestas=(cat&&cat.prestations)||[];
-    const rows=prestas.map(p=>{const prix=p.remise_pct>0&&p.prix_logement_promo!=null?p.prix_logement_promo:(p.prix_logement!=null?p.prix_logement:p.prix_exterieur);return `<tr><td style="padding:6px 8px">${p.icone||'✨'} <b>${esc(p.nom)}</b><div style="font-size:11px;color:#888">${esc(p.categorie||'')}</div></td><td style="padding:6px 8px;text-align:right">${prix!=null?money(prix):''}${p.remise_pct>0?' <span style="color:#C9A227;font-weight:700;font-size:11px">-'+p.remise_pct+'%</span>':''}</td></tr>`;});
-    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Les prestations proposées pour votre logement.</p>`+apCard('', apTable(['Prestation','· Prix'],rows,'Aucune prestation proposée pour ce bien.'));
+    const rows=prestas.map(p=>{const prix=p.remise_pct>0&&p.prix_logement_promo!=null?p.prix_logement_promo:(p.prix_logement!=null?p.prix_logement:p.prix_exterieur);
+      const hor=(p.horaires&&typeof p.horaires==='object'&&typeof cgHorResume==='function')?cgHorResume(p.horaires):'';
+      const dur=p.duree?(' · '+cgDuree(p.duree)):'';
+      return `<tr><td style="padding:6px 8px">${p.icone||'✨'} <b>${esc(p.nom)}</b><div style="font-size:11px;color:#888">${esc(p.categorie||'')}</div>${hor?`<div style="font-size:11px;color:#14352A;margin-top:2px">🕒 ${esc(hor)}${dur}</div>`:''}</td><td style="padding:6px 8px;text-align:right">${prix!=null?money(prix):''}${p.remise_pct>0?' <span style="color:#C9A227;font-weight:700;font-size:11px">-'+p.remise_pct+'%</span>':''}</td></tr>`;});
+    body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Les prestations proposées pour votre logement. Les créneaux affichés viennent du planning du partenaire.</p>`+apCard('', apTable(['Prestation','· Prix'],rows,'Aucune prestation proposée pour ce bien.'));
     return;
   }
   if(tab==='dem'){
