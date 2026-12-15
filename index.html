@@ -4331,8 +4331,9 @@ async function envoyerWhatsApp(phone, message, opts={}){
   const chatId=num+"@c.us";
   const r=await callGreenApi("sendMessage",{chatId, message});
   /* Log dans la table message si tenantId dispo */
-  if(typeof currentTenant!=='undefined'&&currentTenant&&r.idMessage){
-    sb.from("message").insert({tenant_id:currentTenant,nom:opts.nom||"Voyageur",canal:"whatsapp",sens:"sortant",sujet:opts.sujet||"",corps:message,reservation_id:opts.reservationId||null,cree_le:new Date().toISOString()}).then(()=>{});
+  const _tid=(typeof state!=='undefined'&&state&&state.tenant)?state.tenant.id:null;
+  if(_tid&&r&&r.idMessage){
+    sb.from("message").insert({tenant_id:_tid,canal:"whatsapp",sens:"sortant",corps:message,statut:"envoye",reservation_id:opts.reservationId||null,voyageur_id:opts.voyageurId||null,source_id:'wa_out_'+r.idMessage,envoye_le:new Date().toISOString(),destinataire:'voyageur'}).then(()=>{});
   }
   return r;
 }
@@ -4350,7 +4351,7 @@ async function pollWhatsAppIncoming(){
   _waPolling=true;
   try{
     const v=await reglGet("whatsapp");
-    if(!v||!v.idInstance||!v.apiTokenInstance){_waPolling=false;return;}
+    if(!v||!v.idInstance||!v.apiTokenInstance||v.actif===false){_waPolling=false;return;}
     const baseUrl=v.apiUrl||`https://${v.idInstance.toString().slice(0,4)}.api.greenapi.com`;
     /* Récupérer jusqu'à 10 notifications en file d'attente */
     for(let i=0;i<10;i++){
@@ -4374,24 +4375,25 @@ async function pollWhatsAppIncoming(){
         else texte='['+(md.typeMessage||'message')+']';
         const nom=bd.senderData?.senderName||phone;
         /* Chercher une réservation liée au numéro */
-        let resaId=null;
+        let resaId=null, voyId=null;
         if(phone&&state.tenant){
           const last9=phone.slice(-9);
-          const {data:voys}=await sb.from("voyageur").select("id,telephone").eq("tenant_id",state.tenant.id);
-          const match=(voys||[]).find(v=>(v.telephone||'').replace(/[\s+\-()]/g,'').endsWith(last9));
-          if(match){
+          const {data:voys}=await sb.from("voyageur").select("id,tel,whatsapp").eq("tenant_id",state.tenant.id);
+          const _nm=s=>(s||'').replace(/[\s+\-()]/g,'');
+          const match=(voys||[]).find(v=>_nm(v.tel).endsWith(last9)||_nm(v.whatsapp).endsWith(last9));
+          if(match){voyId=match.id;
             const {data:resas}=await sb.from("reservation").select("id").eq("voyageur_id",match.id).order("cree_le",{ascending:false}).limit(1);
             if(resas?.length)resaId=resas[0].id;
           }
         }
         /* Vérifier qu'on n'a pas déjà ce message (par idMessage) */
         const msgId=bd.idMessage;
-        const {data:exist}=await sb.from("message").select("id").eq("tenant_id",state.tenant.id).eq("canal","whatsapp").eq("sens","entrant").contains("meta",{whatsapp_msg_id:msgId}).limit(1);
+        const {data:exist}=await sb.from("message").select("id").eq("tenant_id",state.tenant.id).eq("source_id",'wa_'+msgId).limit(1);
         if(!exist?.length){
           await sb.from("message").insert({
-            tenant_id:state.tenant.id,nom,canal:"whatsapp",sens:"entrant",sujet:"",corps:texte,
-            reservation_id:resaId,statut:"recu",cree_le:new Date().toISOString(),
-            meta:{whatsapp_msg_id:msgId,phone,type:md.typeMessage}
+            tenant_id:state.tenant.id,canal:"whatsapp",sens:"entrant",corps:texte,
+            reservation_id:resaId,voyageur_id:voyId,statut:"recu",cree_le:new Date().toISOString(),
+            source_id:'wa_'+msgId,destinataire:'voyageur'
           });
           creerNotif('info','WhatsApp de '+nom,texte.substring(0,80),'messages');
           /* --- IA AUTO-REPONSE WHATSAPP --- */
@@ -4401,7 +4403,7 @@ async function pollWhatsAppIncoming(){
               /* Construire le contexte du bien/séjour */
               let ctx='';
               if(resaId){
-                const {data:resa}=await sb.from("reservation").select("*,bien(nom,parametres),voyageur(prenom,nom)").eq("id",resaId).maybeSingle();
+                const {data:resa}=await sb.from("reservation").select("*,bien(nom,parametres),voyageur(nom)").eq("id",resaId).maybeSingle();
                 if(resa){
                   const b=resa.bien||{},pm=b.parametres||{};
                   ctx=`Bien : ${b.nom||''}. Check-in : ${pm.heure_checkin||'15h'}. Check-out : ${pm.heure_checkout||'11h'}. WiFi : ${pm.wifi_nom||''} / ${pm.wifi_mdp||''}. Arrivée voyageur : ${resa.arrivee||''}. Départ : ${resa.depart||''}.`;
@@ -4411,14 +4413,14 @@ async function pollWhatsAppIncoming(){
               if(iaRes.reply&&!iaRes.error){
                 if(iaCfg.auto==='auto'){
                   /* Envoyer directement par WhatsApp */
-                  await envoyerWhatsApp(phone,iaRes.reply,{nom:'IA DPM',reservationId:resaId});
+                  await envoyerWhatsApp(phone,iaRes.reply,{reservationId:resaId,voyageurId:voyId});
                   console.log('[IA-WA] Réponse auto envoyée à',phone);
                 } else {
                   /* Créer un brouillon */
                   await sb.from("message").insert({
-                    tenant_id:state.tenant.id,nom:'IA (brouillon)',canal:"whatsapp",sens:"sortant",
-                    sujet:"Réponse IA",corps:iaRes.reply,reservation_id:resaId,statut:"brouillon",
-                    cree_le:new Date().toISOString()
+                    tenant_id:state.tenant.id,canal:"whatsapp",sens:"sortant",
+                    corps:iaRes.reply,reservation_id:resaId,voyageur_id:voyId,statut:"brouillon",
+                    cree_le:new Date().toISOString(),destinataire:'voyageur'
                   });
                   creerNotif('info','Brouillon IA prêt','Réponse IA générée pour '+nom,'messages');
                 }
