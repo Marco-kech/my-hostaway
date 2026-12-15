@@ -1493,7 +1493,10 @@ async function renderInbox(){
   const estArchive=key=>{const d=arch[key];if(!d)return false;const li=lastInOf(key);return !(li&&li.cree_le>d);};
   const estNonLu=key=>{const li=lastInOf(key),lo=lastOutOf(key);return !!(li&&(!lo||lo.cree_le<li.cree_le));};
   const filIbx=state.ibxFil||'';
-  const keysVis=keys.filter(key=>filIbx==='archive'?estArchive(key):(!estArchive(key)&&(filIbx!=='nonlu'||estNonLu(key))&&(filIbx!=='brouillon'||groups[key].some(m=>m.statut==='brouillon'))));
+  const bienOf=key=>{ if(key.startsWith('r:')){const r=findResa(key.slice(2));return r?r.bien_id:null;} if(key.startsWith('v:')){const vid=key.slice(2);const r=resas.filter(x=>x.voyageur_id===vid).sort((a,b)=>String(b.cree_le||'').localeCompare(String(a.cree_le||'')))[0];return r?r.bien_id:null;} return null; };
+  const filBien=state.ibxBienFil||'';
+  const CANAL_TAG={airbnb:'Airbnb',booking:'Booking',vrbo:'VRBO',whatsapp:'WhatsApp',email:'E-mail',sms:'SMS',interne:'Note',direct:'Direct',plateforme:'OTA',autre:'Autre'};
+  const keysVis=keys.filter(key=>(filIbx==='archive'?estArchive(key):(!estArchive(key)&&(filIbx!=='nonlu'||estNonLu(key))&&(filIbx!=='brouillon'||groups[key].some(m=>m.statut==='brouillon'))))&&(!filBien||bienOf(key)===filBien));
   if(!state.inboxSel||!keysVis.includes(state.inboxSel)) state.inboxSel=keysVis[0]||null;
   const titleFor=key=>{if(key==='autre')return 'Sans réservation';if(key.startsWith('r:'))return refName('reservation',key.slice(2));if(key.startsWith('v:')){const v=findVoy(key.slice(2));return v?v.nom:'Voyageur';}return key;};
   /* Compteurs inbox enrichie */
@@ -1501,6 +1504,7 @@ async function renderInbox(){
   const now=Date.now();
   keys.filter(k=>!estArchive(k)).forEach(k=>{if(estNonLu(k)){totalNonLu++;if(now-new Date(lastInOf(k).cree_le).getTime()>24*3600000)totalUrgent++;}});
   const list=keysVis.map(key=>{const arr=groups[key],last=arr[arr.length-1],on=key===state.inboxSel;
+    const canaux=[...new Set(arr.map(m=>m.canal).filter(Boolean))];
     /* Non lu = dernier message entrant sans réponse sortante après */
     const lastIn=arr.filter(m=>m.sens==='entrant').pop();
     const lastOut=arr.filter(m=>m.sens==='sortant').pop();
@@ -1510,6 +1514,7 @@ async function renderInbox(){
     const badge=urgent?'<span style="background:#e74c3c;color:#fff;font-size:9px;padding:1px 5px;border-radius:8px;margin-left:4px">URGENT</span>':(nonLu?'<span style="background:var(--dpm-or,#C9A227);color:#fff;font-size:9px;padding:1px 5px;border-radius:8px;margin-left:4px">NEW</span>':'');
     return `<div class="ibx-item" data-key="${esc(key)}" style="padding:10px 12px;border-bottom:1px solid var(--line,#eee);cursor:pointer;${on?'background:rgba(201,162,74,.12)':''}${urgent?';border-left:3px solid #e74c3c':''}">
       <div style="display:flex;justify-content:space-between;gap:6px"><strong style="font-size:13px">${esc(titleFor(key))}${badge}</strong><span class="muted" style="font-size:11px">${fdate(last.cree_le)}</span></div>
+      <div style="display:flex;gap:3px;margin:3px 0;flex-wrap:wrap">${canaux.map(c=>`<span style="font-size:9px;padding:1px 6px;border-radius:8px;background:${c==='whatsapp'?'rgba(37,211,102,.14)':'var(--gold-soft,#FBFAF6)'};border:1px solid ${c==='whatsapp'?'#25D366':'var(--line,#ddd)'};color:#555">${esc(CANAL_TAG[c]||c)}</span>`).join('')}</div>
       <div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((last.corps||'').slice(0,50))}</div></div>`;}).join("")||'<div class="empty" style="padding:16px">Aucune conversation.</div>';
   /* Badge dans le menu latéral */
   const inboxMenuEl=document.querySelector('#nav [data-rk="inbox"]');
@@ -1593,6 +1598,7 @@ async function renderInbox(){
             <button class="btn o sm ibx-fil ${state.ibxFil==='brouillon'?'on':''}" data-fil="brouillon" style="font-size:11px;flex:1">Brouillons</button>
             <button class="btn o sm ibx-fil ${state.ibxFil==='archive'?'on':''}" data-fil="archive" style="font-size:11px;flex:1">Archivés</button>
           </div>
+          <select id="ibxBienFil" style="width:100%;font-size:11px;margin-top:6px;padding:4px 6px;border-radius:8px"><option value="">Tous les biens</option>${(state.opts.bien||[]).filter(b=>b.type_unite!=='enfant').map(b=>`<option value="${b.id}" ${filBien===b.id?'selected':''}>${esc(b.nom||'')}</option>`).join('')}</select>
         </div>
         <div id="ibxListInner">${list}</div>
       </div>
@@ -1600,6 +1606,7 @@ async function renderInbox(){
       <div style="border-left:1px solid var(--line,#eee);overflow:auto;max-height:70vh">${resume}</div></div></div>`;
   document.querySelectorAll('.ibx-item').forEach(el=>el.onclick=()=>{state.inboxSel=el.dataset.key;renderInbox();});
   document.querySelectorAll('.ibx-fil').forEach(b=>{if(b.classList.contains('on')){b.style.fontWeight='700';b.style.borderColor='var(--gold)';}b.onclick=()=>{state.ibxFil=b.dataset.fil||'';renderInbox();};});
+  const ibxBF=document.getElementById('ibxBienFil'); if(ibxBF) ibxBF.onchange=()=>{state.ibxBienFil=ibxBF.value;state.inboxSel=null;renderInbox();};
   document.querySelectorAll('.ibx-tab').forEach(b=>b.onclick=()=>{state.ibxTab=b.dataset.tab;renderInbox();});
   const ibxAr=document.getElementById('ibxArch');
   if(ibxAr) ibxAr.onclick=async()=>{const a={...arch};const etait=estArchive(sel);if(etait)delete a[sel];else a[sel]=new Date().toISOString();ibxAr.disabled=true;const e=await reglSet('inbox_archives',a);if(e){toast('Erreur : '+e.message);ibxAr.disabled=false;return;}toast(etait?'Conversation remise dans la boîte':'Conversation archivée');renderInbox();};
@@ -1772,6 +1779,9 @@ async function renderSyncAuto(){
   await loadOpts("bien");
   const cfg=await reglGet('beds24_sync_cfg');
   const cronOn = cfg.cron!==false; /* activé par défaut */
+  const waCfg=await reglGet('whatsapp');
+  const waConfigured=!!(waCfg.idInstance&&waCfg.apiTokenInstance);
+  const waOn=waConfigured&&waCfg.actif!==false;
   const biens=(state.opts.bien||[]).filter(b=>b.type_unite!=='enfant');
   const bienRows=biens.map(b=>{
     const on=((b.parametres||{}).sync_messages)!==false;
@@ -1787,6 +1797,12 @@ async function renderSyncAuto(){
       <label style="position:relative;cursor:pointer"><input type="checkbox" id="saCron" ${cronOn?'checked':''} style="width:20px;height:20px;cursor:pointer"></label>
       <div><strong>Synchro de fond (toutes les 2 min)</strong>
         <div class="muted" style="font-size:12px;margin-top:3px"><strong>Activée</strong> : réservations et messages rentrent même app fermée (le badge de l'inbox s'allume tout seul).<br><strong>Désactivée</strong> : ils ne rentrent que quand tu es dans l'app. Coche/décoche pour comparer le mode live et le relais automatique.</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line,#eee);border-radius:10px;margin:14px 0">
+      <label style="position:relative;cursor:pointer"><input type="checkbox" id="saWa" ${waOn?'checked':''} ${waConfigured?'':'disabled'} style="width:20px;height:20px;cursor:pointer"></label>
+      <div><strong>Messagerie WhatsApp (Green API)</strong>
+        <div class="muted" style="font-size:12px;margin-top:3px">${waConfigured?"Réception et envoi des WhatsApp des voyageurs dans l'inbox. Numéro unique, partagé entre tous les biens (le rattachement à un bien se fait via le voyageur). Décoche pour suspendre.":"WhatsApp n'est pas configuré. Renseigne l'instance Green API dans les réglages WhatsApp pour l'activer."}</div>
       </div>
     </div>
     <h4 style="margin:18px 0 4px">Messages par bien</h4>
@@ -1806,6 +1822,14 @@ async function renderSyncAuto(){
     if(err){toast('Erreur : '+err.message);e.target.checked=!e.target.checked;return;}
     cfg.cron=e.target.checked;
     toast(e.target.checked?'Synchro de fond activée':'Synchro de fond désactivée');
+  };
+  const saWa=document.getElementById('saWa');
+  if(saWa) saWa.onchange=async(e)=>{
+    const v={...waCfg,actif:e.target.checked};
+    const err=await reglSet('whatsapp',v);
+    if(err){toast('Erreur : '+err.message);e.target.checked=!e.target.checked;return;}
+    waCfg.actif=e.target.checked;
+    toast(e.target.checked?'WhatsApp activé':'WhatsApp suspendu');
   };
   document.querySelectorAll('.sa-bien').forEach(cb=>cb.onchange=async()=>{
     const id=cb.dataset.id, b=(state.opts.bien||[]).find(x=>x.id===id); if(!b)return;
