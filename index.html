@@ -6203,6 +6203,61 @@ async function renderCgLiens(){
   document.querySelectorAll(".cglOff").forEach(b=>b.onclick=()=>maj(b.dataset.id,null,"Lien voyageur désactivé"));
   document.querySelectorAll(".cglCopier").forEach(b=>b.onclick=async()=>{
     try{await navigator.clipboard.writeText(b.dataset.u);toast("Lien copié");}catch(e){$("#cglErr").textContent="Copie impossible : sélectionnez le lien et copiez-le.";}});
+  renderCgAccesPartProp();
+}
+
+/* Liens dédiés partenaires & propriétaires (table acces_lien + page espace.html) */
+async function renderCgAccesPartProp(){
+  const hostdiv=document.createElement("div");hostdiv.id="cgAccesPP";hostdiv.innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  $("#content").appendChild(hostdiv);
+  const [rp,ro,rl]=await Promise.all([
+    sb.from("partenaire").select("id,nom,categorie").eq("actif",true).order("nom"),
+    sb.from("proprietaire").select("id,nom").order("nom"),
+    sb.from("acces_lien").select("id,role,cible_id,niveau,libelle,actif")]);
+  if(rp.error||ro.error||rl.error){hostdiv.innerHTML=`<div class="panel"><div class="empty">Erreur accès : ${esc((rp.error||ro.error||rl.error).message)}</div></div>`;return;}
+  const parts=rp.data||[],props=ro.data||[],liens=rl.data||[];
+  const base=location.origin+location.pathname.replace(/[^/]*$/,"")+"espace.html?t=";
+  const liensDe=(role,cid)=>liens.filter(l=>l.role===role&&l.cible_id===cid);
+  const lienLigne=(l)=>{
+    const url=base+l.id;const badge=l.niveau==='planning'?'<span class="pill" style="background:#eef3f0">planning</span>':'<span class="pill" style="background:#fdf6e3;color:#7a5b00">complet</span>';
+    if(!l.actif)return `<div style="display:flex;gap:6px;align-items:center;opacity:.55;margin-top:4px"><span>${esc(l.libelle||'')} ${badge} — désactivé</span><button class="btn o sm cgaOn" data-id="${l.id}">Réactiver</button></div>`;
+    return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><b style="font-size:12px">${esc(l.libelle||'')}</b> ${badge}
+      <input readonly value="${esc(url)}" style="font-size:12px;min-width:200px;flex:1" onclick="this.select()">
+      <button class="btn o sm cgaCopier" data-u="${esc(url)}">Copier</button>
+      <a class="btn o sm" href="${esc(url)}" target="_blank" rel="noopener">Ouvrir</a>
+      <button class="btn o sm cgaOff" data-id="${l.id}">Désactiver</button></div>`;};
+  const ligneP=(p)=>{const ll=liensDe('partenaire',p.id);
+    return `<tr><td><b>${esc(p.nom)}</b>${p.categorie?`<div class="muted" style="font-size:11px">${esc(p.categorie)}</div>`:''}</td>
+      <td><button class="btn o sm" style="margin-bottom:4px" onclick="cgApercuEspace('partenaire','${p.id}')">👁 Voir son espace</button>
+      ${ll.map(lienLigne).join("")||'<div class="muted" style="font-size:12px">Aucun lien</div>'}
+      <div style="margin-top:6px;display:flex;gap:6px"><button class="btn sm cgaGen" data-id="${p.id}" data-niv="complet" data-lib="Boss">+ Lien boss (complet)</button>
+      <button class="btn o sm cgaGen" data-id="${p.id}" data-niv="planning" data-lib="Employé">+ Lien employé (planning)</button></div></td></tr>`;};
+  const ligneO=(o)=>{const ll=liensDe('proprietaire',o.id);
+    return `<tr><td><b>${esc(o.nom)}</b></td>
+      <td><button class="btn o sm" style="margin-bottom:4px" onclick="cgApercuEspace('proprietaire','${o.id}')">👁 Voir son espace</button>
+      ${ll.map(lienLigne).join("")||'<div class="muted" style="font-size:12px">Aucun lien</div>'}
+      <div style="margin-top:6px"><button class="btn sm cgaGen" data-id="${o.id}" data-niv="complet" data-lib="Propriétaire" data-role="proprietaire">+ Créer le lien</button></div></td></tr>`;};
+  hostdiv.innerHTML=`
+    <div class="panel" style="margin-top:16px"><div class="phead"><h3>Liens partenaires</h3></div>
+      <p class="phnote">Chaque partenaire accède à son espace par un lien, sans compte. <b>Boss (complet)</b> : planning, réservations, tarifs et revenus. <b>Employé (planning)</b> : uniquement le planning, sans aucun tarif ni chiffre (filtré côté serveur). Un partenaire peut avoir plusieurs liens. « Désactiver » coupe le lien immédiatement.</p>
+      <span class="err" id="cgaErr" style="display:block;padding:0 16px"></span>
+      ${parts.length?`<div style="overflow:auto"><table><thead><tr><th>Partenaire</th><th>Accès & liens</th></tr></thead><tbody>${parts.map(ligneP).join("")}</tbody></table></div>`:'<div class="empty">Aucun partenaire actif.</div>'}</div>
+    <div class="panel" style="margin-top:16px"><div class="phead"><h3>Liens propriétaires</h3></div>
+      <p class="phnote">Chaque propriétaire accède à son espace par un lien, sans compte : ses biens, ses réservations de services et ses revenus.</p>
+      ${props.length?`<div style="overflow:auto"><table><thead><tr><th>Propriétaire</th><th>Accès & liens</th></tr></thead><tbody>${props.map(ligneO).join("")}</tbody></table></div>`:'<div class="empty">Aucun propriétaire.</div>'}</div>`;
+  const setActif=async(id,val,msg)=>{$("#cgaErr").textContent="";
+    const {data,error}=await sb.from("acces_lien").update({actif:val}).eq("id",id).select("id");
+    if(error){$("#cgaErr").textContent=error.message;return;}
+    if(!data||!data.length){$("#cgaErr").textContent="Modification refusée.";return;}
+    toast(msg);renderCgLiens();};
+  hostdiv.querySelectorAll(".cgaGen").forEach(b=>b.onclick=async()=>{$("#cgaErr").textContent="";
+    const role=b.dataset.role||'partenaire';
+    const {error}=await sb.from("acces_lien").insert({tenant_id:state.tenant.id,role,cible_id:b.dataset.id,niveau:b.dataset.niv,libelle:b.dataset.lib});
+    if(error){$("#cgaErr").textContent=error.message;return;}
+    toast("Lien créé");renderCgLiens();});
+  hostdiv.querySelectorAll(".cgaOff").forEach(b=>b.onclick=()=>setActif(b.dataset.id,false,"Lien désactivé"));
+  hostdiv.querySelectorAll(".cgaOn").forEach(b=>b.onclick=()=>setActif(b.dataset.id,true,"Lien réactivé"));
+  hostdiv.querySelectorAll(".cgaCopier").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.u);toast("Lien copié");}catch(e){$("#cgaErr").textContent="Copie impossible : sélectionnez le lien.";}});
 }
 
 async function renderCgComptes(){

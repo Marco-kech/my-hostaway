@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mon espace — DPM Conciergerie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--vert:#14352A;--or:#C9A227;--creme:#FBFAF6;--ligne:#e7e2d6;--gris:#6b6b6b;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--creme);color:#222;line-height:1.45}
+  header{background:var(--vert);color:#fff;padding:18px 20px;display:flex;align-items:center;gap:12px}
+  header .logo{font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:700;color:var(--or)}
+  header .who{font-size:13px;opacity:.85;margin-left:auto;text-align:right}
+  .wrap{max-width:860px;margin:0 auto;padding:16px}
+  h1{font-family:'Cormorant Garamond',serif;font-size:26px;margin:4px 0 2px;color:var(--vert)}
+  .sub{color:var(--gris);font-size:13px;margin-bottom:14px}
+  .ro{display:inline-block;background:#fff3cd;color:#7a5b00;border:1px solid #e9d27a;border-radius:999px;font-size:11px;padding:2px 10px;margin-left:8px;vertical-align:middle}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:2px solid var(--ligne);margin:10px 0 16px}
+  .tab{padding:8px 14px;cursor:pointer;border:none;background:none;font-size:14px;color:var(--gris);border-bottom:2px solid transparent;margin-bottom:-2px}
+  .tab.on{color:var(--vert);font-weight:700;border-bottom-color:var(--or)}
+  .card{background:#fff;border:1px solid var(--ligne);border-radius:12px;padding:16px;margin-bottom:14px}
+  .card h3{margin:0 0 10px;font-size:15px;color:var(--vert)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--ligne);vertical-align:top}
+  th{color:var(--gris);font-weight:600;font-size:12px}
+  .r{text-align:right}
+  .muted{color:var(--gris);font-size:12px}
+  .kpi{display:flex;gap:12px;flex-wrap:wrap}
+  .kpi .b{flex:1;min-width:130px;background:var(--vert);color:#fff;border-radius:12px;padding:14px}
+  .kpi .b .v{font-size:22px;font-weight:700;color:var(--or)}
+  .kpi .b .l{font-size:12px;opacity:.85}
+  .creneaux{color:var(--vert);font-size:12px;margin-top:3px}
+  .err{max-width:460px;margin:60px auto;text-align:center;background:#fff;border:1px solid var(--ligne);border-radius:12px;padding:28px}
+  .err .big{font-size:40px}
+  .foot{text-align:center;color:var(--gris);font-size:11px;padding:20px}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eef3f0;color:var(--vert)}
+</style>
+</head>
+<body>
+<div id="app"><div class="foot">Chargement…</div></div>
+
+<script>
+const SB_URL="https://eztwwzzjzwmhfzmcafyu.supabase.co";
+const SB_KEY="sb_publishable_v8lL0wuTAC7uHpuNuzE8WQ_O8vIOgg4";
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>(n==null||n==='')?'':new Intl.NumberFormat('fr-FR',{style:'currency',currency:'MAD',maximumFractionDigits:0}).format(Number(n));
+const J={lun:'Lun',mar:'Mar',mer:'Mer',jeu:'Jeu',ven:'Ven',sam:'Sam',dim:'Dim'};
+const ORDRE=['lun','mar','mer','jeu','ven','sam','dim'];
+function dureeTxt(min){min=Number(min)||0;if(!min)return'';const h=Math.floor(min/60),m=min%60;return (h?h+'h':'')+(m?(h?'':'')+m+(h?'':'min'):(h?'':''))||h+'h';}
+// Résumé horaires compact (reflète le planning du partenaire)
+function horResume(h){
+  if(!h||typeof h!=='object')return'';
+  if(h.mode==='libre'||!h.mode)return h.resume||'';
+  const jours=h.jours||{};const parts=[];
+  for(const d of ORDRE){const j=jours[d];if(!j)continue;
+    if(Array.isArray(j.departs)&&j.departs.length){parts.push(J[d]+' '+j.departs.map(x=>x.h+(x.duree?'·'+dureeTxt(x.duree):'')).join(', '));}
+    else if(Array.isArray(j.plages)&&j.plages.length){parts.push(J[d]+' '+j.plages.map(p=>p.deb+'–'+p.fin).join(', '));}
+  }
+  return parts.join(' · ');
+}
+async function rpc(fn,args){
+  const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.json();
+}
+function tok(){const u=new URL(location.href);return u.searchParams.get('t')||u.searchParams.get('token')||(location.hash.match(/t=([0-9a-f-]+)/i)||[])[1];}
+function erreur(msg){document.getElementById('app').innerHTML='<div class="err"><div class="big">🔒</div><h1>Accès indisponible</h1><p class="muted">'+esc(msg)+'</p></div>';}
+
+let DATA=null, TAB=0;
+function head(titre,sousTitre){
+  return '<header><span class="logo">DPM</span><div style="font-size:13px">Conciergerie</div><div class="who">'+esc(sousTitre||'')+'</div></header>';
+}
+function tabsBar(labels){
+  return '<div class="tabs">'+labels.map((l,i)=>'<button class="tab'+(i===TAB?' on':'')+'" onclick="TAB='+i+';render()">'+esc(l)+'</button>').join('')+'</div>';
+}
+function tbl(cols,rows,vide){
+  if(!rows.length)return '<p class="muted">'+esc(vide||'Rien à afficher.')+'</p>';
+  return '<table><thead><tr>'+cols.map(c=>'<th class="'+(c.r?'r':'')+'">'+esc(c.t)+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map(row=>'<tr>'+cols.map(c=>'<td class="'+(c.r?'r':'')+'">'+(c.html?c.html(row):esc(row[c.k]==null?'':row[c.k]))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+
+function render(){
+  const d=DATA;const app=document.getElementById('app');
+  if(d.role==='partenaire')return renderPart(d,app);
+  if(d.role==='proprietaire')return renderProp(d,app);
+  if(d.role==='voyageur')return renderVoy(d,app);
+  erreur('Rôle inconnu.');
+}
+
+function renderPart(d,app){
+  const f=d.fiche||{};const fin=d.voit_finances;
+  const onglets=fin?['Fiche','Mes prestations','Réservations','Revenus']:['Fiche','Mes prestations (planning)','Réservations'];
+  let body='';
+  if(TAB===0){
+    body='<div class="card"><h3>Ma fiche</h3><table><tbody>'+
+      [['Nom',f.nom],['Catégorie',f.categorie],['Contact',f.contact],['Ville',f.ville],['Téléphone',f.tel],['E-mail',f.email],['Site',f.site],['ICE',f.ice]]
+      .filter(x=>x[1]).map(x=>'<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>';
+  } else if(TAB===1){
+    const cols=[{t:'Prestation',html:r=>'<b>'+esc(r.nom)+'</b>'+(horResume(r.horaires)?'<div class="creneaux">🕒 '+esc(horResume(r.horaires))+(r.duree?' · '+dureeTxt(r.duree):'')+'</div>':'')},
+      {t:'Lieu',html:r=>[r.au_logement?'Au logement':'',r.a_l_exterieur?'À l\'extérieur':''].filter(Boolean).join(' / ')}];
+    if(fin){cols.push({t:'Prix logement',r:1,html:r=>money(r.prix_public_logement!=null?r.prix_public_logement:r.prix_logement)});
+            cols.push({t:'Net partenaire',r:1,html:r=>money(r.net_partenaire)});}
+    body='<div class="card"><h3>Mes prestations'+(fin?'':' — planning')+'</h3>'+tbl(cols,d.prestations||[],'Aucune prestation.')+
+      (fin?'':'<p class="muted" style="margin-top:8px">Accès planning : les tarifs ne sont pas affichés.</p>')+'</div>';
+  } else if(TAB===2){
+    const cols=[{t:'Date',k:'date'},{t:'Heure',k:'heure'},{t:'Prestation',k:'prestation'},{t:'Qté',k:'quantite'},{t:'Lieu',k:'lieu'},{t:'Statut',html:r=>'<span class="pill">'+esc(r.statut||'')+'</span>'}];
+    if(fin)cols.push({t:'Reversement',r:1,html:r=>money(r.reversement)});
+    body='<div class="card"><h3>Réservations</h3>'+tbl(cols,d.reservations||[],'Aucune réservation.')+'</div>';
+  } else if(TAB===3&&fin){
+    const rv=d.revenus||{};
+    body='<div class="kpi"><div class="b"><div class="v">'+money(rv.total_reverse)+'</div><div class="l">Total reversé</div></div>'+
+      '<div class="b"><div class="v">'+(rv.nb_commandes||0)+'</div><div class="l">Prestations commandées</div></div></div>';
+  }
+  app.innerHTML=head('',f.nom||'Partenaire')+'<div class="wrap"><h1>Espace partenaire<span class="ro">lecture seule</span></h1>'+
+    '<div class="sub">'+esc(f.nom||'')+(fin?' · accès complet':' · accès planning (employé)')+'</div>'+tabsBar(onglets)+body+'</div>'+
+    '<div class="foot">DPM Conciergerie — Marrakech</div>';
+}
+
+function renderProp(d,app){
+  const f=d.fiche||{};const rv=d.revenus||{};
+  const onglets=['Mes biens','Réservations','Revenus','Ma fiche'];
+  let body='';
+  if(TAB===0){
+    const cols=[{t:'Bien',html:r=>'<b>'+esc(r.nom)+'</b>'+(r.ville?'<div class="muted">'+esc(r.ville)+'</div>':'')},{t:'Adresse',k:'adresse'},{t:'Capacité',k:'capacite'},{t:'Prix/nuit',r:1,html:r=>money(r.prix_nuit_base)}];
+    body='<div class="card"><h3>Mes biens</h3>'+tbl(cols,d.biens||[],'Aucun bien.')+'</div>';
+  } else if(TAB===1){
+    const cols=[{t:'Date',k:'date'},{t:'Bien',k:'bien'},{t:'Prestation',k:'prestation'},{t:'Statut',html:r=>'<span class="pill">'+esc(r.statut||'')+'</span>'},{t:'Ma part',r:1,html:r=>money(r.part_proprietaire)}];
+    body='<div class="card"><h3>Réservations (services)</h3>'+tbl(cols,d.reservations||[],'Aucune réservation.')+'</div>';
+  } else if(TAB===2){
+    body='<div class="kpi"><div class="b"><div class="v">'+money(rv.location)+'</div><div class="l">Revenus location</div></div>'+
+      '<div class="b"><div class="v">'+money(rv.services_internes)+'</div><div class="l">Services internes</div></div></div>';
+  } else if(TAB===3){
+    body='<div class="card"><h3>Ma fiche</h3><table><tbody>'+
+      [['Nom',f.nom],['Téléphone',f.tel],['E-mail',f.email],['Adresse',f.adresse],['Ville',f.ville],['ICE',f.ice]]
+      .filter(x=>x[1]).map(x=>'<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>';
+  }
+  app.innerHTML=head('',f.nom||'Propriétaire')+'<div class="wrap"><h1>Espace propriétaire<span class="ro">lecture seule</span></h1>'+
+    '<div class="sub">'+esc(f.nom||'')+'</div>'+tabsBar(onglets)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
+}
+
+function renderVoy(d,app){
+  const b=d.bien||{};const s=d.sejour||{};
+  const onglets=['Mon bien','Catalogue','Mes demandes'];
+  let body='';
+  if(TAB===0){
+    body='<div class="card"><h3>Mon séjour</h3><table><tbody>'+
+      [['Arrivée',s.arrivee],['Départ',s.depart],['Voyageurs',s.nb_personnes],['Heure d\'arrivée',b.heure_arrivee],['Heure de départ',b.heure_depart]]
+      .filter(x=>x[1]).map(x=>'<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>'+
+      '<div class="card"><h3>Infos logement</h3><table><tbody>'+
+      [['Logement',b.nom],['Adresse',b.adresse],['Wifi',b.wifi_nom],['Mot de passe Wifi',b.wifi_mdp],['Code porte',b.code_porte],['Instructions',b.instructions_arrivee]]
+      .filter(x=>x[1]).map(x=>'<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>';
+  } else if(TAB===1){
+    const cat=d.catalogue||[];
+    const cols=[{t:'Prestation',html:r=>'<b>'+esc(r.nom)+'</b>'+(r.categorie?'<div class="muted">'+esc(r.categorie)+'</div>':'')+(horResume(r.horaires)?'<div class="creneaux">🕒 '+esc(horResume(r.horaires))+(r.duree?' · '+dureeTxt(r.duree):'')+'</div>':'')},
+      {t:'Prix',r:1,html:r=>{const p=(r.remise_pct>0&&r.prix_logement_promo!=null)?r.prix_logement_promo:(r.prix_logement!=null?r.prix_logement:r.prix_exterieur);return (p!=null?money(p):'')+(r.remise_pct>0?' <span style="color:var(--or);font-weight:700;font-size:11px">-'+r.remise_pct+'%</span>':'');}}];
+    body='<div class="card"><h3>Catalogue des prestations</h3><p class="muted" style="margin:0 0 8px">Les créneaux affichés viennent du planning du partenaire.</p>'+tbl(cols,cat,'Aucune prestation proposée.')+'</div>';
+  } else if(TAB===2){
+    const cols=[{t:'Date',k:'date'},{t:'Heure',k:'heure'},{t:'Prestation',k:'prestation'},{t:'Qté',k:'quantite'},{t:'Statut',html:r=>'<span class="pill">'+esc(r.statut||'')+'</span>'}];
+    body='<div class="card"><h3>Mes demandes</h3>'+tbl(cols,d.demandes||[],'Aucune demande pour le moment.')+'</div>';
+  }
+  app.innerHTML=head('',b.nom||'Voyageur')+'<div class="wrap"><h1>Mon espace séjour</h1>'+
+    '<div class="sub">'+esc(b.nom||'')+'</div>'+tabsBar(onglets)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
+}
+
+(async function(){
+  const t=tok();
+  if(!t){erreur('Aucun lien fourni.');return;}
+  try{
+    const d=await rpc('espace_par_lien',{p_token:t});
+    if(!d||d.error){erreur(d&&d.error?d.error:'Lien invalide.');return;}
+    DATA=d;render();
+  }catch(e){erreur('Impossible de charger l\'espace ('+e.message+').');}
+})();
+</script>
+</body>
+</html>
