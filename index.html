@@ -5392,6 +5392,49 @@ const EVENTS_MARRAKECH_ANNUELS=[
   {nom:"Été — basse saison Marrakech",mois:7,jour:1,duree:60,coef:0.80},
 ];
 
+/* Push des prix dynamiques vers les OTA (via Beds24) — réutilisable (page Canaux + page Tarification dynamique) */
+async function pushPrixDynamiquesAll(logFn){
+  const log=logFn||((m)=>{});
+  await loadOpts("bien");
+  const biens=state.opts.bien||[];
+  if(!biens.length){toast("Aucun bien");log("Aucun bien",false);return {pushed:0,total:0};}
+  const {data:liens}=await sb.from("canal_bien").select("*");
+  const byBien={};(liens||[]).forEach(l=>{(byBien[l.bien_id]=byBien[l.bien_id]||{})[l.canal]=l;});
+  const cfg2=await reglGet("tarif_dyn")||{};
+  const today=new Date().toISOString().slice(0,10);
+  const j14=new Date(Date.now()+14*864e5).toISOString().slice(0,10);
+  const {data:resas}=await sb.from("reservation").select("bien_id,arrivee,depart,statut").gte("depart",today).lte("arrivee",j14);
+  const occupParBien={};
+  biens.forEach(b=>{
+    const resB=(resas||[]).filter(r=>r.bien_id===b.id&&(r.statut==='confirmee'||r.statut==='en_attente'));
+    let nuits=0;
+    resB.forEach(r=>{const a=Math.max(new Date(r.arrivee),new Date(today));const d=Math.min(new Date(r.depart),new Date(j14));nuits+=Math.max(0,Math.round((d-a)/864e5));});
+    occupParBien[b.id]=nuits/14;
+  });
+  log("Calcul et push des prix dynamiques…",true);
+  let pushed=0;
+  for(const b of biens){
+    const lien=Object.values(byBien[b.id]||{}).find(l=>l&&l.externe_id);
+    if(!lien||!lien.externe_id){log("⏭ "+b.nom+" — pas de listing externe lié",false);continue;}
+    const prices=[];
+    for(let i=0;i<30;i++){
+      const d=new Date(Date.now()+i*864e5);
+      const dISO=d.toISOString().slice(0,10);
+      const js=d.getDay();
+      const occ=occupParBien[b.id]||0;
+      const c=cfg2[b.id]||{coef_weekend:15,reduc_lastmin:20,actif:true};
+      const res=calcDynPrice(b.prix_nuit_base,{...c,actif:true},{occupJ14:occ,jourSem:js,joursAvant:i,prixMarche:null,coefSaison:1,coefEvent:1,isOrphan:false});
+      prices.push({date:dISO,price:res.prix});
+    }
+    const r=await channelBridge("pushPrices",{listingId:lien.externe_id,prices});
+    if(r.ok){log("✅ "+b.nom+" — 30 jours poussés",true);pushed++;}
+    else{log("❌ "+b.nom+" — "+r.error,false);}
+  }
+  log("Terminé : "+pushed+"/"+biens.length+" bien(s) mis à jour",pushed>0);
+  if(pushed) toast("Prix dynamiques poussés ("+pushed+" bien"+(pushed>1?"s":"")+")");
+  return {pushed,total:biens.length};
+}
+
 async function renderTarifDyn(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
   await loadOpts("bien");
@@ -5504,7 +5547,8 @@ async function renderTarifDyn(){
   const nbConc=concurrents.length;
   const moyGlob=nbConc?Math.round(concurrents.filter(c=>c.prix>0).reduce((a,c)=>a+c.prix,0)/Math.max(1,concurrents.filter(c=>c.prix>0).length)):0;
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>🎯 Tarification dynamique</h3><span class="sp"></span>
-      <button class="btn o sm" id="tdSimul">📊 Simuler 30 jours</button></div>
+      <button class="btn o sm" id="tdSimul">📊 Simuler 30 jours</button>
+      <button class="btn g sm" id="tdPush">🚀 Pousser les prix vers les OTA</button></div>
     <p style="padding:0 16px;color:#666;font-size:13px">L'algorithme ajuste automatiquement les prix en fonction du taux d'occupation (14 jours), du jour de la semaine (week-end), du délai avant arrivée (last minute) et de <strong>l'analyse concurrentielle</strong> du marché. Les prix restent dans la fourchette min/max que tu définis.</p>
     <div style="overflow:auto;padding:0 16px"><table><thead><tr>
       <th>Bien</th><th style="text-align:right">Prix base</th><th style="text-align:right">Prix dynamique</th><th style="text-align:center">Var.</th><th style="text-align:center">Marché</th><th style="text-align:center">Occup.</th><th style="text-align:center">Pacing</th><th style="text-align:center">Pickup 7j</th>
@@ -5639,6 +5683,12 @@ async function renderTarifDyn(){
       }
     }
     $("#tdOk").textContent="Enregistré ✓"; toast("Tarification dynamique enregistrée");
+  };
+  const _tdPushBtn=document.getElementById("tdPush");
+  if(_tdPushBtn)_tdPushBtn.onclick=async()=>{
+    _tdPushBtn.disabled=true;const _lbl=_tdPushBtn.textContent;_tdPushBtn.textContent="⏳ Envoi en cours…";
+    try{await pushPrixDynamiquesAll();}catch(e){toast("Erreur push : "+(e&&e.message||e));}
+    _tdPushBtn.disabled=false;_tdPushBtn.textContent=_lbl;
   };
   /* --- CRUD Concurrents --- */
   const biensOpts=biens.map(b=>`<option value="${b.id}">${esc(b.nom)}</option>`).join("");
