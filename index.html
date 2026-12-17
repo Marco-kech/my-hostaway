@@ -2343,7 +2343,7 @@ async function prepPhotosBeds24(bid,nom){
   const propId=bien&&bien.parametres&&bien.parametres.beds24_prop_id;
   if(!retenues.length){toast("Aucune photo retenue (œil vert) à envoyer.");return;}
   const liste=retenues.map((p,i)=>(i+1)+". "+p.url).join("\n");
-  const msg=`Claude, pousse les photos du bien « ${nom} »${propId?" (propriété Beds24 "+propId+")":""} vers les images externes Beds24 (Moteur de réservation → Images → Externe), dans cet ordre exact :\n\n${liste}\n\nRemplace la liste existante par celle-ci.`;
+  const msg=`Claude, pousse les photos du bien « ${nom} »${propId?" (propriété Beds24 "+propId+")":""} dans la GALERIE PRINCIPALE Beds24 (Moteur de réservation › Images) et donne-leur une POSITION 1, 2, 3… dans cet ordre exact — surtout PAS « Images externes » (en « non utilisé » / externe, elles ne partent pas vers les OTA). skill photos-beds24-dpm :\n\n${liste}\n\nRemplace les photos existantes par celles-ci, dans ce même ordre.`;
   ouvrir(`<div class="h"><h3>🌐 Envoyer les photos vers Beds24</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b">
       <p style="font-size:13px;margin:0 0 10px"><b>${retenues.length} photo(s) retenue(s)</b> prête(s) à envoyer vers Beds24.</p>
