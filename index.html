@@ -7296,8 +7296,16 @@ function buildBeds24FromBien(d,P){
   const _roomDesc=P.description_espace||P.description;
   const _roomDescEn=P.description_espace_en||P.description_en;
   const _rtxts=[];
-  if(_roomDesc)_rtxts.push({language:'fr',roomDescription:_roomDesc});
-  if(_roomDescEn)_rtxts.push({language:'en',roomDescription:_roomDescEn});
+  const _rtFr={language:'fr'};
+  if(_roomDesc) _rtFr.roomDescription=_roomDesc;
+  if(d.nom) _rtFr.displayName=String(d.nom);
+  if(P.description_courte) _rtFr.contentHeadline=String(P.description_courte).slice(0,100);
+  if(Object.keys(_rtFr).length>1) _rtxts.push(_rtFr);
+  const _rtEn={language:'en'};
+  if(_roomDescEn) _rtEn.roomDescription=_roomDescEn;
+  if(d.nom) _rtEn.displayName=String(d.nom);
+  if(P.description_courte_en) _rtEn.contentHeadline=String(P.description_courte_en).slice(0,100);
+  if(Object.keys(_rtEn).length>1) _rtxts.push(_rtEn);
   if(_rtxts.length) room.texts=_rtxts;
   /* Règles de prix : base (slot 1, + prix pers. supp.) + remises durée-de-séjour (slots 2 et 3) */
   const _cap=b24Num(d.capacite)||2;
