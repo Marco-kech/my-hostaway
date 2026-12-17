@@ -5439,6 +5439,7 @@ async function renderTarifDyn(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
   await loadOpts("bien");
   const cfg=await reglGet("tarif_dyn")||{};
+  const _convO=await reglGet("conv_ota"); const _cvDev=(_convO&&_convO.devise)||'MAD'; const _cvTaux=(_convO&&_convO.taux)||10.8;
   const concRaw=await reglGet("concurrents");
   const concurrents=Array.isArray(concRaw)?concRaw:(concRaw?Object.values(concRaw):[]);
   const biens=state.opts.bien||[];
@@ -5550,6 +5551,16 @@ async function renderTarifDyn(){
       <button class="btn o sm" id="tdSimul">📊 Simuler 30 jours</button>
       <button class="btn g sm" id="tdPush">🚀 Pousser les prix vers les OTA</button></div>
     <p style="padding:0 16px;color:#666;font-size:13px">L'algorithme ajuste automatiquement les prix en fonction du taux d'occupation (14 jours), du jour de la semaine (week-end), du délai avant arrivée (last minute) et de <strong>l'analyse concurrentielle</strong> du marché. Les prix restent dans la fourchette min/max que tu définis.</p>
+    <div style="margin:0 16px 10px;padding:10px 12px;border:1px solid var(--bord);border-radius:8px;background:#fffdf5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px">
+      <strong>💱 Devise envoyée aux OTA</strong>
+      <select id="convDevise" style="padding:5px">
+        <option value="MAD" ${_cvDev==='MAD'?'selected':''}>Dirham (MAD) — aucune conversion</option>
+        <option value="EUR" ${_cvDev==='EUR'?'selected':''}>Euro (EUR) — conversion depuis le dirham</option>
+      </select>
+      <span>Taux : 1 € =</span><input id="convTaux" type="number" step="0.01" min="0" value="${_cvTaux}" style="width:80px;padding:5px"> <span>DH</span>
+      <button class="btn o sm" id="convSave">Enregistrer</button>
+      <span id="convInfo" class="muted" style="font-size:12px">Les prix sont saisis en dirham ; en mode EUR, c'est le prix converti qui part vers Beds24/OTA.</span>
+    </div>
     <div style="overflow:auto;padding:0 16px"><table><thead><tr>
       <th>Bien</th><th style="text-align:right">Prix base</th><th style="text-align:right">Prix dynamique</th><th style="text-align:center">Var.</th><th style="text-align:center">Marché</th><th style="text-align:center">Occup.</th><th style="text-align:center">Pacing</th><th style="text-align:center">Pickup 7j</th>
       <th>Min</th><th>Max</th><th>WE+</th><th>LM−</th><th style="text-align:center">Actif</th>
@@ -5689,6 +5700,19 @@ async function renderTarifDyn(){
     _tdPushBtn.disabled=true;const _lbl=_tdPushBtn.textContent;_tdPushBtn.textContent="⏳ Envoi en cours…";
     try{await pushPrixDynamiquesAll();}catch(e){toast("Erreur push : "+(e&&e.message||e));}
     _tdPushBtn.disabled=false;_tdPushBtn.textContent=_lbl;
+  };
+  const _convSaveBtn=document.getElementById("convSave");
+  if(_convSaveBtn)_convSaveBtn.onclick=async()=>{
+    const dev=document.getElementById("convDevise").value;
+    const taux=Number(document.getElementById("convTaux").value)||0;
+    if(dev!=='MAD'&&taux<=0){toast("Indique un taux valide (ex. 10.8)");return;}
+    const val={devise:dev,taux:taux||1};
+    const err=await reglSet("conv_ota",val);
+    if(err){toast("Erreur : "+(err.message||err));return;}
+    setConvOTACache(val);
+    const info=document.getElementById("convInfo");
+    if(info) info.textContent = dev==='EUR' ? ("Mode EUR activé — ex. 800 DH → "+Math.round(800/(taux||1))+" € envoyés aux OTA.") : "Mode dirham — aucune conversion.";
+    toast("Devise OTA enregistrée");
   };
   /* --- CRUD Concurrents --- */
   const biensOpts=biens.map(b=>`<option value="${b.id}">${esc(b.nom)}</option>`).join("");
@@ -7346,8 +7370,38 @@ function buildBeds24FromBien(d,P){
   prop.roomTypes=[room];
   return prop;
 }
+/* Conversion devise sortante vers les OTA.
+   Les prix sont saisis et stockés en DIRHAM dans My Hostaway (mandats en dirham).
+   Si le réglage conv_ota est en EUR (ou autre), on convertit le prix AVANT de l'envoyer
+   à Beds24 : prix_envoyé = round(prix_dirham / taux), taux = nb de dirhams pour 1 €.
+   Par défaut devise=MAD → aucune conversion (comportement inchangé). */
+let _convOTACache=null;
+async function getConvOTA(){
+  if(_convOTACache===null){
+    try{ const v=await reglGet('conv_ota'); _convOTACache=(v&&v.devise)?{devise:v.devise,taux:Number(v.taux)||1}:{devise:'MAD',taux:1}; }
+    catch(_){ _convOTACache={devise:'MAD',taux:1}; }
+  }
+  return _convOTACache;
+}
+function setConvOTACache(v){ _convOTACache=(v&&v.devise)?{devise:v.devise,taux:Number(v.taux)||1}:{devise:'MAD',taux:1}; }
+function _convPrixOTA(val,conv){ const v=Number(val); if(!isFinite(v)) return val; if(conv&&conv.devise&&conv.devise!=='MAD'&&Number(conv.taux)>0) return Math.round(v/Number(conv.taux)); return v; }
+async function _appliquerConvOTA(action,params){
+  if(action!=='pushPrices'&&action!=='pushCal') return params;
+  const conv=await getConvOTA();
+  if(!conv||!conv.devise||conv.devise==='MAD') return params; /* no-op par défaut */
+  if(action==='pushPrices'&&params){
+    if(Array.isArray(params.prices)) return {...params,prices:params.prices.map(p=>({...p,price:_convPrixOTA(p.price,conv)}))};
+    if(params.prices&&typeof params.prices==='object'){ const o={};Object.entries(params.prices).forEach(([d,v])=>{o[d]=_convPrixOTA(v,conv);});return {...params,prices:o}; }
+  }
+  if(action==='pushCal'&&params&&typeof params.body==='string'){
+    try{ const arr=JSON.parse(params.body); (Array.isArray(arr)?arr:[]).forEach(room=>{ (room.calendar||[]).forEach(e=>{ ['price1','price2','price3'].forEach(k=>{ if(e[k]!=null&&e[k]!=='') e[k]=_convPrixOTA(e[k],conv); }); }); }); return {...params,body:JSON.stringify(arr)}; }catch(_){ return params; }
+  }
+  return params;
+}
 async function channelBridge(action,params){
   try{
+    /* Conversion devise sortante (dirham → devise OTA) si activée */
+    params=await _appliquerConvOTA(action,params);
     /* Appel via RPC PostgreSQL (fonction beds24_bridge) — plus fiable que l'Edge Function */
     const {data,error}=await sb.rpc('beds24_bridge',{p_action:action,p_tenant_id:state.tenant.id,p_params:params||{}});
     if(error) return {ok:false,error:error.message,provider:'beds24'};
