@@ -5428,10 +5428,15 @@ async function pushPrixDynamiquesAll(logFn){
   for(const b of biens){
     const lien=Object.values(byBien[b.id]||{}).find(l=>l&&l.externe_id);
     if(!lien||!lien.externe_id){log("⏭ "+b.nom+" — pas de listing externe lié",false);continue;}
+    /* Chambre Beds24 : lue via getRaw (includeAllRooms) — l'endpoint /properties/<id>/rooms du pont renvoie 500/501. */
+    let roomId=null;
+    const gr=await channelBridge("getRaw",{id:lien.externe_id});
+    if(gr&&gr.ok){const prop=gr.data&&(gr.data.data?gr.data.data[0]:gr.data)||null;const rooms=prop&&(prop.roomTypes||prop.rooms)||[];roomId=rooms[0]&&(rooms[0].roomId||rooms[0].id);}
+    if(!roomId){log("⏭ "+b.nom+" — chambre Beds24 introuvable",false);continue;}
     const typo=(b.parametres&&b.parametres.typologie_tarifaire)||"";
     const grille=typo?cjMap[typo]:null;        /* grille de coefficients de ce bien, ou null = repli */
     const horizon=grille?365:30;               /* 365 j quand une grille s'applique, sinon 30 j (comportement d'avant) */
-    const prices=[];
+    const cal=[];
     for(let i=0;i<horizon;i++){
       const d=new Date(Date.now()+i*864e5);
       const dISO=d.toISOString().slice(0,10);
@@ -5441,11 +5446,11 @@ async function pushPrixDynamiquesAll(logFn){
       let coefSaison=1, noWeekend=false;
       if(grille){const cf=grille[dISO]; if(cf!=null){coefSaison=cf/100; noWeekend=true;}} /* coef du jour : contient saison+week-end+événements */
       const res=calcDynPrice(b.prix_nuit_base,{...c,actif:true},{occupJ14:occ,jourSem:js,joursAvant:i,prixMarche:null,coefSaison,coefEvent:1,noWeekend,isOrphan:false});
-      prices.push({date:dISO,price:res.prix});
+      cal.push({from:dISO,to:dISO,price1:res.prix});  /* prix en dirham ; le pont (pushCal) convertit en EUR */
     }
-    const r=await channelBridge("pushPrices",{listingId:lien.externe_id,prices});
+    const r=await channelBridge("pushCal",{body:JSON.stringify([{roomId:Number(roomId),calendar:cal}])});
     if(r.ok){log("✅ "+b.nom+" — "+horizon+" jours poussés"+(grille?" (grille "+typo+")":""),true);pushed++;}
-    else{log("❌ "+b.nom+" — "+r.error,false);}
+    else{log("❌ "+b.nom+" — "+((r&&r.error)||"échec"),false);}
   }
   log("Terminé : "+pushed+"/"+biens.length+" bien(s) mis à jour",pushed>0);
   if(pushed) toast("Prix dynamiques poussés ("+pushed+" bien"+(pushed>1?"s":"")+")");
