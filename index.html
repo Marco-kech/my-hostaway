@@ -852,6 +852,7 @@ const MODULES = {
       ["superficie","Superficie (m²)",{type:"number",p:1}],
       ["__s5","Tarifs & conditions financières",{section:1}],
       ["prix_nuit_base","Prix de base / nuit",{type:"number"}],
+      ["typologie_tarifaire","Typologie tarifaire (grille de prix jour par jour)",{opts:[["","— aucune (prix d'avant) —"],["riad_entier","Riad loué en entier"],["villa_marrakech","Villa piscine dans Marrakech"],["villa_hors_marrakech","Villa piscine hors Marrakech"],["maison_hotes_hotel","Maison d'hôtes / hôtel"],["appartement","Appartement"]],p:1}],
       ["prix_barre","Prix barré / de référence 🌐",{type:"number",p:1}],
       ["tva_pct","TVA (%) 🌐",{type:"number",p:1}],
       ["devise","Devise",{opts:["MAD","EUR","USD"],def:"MAD"}],
@@ -1324,6 +1325,7 @@ const RUBRIQUES=[
     ["cal","Calendrier tarifaire",{calTarif:1}],
     ["extras","Extras & frais",{m:"extras"}],
     ["dyn","Tarification dynamique",{tarifdyn:1}],
+    ["coefgrille","Grille de coefficients (par typologie)",{coefgrille:1}],
     ["minnuits","Minimum de nuits",{minnuits:1}]]},
   {k:"gcanaux",label:"Gestionnaire de canaux",icon:"⇄",subs:[
     ["beds24","Réglages Beds24 (compte)",{beds24cfg:1}],
@@ -2137,6 +2139,7 @@ function goRub(rk,sk){
   if(t.qualavis)return renderQualAvis();
   if(t.qualann)return renderQualAnn();
   if(t.tarifdyn)return renderTarifDyn();
+  if(t.coefgrille)return renderCoefGrille();
   if(t.canauxcarte)return renderCanauxCarte();
   if(t.bienscomptes)return renderBiensComptesOTA();
   if(t.icalsync)return renderIcalSync();
@@ -5181,14 +5184,17 @@ function calcDynPrice(base,cfg,ctx){
     if(c!==1) prix*=c;
   }
 
-  /* 5. Jour de la semaine : ven+sam premium, dim-jeu possible réduction */
-  const we=cfg.coef_weekend!=null?cfg.coef_weekend:15;
-  if(ctx.jourSem===5||ctx.jourSem===6){
-    const c=1+we/100;prix*=c;
-    det.push({facteur:'Week-end',coef:c,impact:'+'+we+'%'});
-  } else if(ctx.jourSem>=1&&ctx.jourSem<=4&&cfg.reduc_semaine){
-    const c=1-cfg.reduc_semaine/100;prix*=c;
-    det.push({facteur:'Semaine',coef:c,impact:'-'+cfg.reduc_semaine+'%'});
+  /* 5. Jour de la semaine : ven+sam premium, dim-jeu possible réduction.
+        Neutralisé quand un coefficient du jour s'applique (il contient déjà le week-end). */
+  if(!ctx.noWeekend){
+    const we=cfg.coef_weekend!=null?cfg.coef_weekend:15;
+    if(ctx.jourSem===5||ctx.jourSem===6){
+      const c=1+we/100;prix*=c;
+      det.push({facteur:'Week-end',coef:c,impact:'+'+we+'%'});
+    } else if(ctx.jourSem>=1&&ctx.jourSem<=4&&cfg.reduc_semaine){
+      const c=1-cfg.reduc_semaine/100;prix*=c;
+      det.push({facteur:'Semaine',coef:c,impact:'-'+cfg.reduc_semaine+'%'});
+    }
   }
 
   /* 6. Lead time — 5 tranches (jours avant arrivée) */
@@ -5404,6 +5410,9 @@ async function pushPrixDynamiquesAll(logFn){
   const {data:liens}=await sb.from("canal_bien").select("*");
   const byBien={};(liens||[]).forEach(l=>{(byBien[l.bien_id]=byBien[l.bien_id]||{})[l.canal]=l;});
   const cfg2=await reglGet("tarif_dyn")||{};
+  /* Grille de coefficients jour par jour, par typologie (base 100). Chargée une fois pour tout l'envoi. */
+  const {data:cjRows}=await sb.from("coef_jour").select("typologie,date,coef");
+  const cjMap={}; (cjRows||[]).forEach(r=>{(cjMap[r.typologie]=cjMap[r.typologie]||{})[r.date]=Number(r.coef);});
   const today=new Date().toISOString().slice(0,10);
   const j14=new Date(Date.now()+14*864e5).toISOString().slice(0,10);
   const {data:resas}=await sb.from("reservation").select("bien_id,arrivee,depart,statut").gte("depart",today).lte("arrivee",j14);
@@ -5419,23 +5428,145 @@ async function pushPrixDynamiquesAll(logFn){
   for(const b of biens){
     const lien=Object.values(byBien[b.id]||{}).find(l=>l&&l.externe_id);
     if(!lien||!lien.externe_id){log("⏭ "+b.nom+" — pas de listing externe lié",false);continue;}
+    const typo=(b.parametres&&b.parametres.typologie_tarifaire)||"";
+    const grille=typo?cjMap[typo]:null;        /* grille de coefficients de ce bien, ou null = repli */
+    const horizon=grille?365:30;               /* 365 j quand une grille s'applique, sinon 30 j (comportement d'avant) */
     const prices=[];
-    for(let i=0;i<30;i++){
+    for(let i=0;i<horizon;i++){
       const d=new Date(Date.now()+i*864e5);
       const dISO=d.toISOString().slice(0,10);
       const js=d.getDay();
       const occ=occupParBien[b.id]||0;
       const c=cfg2[b.id]||{coef_weekend:15,reduc_lastmin:20,actif:true};
-      const res=calcDynPrice(b.prix_nuit_base,{...c,actif:true},{occupJ14:occ,jourSem:js,joursAvant:i,prixMarche:null,coefSaison:1,coefEvent:1,isOrphan:false});
+      let coefSaison=1, noWeekend=false;
+      if(grille){const cf=grille[dISO]; if(cf!=null){coefSaison=cf/100; noWeekend=true;}} /* coef du jour : contient saison+week-end+événements */
+      const res=calcDynPrice(b.prix_nuit_base,{...c,actif:true},{occupJ14:occ,jourSem:js,joursAvant:i,prixMarche:null,coefSaison,coefEvent:1,noWeekend,isOrphan:false});
       prices.push({date:dISO,price:res.prix});
     }
     const r=await channelBridge("pushPrices",{listingId:lien.externe_id,prices});
-    if(r.ok){log("✅ "+b.nom+" — 30 jours poussés",true);pushed++;}
+    if(r.ok){log("✅ "+b.nom+" — "+horizon+" jours poussés"+(grille?" (grille "+typo+")":""),true);pushed++;}
     else{log("❌ "+b.nom+" — "+r.error,false);}
   }
   log("Terminé : "+pushed+"/"+biens.length+" bien(s) mis à jour",pushed>0);
   if(pushed) toast("Prix dynamiques poussés ("+pushed+" bien"+(pushed>1?"s":"")+")");
   return {pushed,total:biens.length};
+}
+
+/* ---------- Grille de coefficients de prix par typologie (jour par jour, base 100) ----------
+   Import d'un fichier annuel (CSV du projet), stockage dans coef_jour, correction d'un jour à la main.
+   Le moteur applique ensuite coef/100 comme saisonnalité (sans double week-end) pour les biens dont la
+   typologie tarifaire est renseignée. La connexion technique OTA et l'envoi passent par Beds24 comme d'hab. */
+const COEF_TYPOS=[["riad_entier","Riad loué en entier"],["villa_marrakech","Villa piscine dans Marrakech"],["villa_hors_marrakech","Villa piscine hors Marrakech"],["maison_hotes_hotel","Maison d'hôtes / hôtel"],["appartement","Appartement"]];
+function coefNorm(s){return String(s||'').replace(/^\uFEFF/,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();}
+function coefColToTypo(header){
+  const h=coefNorm(header);
+  if(h.includes('riad'))return 'riad_entier';
+  if(h.includes('villa'))return h.includes('hors')?'villa_hors_marrakech':'villa_marrakech';
+  if(h.includes('maison')||h.includes('hote')||h.includes('hotel'))return 'maison_hotes_hotel';
+  if(h.includes('appart'))return 'appartement';
+  return null;
+}
+async function renderCoefGrille(){
+  $("#topAdd").hidden=true;
+  $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  const {data:rows}=await sb.from("coef_jour").select("typologie,date,coef").order("date");
+  const all=rows||[];
+  /* stats par typologie */
+  const parTypo={};
+  all.forEach(r=>{const t=r.typologie;(parTypo[t]=parTypo[t]||{n:0,somme:0,min:null,max:null,annees:{}})});
+  all.forEach(r=>{const s=parTypo[r.typologie];s.n++;s.somme+=Number(r.coef);const an=String(r.date).slice(0,4);s.annees[an]=(s.annees[an]||0)+1;});
+  const statLignes=COEF_TYPOS.map(([k,lab])=>{
+    const s=parTypo[k];
+    if(!s)return `<tr><td>${esc(lab)}</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td></tr>`;
+    const moy=s.n?Math.round(s.somme/s.n):0;
+    const ans=Object.keys(s.annees).sort().map(a=>a+" ("+s.annees[a]+" j)").join(", ");
+    return `<tr><td>${esc(lab)}</td><td>${s.n}</td><td>${moy}</td><td>${esc(ans)}</td></tr>`;
+  }).join("");
+  $("#content").innerHTML=`
+  <div class="panel">
+    <div class="phead"><h3>Grille de coefficients de prix</h3></div>
+    <p class="muted" style="font-size:12px;padding:2px 14px 0;margin:0">Coefficients jour par jour, en base 100 (100 = prix moyen de l'année), par <b>typologie de bien</b>. Chaque bien dont la « Typologie tarifaire » est renseignée (dans sa fiche) utilise la grille correspondante : le prix de base est multiplié par le coefficient du jour. Le coefficient contient déjà la saison, le week-end et les événements. La connexion aux plateformes se fait via Beds24 ; l'envoi des prix se fait par « Pousser les prix » (365 jours quand une grille s'applique).</p>
+    <div style="padding:12px 16px">
+      <table style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Typologie</th><th style="text-align:left">Jours chargés</th><th style="text-align:left">Moyenne</th><th style="text-align:left">Années</th></tr></thead><tbody>${statLignes}</tbody></table>
+      ${all.length?'<p class="muted" style="font-size:11px;margin:8px 0 0">La moyenne de chaque typologie doit tourner autour de 100.</p>':'<p class="muted" style="font-size:12px;margin:8px 0 0">Aucune grille chargée pour le moment. Importez le fichier annuel ci-dessous.</p>'}
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <div class="phead"><h3>Importer un fichier annuel</h3></div>
+    <p class="muted" style="font-size:12px;padding:2px 14px 0;margin:0">Fichier CSV (séparateur « ; ») : colonnes <b>Date</b> (AAAA-MM-JJ), Jour, Week-end, puis une colonne par typologie (Riad loué en entier, Villa piscine dans Marrakech, Villa piscine hors Marrakech, Maison d'hôtes / hôtel, Appartement), et Événements. Un nouveau fichier par an. Ré-importer écrase les jours déjà présents (rien d'autre n'est supprimé).</p>
+    <div style="padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input type="file" id="cgFile" accept=".csv,text/csv" style="font-size:13px">
+      <button class="btn g sm" id="cgImport" disabled>Importer dans la grille</button>
+      <span id="cgMsg" class="muted" style="font-size:12px"></span>
+    </div>
+    <div id="cgLog" style="padding:0 16px 14px;font-family:monospace;font-size:12px;max-height:220px;overflow:auto"></div>
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <div class="phead"><h3>Corriger un jour à la main</h3></div>
+    <div style="padding:12px 16px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <label style="font-size:12px">Typologie<br><select id="cgTypo" style="min-width:200px">${COEF_TYPOS.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
+      <label style="font-size:12px">Date<br><input type="date" id="cgDate"></label>
+      <label style="font-size:12px">Coefficient (base 100)<br><input type="number" id="cgCoef" step="0.1" style="width:130px"></label>
+      <button class="btn sm" id="cgSaveOne">Enregistrer ce jour</button>
+    </div>
+  </div>`;
+
+  const fileEl=$("#cgFile"), impBtn=$("#cgImport"), msg=$("#cgMsg"), logEl=$("#cgLog");
+  const log=(m,ok)=>{logEl.innerHTML+=`<div style="color:${ok===false?'#c0392b':ok?'#2a7d2a':'#555'}">${esc(m)}</div>`;logEl.scrollTop=logEl.scrollHeight;};
+  if(fileEl)fileEl.onchange=()=>{impBtn.disabled=!fileEl.files.length;msg.textContent=fileEl.files.length?fileEl.files[0].name:"";};
+  if(impBtn)impBtn.onclick=async()=>{
+    const f=fileEl.files[0]; if(!f)return;
+    impBtn.disabled=true; logEl.innerHTML="";
+    log("Lecture du fichier…");
+    let text; try{text=await f.text();}catch(e){log("Lecture impossible : "+e.message,false);impBtn.disabled=false;return;}
+    const lines=text.split(/\r?\n/).filter(l=>l.trim().length);
+    if(lines.length<2){log("Fichier vide ou sans données.",false);impBtn.disabled=false;return;}
+    const headers=lines[0].split(";");
+    const idxDate=headers.findIndex(h=>coefNorm(h)==='date');
+    const idxEvt=headers.findIndex(h=>coefNorm(h).includes('evenement'));
+    const colTypo={}; headers.forEach((h,i)=>{const t=coefColToTypo(h); if(t)colTypo[i]=t;});
+    if(idxDate<0){log("Colonne « Date » introuvable.",false);impBtn.disabled=false;return;}
+    const nTypoCols=Object.keys(colTypo).length;
+    if(!nTypoCols){log("Aucune colonne de typologie reconnue.",false);impBtn.disabled=false;return;}
+    log("Colonnes typologie reconnues : "+nTypoCols+". Lecture des lignes…");
+    const records=[]; let skipped=0;
+    for(let li=1;li<lines.length;li++){
+      const cells=lines[li].split(";");
+      const dateRaw=(cells[idxDate]||"").trim();
+      const m=dateRaw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if(!m){skipped++;continue;}
+      const dISO=m[1]+"-"+m[2]+"-"+m[3];
+      const evt=idxEvt>=0?((cells[idxEvt]||"").trim()||null):null;
+      for(const i in colTypo){
+        const raw=(cells[i]||"").trim().replace(",",".");
+        if(raw==="")continue;
+        const coef=parseFloat(raw);
+        if(!isFinite(coef))continue;
+        records.push({tenant_id:state.tenant.id,typologie:colTypo[i],date:dISO,coef,evenements:evt});
+      }
+    }
+    log(records.length+" valeur(s) à enregistrer ("+skipped+" ligne(s) ignorée(s)).");
+    let done=0,err=0;
+    for(let i=0;i<records.length;i+=500){
+      const chunk=records.slice(i,i+500);
+      const {error}=await sb.from("coef_jour").upsert(chunk,{onConflict:'tenant_id,typologie,date'});
+      if(error){err++;log("Erreur lot "+(i/500+1)+" : "+error.message,false);}
+      else{done+=chunk.length;log("Lot "+(Math.floor(i/500)+1)+" : "+chunk.length+" enregistré(s).",true);}
+    }
+    log("Terminé : "+done+" valeur(s) enregistrée(s)"+(err?", "+err+" lot(s) en erreur":"")+".",err?false:true);
+    toast("Grille importée ("+done+" valeurs)");
+    if(done)renderCoefGrille();
+  };
+  const saveOne=$("#cgSaveOne");
+  if(saveOne)saveOne.onclick=async()=>{
+    const typo=$("#cgTypo").value, date=$("#cgDate").value, coef=parseFloat($("#cgCoef").value);
+    if(!date||!isFinite(coef)){toast("Date et coefficient requis");return;}
+    const {error}=await sb.from("coef_jour").upsert([{tenant_id:state.tenant.id,typologie:typo,date,coef}],{onConflict:'tenant_id,typologie,date'});
+    if(error){toast("Erreur : "+error.message);return;}
+    toast("Jour enregistré");renderCoefGrille();
+  };
 }
 
 async function renderTarifDyn(){
@@ -7833,30 +7964,8 @@ async function renderCanauxCarte(){
     }else{logBridge(`❌ ${r.error}`,false);}
   };
   document.getElementById("bridgePushPrices").onclick=async()=>{
-    if(!biens.length){toast("Aucun bien");return;}
-    logBridge("Calcul et push des prix dynamiques...",true);
-    const cfg2=await reglGet("tarif_dyn")||{};
-    let pushed=0;
-    for(const b of biens){
-      const lien=Object.values(byBien[b.id]||{}).find(l=>l&&l.externe_id);
-      if(!lien||!lien.externe_id){logBridge(`⏭ ${b.nom} — pas de listing externe lié`,false);continue;}
-      /* Calculer les prix pour les 30 prochains jours */
-      const prices=[];
-      for(let i=0;i<30;i++){
-        const d=new Date(Date.now()+i*864e5);
-        const dISO=d.toISOString().slice(0,10);
-        const js=d.getDay();
-        const occ=occupParBien?.[b.id]||0;
-        const c=cfg2[b.id]||{coef_weekend:15,reduc_lastmin:20,actif:true};
-        const res=calcDynPrice(b.prix_nuit_base,{...c,actif:true},{occupJ14:occ,jourSem:js,joursAvant:i,prixMarche:null,coefSaison:1,coefEvent:1,isOrphan:false});
-        prices.push({date:dISO,price:res.prix});
-      }
-      const r=await channelBridge("pushPrices",{listingId:lien.externe_id,prices});
-      if(r.ok){logBridge(`✅ ${b.nom} — 30 jours poussés`,true);pushed++;}
-      else{logBridge(`❌ ${b.nom} — ${r.error}`,false);}
-    }
-    logBridge(`Terminé : ${pushed}/${biens.length} bien(s) mis à jour`,pushed>0);
-    if(pushed) toast(`Prix dynamiques poussés (${pushed} bien${pushed>1?'s':''})`);
+    logBridge("Calcul et push des prix dynamiques (grille par typologie, 365 j quand une grille s'applique)...",true);
+    await pushPrixDynamiquesAll(logBridge);
   };
   /* --- Pousser contenu annonces vers plateformes --- */
   document.getElementById("bridgePushContent").onclick=async()=>{
