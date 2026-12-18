@@ -3108,7 +3108,7 @@ function paintList(k){
   }).join("");
   const showing=total?`${start+1}–${Math.min(start+size,total)} sur ${total}`:'0';
   $("#content").innerHTML=`<div class="panel">
-    <div class="phead"><h3>${m.title}</h3><span class="sp"></span><span class="muted">${showing}${(q||extra)?' (filtré, '+all.length+' au total)':''}</span></div>
+    <div class="phead"><h3>${m.title}</h3>${k==='comptes_ota'?'<button class="btn o sm" id="cotaRefresh" style="margin-left:10px" title="Lire les comptes OTA connectés côté Beds24 et les associer à vos comptes">🔄 Rafraîchir depuis Beds24</button>':''}<span class="sp"></span><span class="muted">${showing}${(q||extra)?' (filtré, '+all.length+' au total)':''}</span></div>
     ${isPresta?`<p class="muted" style="font-size:12px;padding:2px 14px 0;margin:0">${all.length} prestation(s) — internes (propriétaires) et externes (partenaires), avec commissions DPM.</p>`:''}
     ${isPresta?(()=>{
       const parts=(state.cache&&state.cache.partenaires)||[];
@@ -3143,6 +3143,7 @@ function paintList(k){
   const prev=document.getElementById('lsPrev'); if(prev)prev.onclick=()=>{if(st.page>1){st.page--;paintList(k);}};
   const next=document.getElementById('lsNext'); if(next)next.onclick=()=>{if(st.page<pages){st.page++;paintList(k);}};
   const exp=document.getElementById('lsExport'); if(exp)exp.onclick=()=>exportCSV(k,filtered);
+  const cotaBtn=document.getElementById('cotaRefresh'); if(cotaBtn)cotaBtn.onclick=refreshComptesOtaFromBeds24;
   if(isPresta){document.querySelectorAll("[data-ptype]").forEach(b=>b.onclick=()=>{st.typeFilter=b.dataset.ptype;st.page=1;paintList(k);});
     const fEl=document.getElementById('lsFourn');if(fEl)fEl.onchange=()=>{st.fournFilter=fEl.value;st.page=1;paintList(k);};}
   if(isResa){const f=document.getElementById('lsFrom'),t=document.getElementById('lsTo'),cn=document.getElementById('lsCanal'),rs=document.getElementById('lsReset');
@@ -7411,6 +7412,78 @@ async function channelBridge(action,params){
 function mapHTStatus(s){
   const m={'confirmed':'confirmée','pending':'en_attente','cancelled':'annulée','checked_in':'en_cours','checked_out':'terminée','inquiry':'demande'};
   return m[s]||m[(s||'').toLowerCase()]||'confirmée';
+}
+
+/* ---------- Comptes OTA : associer chaque compte à son compte connecté dans Beds24 ----------
+   Lit les comptes OTA connectés côté Beds24 (getAccounts) et propose, pour chaque compte OTA
+   de l'app, l'association à un compte Beds24 (remplit reference_beds24). Rien n'est supprimé :
+   seule la référence Beds24 est renseignée, et uniquement après validation explicite. */
+function cotaNormChan(a){
+  const t=String((a&&(a.type||a.channel||a.name))||'').toLowerCase();
+  if(t.includes('airbnb'))return 'airbnb';
+  if(t.includes('booking'))return 'booking';
+  if(t.includes('homeaway')||t.includes('vrbo')||t.includes('abritel'))return 'vrbo';
+  if(t.includes('expedia'))return 'expedia';
+  if(t.includes('agoda'))return 'agoda';
+  if(t.includes('trip'))return 'trip';
+  if(t.includes('google'))return 'google';
+  return 'autre';
+}
+async function refreshComptesOtaFromBeds24(){
+  const CL={airbnb:'Airbnb',booking:'Booking.com',vrbo:'VRBO',expedia:'Expedia',agoda:'Agoda',trip:'Trip.com',google:'Google',autre:'Autre'};
+  toast('Lecture des comptes connectés dans Beds24…');
+  const r=await channelBridge('getAccounts',{});
+  if(!r||r.ok===false){
+    ouvrir(`<div class="h"><h3>Rafraîchir depuis Beds24</h3><button class="x" onclick="fermer()">×</button></div>
+      <div class="b"><p style="color:#c0392b"><b>Lecture impossible.</b> ${esc(String((r&&r.error)||'réponse vide').slice(0,300))}</p>
+      <p class="muted" style="font-size:12px">Si Beds24 vient d'activer la double authentification, reconnecte-toi d'abord côté Beds24, puis réessaie.</p></div>
+      <div class="f"><button class="btn o" onclick="fermer()">Fermer</button></div>`);
+    return;
+  }
+  const raw=(r.data&&(r.data.accounts||r.data))||[];
+  const accounts=(Array.isArray(raw)?raw:[]).map(a=>({
+    id:String(a._id||a.id||a.accountID||a.accountId||''),
+    name:a.name||a.nickname||a.username||a.email||String(a._id||a.id||''),
+    chan:cotaNormChan(a)
+  })).filter(a=>a.id);
+  const {data:comptesData}=await sb.from('compte_ota').select('*').eq('tenant_id',state.tenant.id).order('canal');
+  const list=comptesData||[];
+  const rows=list.map(c=>{
+    const same=accounts.filter(a=>a.chan===c.canal);
+    const auto=c.reference_beds24?String(c.reference_beds24):(same.length===1?same[0].id:'');
+    const sel=`<select data-cota="${c.id}" style="min-width:230px">
+      <option value="">— non associé —</option>
+      ${accounts.map(a=>`<option value="${esc(a.id)}" ${auto===a.id?'selected':''}>${esc(a.name)} [${esc(CL[a.chan]||a.chan)}]${a.chan!==c.canal?' ⚠':''}</option>`).join('')}
+    </select>`;
+    return `<tr><td style="padding:4px 8px"><b>${esc(c.nom)}</b><br><span class="muted" style="font-size:11px">${esc(CL[c.canal]||c.canal)}</span></td><td style="padding:4px 8px">${sel}</td></tr>`;
+  }).join('');
+  const accSummary=accounts.length
+    ? accounts.map(a=>`<div>• ${esc(a.name)} <span class="muted">(${esc(CL[a.chan]||a.chan)})</span></div>`).join('')
+    : '<div class="muted">Aucun compte OTA connecté détecté côté Beds24.</div>';
+  ouvrir(`<div class="h"><h3>Comptes OTA connectés dans Beds24</h3><button class="x" onclick="fermer()">×</button></div>
+    <div class="b">
+      <p style="font-size:13px;margin:0 0 8px">Comptes détectés côté Beds24. Associez chaque compte OTA de l'app à son compte Beds24, puis enregistrez.</p>
+      <div style="background:#f7f7f4;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:10px">${accSummary}</div>
+      <table style="width:100%;font-size:13px"><thead><tr><th style="text-align:left;padding:4px 8px">Compte OTA (app)</th><th style="text-align:left;padding:4px 8px">Compte Beds24 associé</th></tr></thead><tbody>${rows||'<tr><td colspan="2" class="muted" style="padding:8px">Aucun compte OTA dans l\'app — ajoutez-en d\'abord.</td></tr>'}</tbody></table>
+      <p class="muted" style="font-size:11px;margin-top:8px">⚠ = canal différent du compte OTA. Rien n'est supprimé : seule la référence Beds24 est renseignée.</p>
+    </div>
+    <div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn g" id="cotaSave">Enregistrer les associations</button></div>`);
+  const saveBtn=document.getElementById('cotaSave');
+  if(saveBtn)saveBtn.onclick=async()=>{
+    saveBtn.disabled=true;saveBtn.textContent='Enregistrement…';
+    let n=0,err=0;
+    for(const c of list){
+      const selEl=document.querySelector(`[data-cota="${c.id}"]`);
+      if(!selEl)continue;
+      const val=selEl.value||null;
+      if((c.reference_beds24||null)===val)continue;
+      const {error}=await sb.from('compte_ota').update({reference_beds24:val}).eq('id',c.id).eq('tenant_id',state.tenant.id);
+      if(error)err++;else n++;
+    }
+    fermer();
+    toast(err?`${n} enregistré(s), ${err} erreur(s)`:(n?`${n} association(s) enregistrée(s)`:'Aucun changement'));
+    if(n)renderList('comptes_ota');
+  };
 }
 
 /* ---------- CARTE DES CANAUX ---------- */
