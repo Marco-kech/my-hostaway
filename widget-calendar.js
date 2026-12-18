@@ -51,18 +51,21 @@
     .dpm-cal-month { font-size: .95em; min-width: 150px; text-align: center; font-weight: 600; color: ${C.vert}; }
     .dpm-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; padding: 8px 10px 4px; }
     .dpm-cal-dow { text-align: center; font-size: .68em; font-weight: 700; color: #9a9a92; padding: 4px 0; text-transform: uppercase; }
-    .dpm-cal-day { text-align: center; padding: 6px 1px 5px; border-radius: 8px; font-size: .85em; cursor: default; line-height: 1.15; min-height: 38px; border: 1px solid transparent; }
+    .dpm-cal-day { text-align: center; padding: 6px 1px 5px; border-radius: 8px; font-size: .85em; cursor: default; line-height: 1.12; min-height: 46px; border: 1px solid transparent; }
     .dpm-cal-day .n { display: block; font-weight: 600; }
     .dpm-cal-day .p { display: block; font-size: .64em; color: ${C.gris}; margin-top: 1px; white-space: nowrap; }
+    .dpm-cal-day .e { display: block; font-size: .58em; color: #9a9a92; white-space: nowrap; }
     .dpm-cal-day.libre { background: ${C.vertClair}; border-color: ${C.vertBord}; color: ${C.vert}; cursor: pointer; }
     .dpm-cal-day.libre:hover { border-color: ${C.or}; }
     .dpm-cal-day.occupe { background: ${C.rougeClair}; color: #b3534f; }
     .dpm-cal-day.occupe .n { text-decoration: line-through; }
     .dpm-cal-day.passe { color: #ccc; }
     .dpm-cal-day.bord { background: ${C.vert}; border-color: ${C.vert}; color: ${C.blanc}; }
-    .dpm-cal-day.bord .p { color: rgba(255,255,255,.75); }
+    .dpm-cal-day.bord .p { color: rgba(255,255,255,.8); }
+    .dpm-cal-day.bord .e { color: rgba(255,255,255,.6); }
     .dpm-cal-day.dans { background: ${C.or}; border-color: ${C.or}; color: ${C.vert}; }
-    .dpm-cal-day.dans .p { color: rgba(20,53,42,.75); }
+    .dpm-cal-day.dans .p { color: rgba(20,53,42,.8); }
+    .dpm-cal-day.dans .e { color: rgba(20,53,42,.6); }
     .dpm-cal-legend { display: flex; gap: 14px; justify-content: center; padding: 6px 14px 10px; font-size: .74em; color: ${C.gris}; flex-wrap: wrap; }
     .dpm-cal-legend span { display: flex; align-items: center; gap: 5px; }
     .dpm-cal-legend .dot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
@@ -70,7 +73,8 @@
     .dpm-cal-aide { font-size: .8em; color: ${C.gris}; text-align: center; margin: 0; line-height: 1.5; }
     .dpm-cal-recap { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
     .dpm-cal-recap .d { font-size: .82em; color: ${C.vert}; }
-    .dpm-cal-recap .t { font-size: 1.05em; font-weight: bold; color: ${C.vert}; white-space: nowrap; }
+    .dpm-cal-recap .t { font-size: 1.05em; font-weight: bold; color: ${C.vert}; white-space: nowrap; text-align: right; }
+    .dpm-cal-recap .t small { display: block; font-size: .68em; font-weight: normal; color: ${C.gris}; margin-top: 2px; }
     .dpm-cal-detail { font-size: .74em; color: ${C.gris}; margin: -6px 0 10px; }
     .dpm-cal-btn { display: block; width: 100%; box-sizing: border-box; padding: 12px 16px; border: 0; border-radius: 8px; background: ${C.or}; color: ${C.vert}; font-weight: bold; font-size: .95em; cursor: pointer; font-family: inherit; text-align: center; text-decoration: none; }
     .dpm-cal-btn:hover { filter: brightness(1.06); }
@@ -87,8 +91,9 @@
     .dpm-cal-loading { text-align: center; padding: 40px; color: #999; }
     @media (max-width: 480px) {
       .dpm-cal { max-width: 100%; }
-      .dpm-cal-day { padding: 5px 0 4px; font-size: .8em; min-height: 34px; }
-      .dpm-cal-day .p { font-size: .58em; }
+      .dpm-cal-day { padding: 5px 0 4px; font-size: .8em; min-height: 42px; }
+      .dpm-cal-day .p { font-size: .56em; }
+      .dpm-cal-day .e { font-size: .52em; }
       .dpm-cal-deux { flex-direction: column; gap: 0; }
     }
     /* L'ancien calendrier statique du plugin WordPress (prix figé, symbole € en dur) est remplacé par ce widget */
@@ -151,6 +156,9 @@
     }
 
     const devise = data.devise || 'MAD';
+    // Taux de conversion identique à celui poussé aux OTA (Réglages → conversion OTA)
+    const taux = Number(data.taux_eur) > 0 && devise !== 'EUR' ? Number(data.taux_eur) : 0;
+    const eur = v => (taux ? money(Number(v) / taux, 'EUR') : '');
     const nuitsMin = Math.max(parseInt(data.nuits_min, 10) || 1, 1);
     const parJour = {};
     (data.days || []).forEach(j => { parJour[j.d] = j; });
@@ -199,7 +207,8 @@
         else if (!j.libre) cls += ' occupe';
         else {
           cls += ' libre';
-          p = '<span class="p">' + money(j.p, devise) + '</span>';
+          p = '<span class="p">' + money(j.p, devise) + '</span>'
+            + (taux ? '<span class="e">' + eur(j.p) + '</span>' : '');
         }
         if (arrivee && (d === arrivee || d === depart)) cls = 'dpm-cal-day bord';
         else if (arrivee && depart && d > arrivee && d < depart) cls = 'dpm-cal-day dans';
@@ -227,8 +236,10 @@
 
       const n = nuitsEntre(arrivee, depart), t = totalSejour();
       h += '<div class="dpm-cal-recap"><span class="d">Du <strong>' + jourLong(arrivee) + '</strong> au <strong>' + jourLong(depart)
-        + '</strong></span><span class="t">' + money(t, devise) + '</span></div>'
-        + '<p class="dpm-cal-detail">' + n + ' nuit' + (n > 1 ? 's' : '') + ' · soit ' + money(t / n, devise) + ' la nuit en moyenne</p>';
+        + '</strong></span><span class="t">' + money(t, devise)
+        + (taux ? '<small>soit ' + eur(t) + '</small>' : '') + '</span></div>'
+        + '<p class="dpm-cal-detail">' + n + ' nuit' + (n > 1 ? 's' : '') + ' · soit ' + money(t / n, devise)
+        + (taux ? ' (' + eur(t / n) + ')' : '') + ' la nuit en moyenne</p>';
 
       if (!demandeActive) {
         h += urlContact ? '<a class="dpm-cal-btn" href="' + echappe(urlContact) + '">Demander cette réservation</a>' : '';
@@ -307,7 +318,8 @@
           avis = {
             t: 'ok',
             m: 'Demande envoyée. Nous vérifions la disponibilité et nous vous répondons sous 24 h ouvrées'
-              + (r.doublon ? '.' : ' — séjour du ' + jourLong(arrivee) + ' au ' + jourLong(depart) + ', ' + money(totalSejour(), devise) + '.')
+              + (r.doublon ? '.' : ' — séjour du ' + jourLong(arrivee) + ' au ' + jourLong(depart) + ', '
+                + money(totalSejour(), devise) + (taux ? ' (' + eur(totalSejour()) + ')' : '') + '.')
           };
           vueForm = false;
         } else {
