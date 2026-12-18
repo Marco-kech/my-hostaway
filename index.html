@@ -889,6 +889,7 @@ const MODULES = {
       ["wifi_nom","Wifi — nom du réseau",{p:1}],
       ["wifi_mdp","Wifi — mot de passe",{p:1}],
       ["instructions_arrivee","Instructions d'arrivée",{long:1,p:1}],
+      ["consignes_depart","Consignes de départ (ce que le voyageur doit faire en partant)",{long:1,p:1}],
       ["contact_urgence","Contact d'urgence sur place",{p:1}],
       ["gardien_nom","Gardien — nom (côté voyageur)",{p:1,placeholder:"Transmis au voyageur, non envoyé aux OTA"}],
       ["gardien_tel","Gardien — téléphone",{p:1}],
@@ -1154,9 +1155,9 @@ const MODULES = {
       ["corps","Message",{long:1,req:1}],["statut","Statut",{opts:["brouillon","envoye","recu","lu","echoue"],def:"envoye"}]]},
   modeles:{title:"Modèles de message",add:"Nouveau modèle",table:"modele_message",
     cols:[["nom","Nom"],["canal","Canal",v=>pill(v)],["evenement","Événement"],["delai_h","Délai (h)"],["actif_ota","OTA",v=>v?pill("oui"):pill("non")],["actif_direct","Direct",v=>v?pill("oui"):pill("non")],["actif","Actif",v=>v?pill("actif"):pill("inactif")]],
-    fields:[["nom","Nom",{req:1}],["canal","Canal",{opts:["plateforme","whatsapp","email","sms","airbnb","booking","interne"],def:"whatsapp"}],["sujet","Sujet",{}],
+    fields:[["nom","Nom",{req:1}],["destinataire","Destinataire",{opts:["voyageur","proprietaire","interne"],def:"voyageur"}],["canal","Canal",{opts:["plateforme","whatsapp","email","sms","airbnb","booking","interne"],def:"whatsapp"}],["sujet","Sujet",{}],
       ["corps","Message",{long:1,req:1}],["evenement","Événement",{opts:["avant_arrivee","arrivee","depart","apres_depart","reservation","reservation_attente","demande_invite","annulation","paiement_recu","fiche_soumise","fiche_disponible","code_porte","avis_soumis","message_recu","jour_semaine"]}],["delai_h","Délai (heures)",{type:"number"}],
-      ["_src","Pour quelles réservations envoyer ce message",{section:1}],["actif","Modèle actif (coché = utilisé)",{opts:["true","false"],def:"true"}],["actif_ota","Réservations OTA (Airbnb / Booking / VRBO)",{opts:["true","false"],def:"true"}],["actif_direct","Réservations en direct (site DPM)",{opts:["true","false"],def:"true"}],
+      ["_src","Pour quelles réservations envoyer ce message",{section:1}],["actif","Modèle actif (coché = utilisé)",{opts:["true","false"],def:"true"}],["actif_ota","Réservations OTA (Airbnb / Booking / VRBO)",{opts:["true","false"],def:"true"}],["actif_direct","Réservations en direct (site DPM)",{opts:["true","false"],def:"true"}],["condition_envoi","Condition d'envoi (optionnel)",{opts:["","paiement_complet","non_paye","sejour_min_3","sejour_min_7"]}],
       ["_sem","Uniquement pour l'événement « jour_semaine »",{section:1}],["jours_semaine","Jours d'envoi",{multi:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],["heure_envoi","Heure d'envoi (heure locale, 09:00 par défaut)",{type:"time"}],["jour_arrivee_inclus","Envoyer aussi le jour d'arrivée",{opts:["true","false"],def:"true"}],["jour_depart_inclus","Envoyer aussi le jour de départ",{opts:["true","false"],def:"true"}]]},
   proprietaires:{title:"Propriétaires",add:"Ajouter un propriétaire",table:"proprietaire",
     cols:[["nom","Nom"],["email","E-mail"],["tel","Téléphone"],["commission_pct","Commission %",v=>v!=null?v+" %":"—"]],
@@ -1254,6 +1255,7 @@ const RUBRIQUES=[
     ["ia","Réponses IA",{iaconfig:1}],
     ["kb","Base de connaissances",{m:"connaissances"}],
     ["mod","Modèles de message",{m:"modeles"}],
+    ["msgbien","Messages par bien",{msgbien:1}],
     ["auto","Messages automatisés",{autosmsg:1}],
     ["recur","Messages récurrents",{msgrecur:1}],
     ["camp","Campagnes re-engagement",{campagnes:1}],
@@ -2169,6 +2171,7 @@ function goRub(rk,sk){
   if(t.paramlangues)return renderParamLangues();
   if(t.checklists){$("#topAdd").hidden=false;$("#topAdd").textContent="+ Nouveau modèle";$("#topAdd").onclick=()=>checklistForm(null);return renderChecklists();}
   if(t.inbox)return renderInbox();
+  if(t.msgbien)return renderMessagesBien();
   if(t.docmodeles)return renderDocModeles();
   if(t.depfiltre)return renderDepenses(t.depfiltre);
   if(t.ordreannonces)return renderOrdreAnnonces();
@@ -10174,6 +10177,10 @@ async function renderAutoMsg(){
       .replace(/\{montant_paye\}/g,money(r.montant_paye||0))
       .replace(/\{reste_du\}/g,money((r.prix_total||0)-(r.montant_paye||0)))
       .replace(/\{reglement\}/g,p.reglement_interieur||'')
+      .replace(/\{consignes_depart\}/g,p.consignes_depart||p.reglement_interieur||'')
+      .replace(/\{quartier\}/g,p.description_quartier||p.ville||'')
+      .replace(/\{wifi\}/g,(p.wifi_nom||'')+((p.wifi_nom&&p.wifi_mdp)?' / ':'')+(p.wifi_mdp||''))
+      .replace(/\{numeros\}/g,p.contact_urgence||p.gardien_tel||'')
       .replace(/\{date_aujourdhui\}/g,new Date().toLocaleDateString('fr-FR'));
   };
   const planned=[];
@@ -11872,6 +11879,92 @@ function openMsgRecForm(rules,idx,cfg){
     if(idx>=0)rules[idx]=nr;else rules.push(nr);
     await reglSet('msg_recurrents',{rules});fermer();toast('Message récurrent enregistré');renderMsgRecurrents();
   };
+}
+
+/* ---------- MESSAGES PAR BIEN (sélection de modèles par bien) ---------- */
+async function renderMessagesBien(){
+  $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  try{ if(!state.opts.bien) await loadOpts('bien'); }catch(e){}
+  const biens=(state.opts.bien||[]);
+  if(!biens.length){ $("#content").innerHTML='<div class="panel"><div class="empty">Aucun bien pour l\'instant. Crée d\'abord un bien.</div></div>'; return; }
+  if(!state.msgBienId || !biens.some(b=>b.id===state.msgBienId)) state.msgBienId=biens[0].id;
+  const bienId=state.msgBienId;
+  let mods=[],links=[],fiche={};
+  try{
+    const [rm,rl,rb]=await Promise.all([
+      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,actif_ota,actif_direct,delai_h').order('nom'),
+      sb.from('modele_bien').select('*').eq('bien_id',bienId),
+      sb.from('bien').select('nom,adresse,parametres').eq('id',bienId).maybeSingle()
+    ]);
+    mods=rm.data||[]; links=rl.data||[]; fiche=(rb&&rb.data)||{};
+  }catch(e){ $("#content").innerHTML='<div class="panel"><div class="empty">Erreur de chargement : '+esc(e.message||'inconnue')+'</div></div>'; return; }
+  const linkByMod={}; links.forEach(l=>linkByMod[l.modele_id]=l);
+  const p=fiche.parametres||{};
+  const E=v=>esc(String(v==null?'':v));
+  const subB=(txt)=>esc(txt||'')
+    .replace(/\{bien\}/g,E(fiche.nom)).replace(/\{adresse\}/g,E(fiche.adresse))
+    .replace(/\{quartier\}/g,E(p.description_quartier||p.ville))
+    .replace(/\{code_arrivee\}/g,E(p.code_porte)).replace(/\{code_porte\}/g,E(p.code_porte))
+    .replace(/\{wifi\}/g,E((p.wifi_nom||'')+((p.wifi_nom&&p.wifi_mdp)?' / ':'')+(p.wifi_mdp||'')))
+    .replace(/\{wifi_nom\}/g,E(p.wifi_nom)).replace(/\{wifi_mdp\}/g,E(p.wifi_mdp))
+    .replace(/\{heure_depart\}/g,E(p.heure_depart)).replace(/\{heure_arrivee\}/g,E(p.heure_arrivee))
+    .replace(/\{consignes_depart\}/g,E(p.consignes_depart||p.reglement_interieur))
+    .replace(/\{numeros\}/g,E(p.contact_urgence||p.gardien_tel))
+    .replace(/\{caution\}/g,E(p.caution!=null?p.caution:'')).replace(/\{instructions_arrivee\}/g,E(p.instructions_arrivee))
+    .replace(/\{[a-z_]+\}/g,m=>'<span style="color:#2f6fb0">'+m+'</span>');
+  const destOf=m=>m.destinataire||'voyageur';
+  const bienOpts=biens.map(b=>`<option value="${b.id}" ${b.id===bienId?'selected':''}>${esc(b.nom)}</option>`).join('');
+  let html=`<div class="panel"><div class="phead"><h3>Messages par bien</h3>
+    <select id="mbBien" style="margin-left:auto">${bienOpts}</select></div>
+    <p class="phnote">Choisis les modèles (créés dans « Modèles de message ») que ce bien utilise, et par quel canal. Le texte se remplit automatiquement avec les infos de la fiche du bien. Le ménage/entretien se gère dans les Tâches.</p>`;
+  [['voyageur','👤 Voyageur'],['proprietaire','🧑‍💼 Propriétaire']].forEach(([gk,glabel])=>{
+    const list=mods.filter(m=>destOf(m)===gk);
+    html+=`<h4 style="margin:12px 16px 4px">${glabel} <span class="muted">(${list.length})</span></h4>`;
+    if(!list.length){ html+='<div class="muted" style="padding:0 16px 10px">Aucun modèle pour ce destinataire. Crée-le dans « Modèles de message ».</div>'; return; }
+    html+='<div style="overflow:auto"><table><tr><th>Modèle</th><th>Utilisé</th><th>Canal</th><th>Mode</th><th></th></tr>';
+    list.forEach(m=>{
+      const l=linkByMod[m.id], used=!!(l&&l.actif!==false);
+      const canal=(l&&Array.isArray(l.canal)&&l.canal.length)?l.canal:[];
+      const mode=(l&&l.mode)||'brouillon';
+      const copts=gk==='voyageur'?[['app','App'],['whatsapp','WhatsApp'],['ota','OTA']]:[['app','App'],['whatsapp','WhatsApp'],['email','E-mail']];
+      const chips=copts.map(([k,lab])=>`<button class="btn ${used&&canal.includes(k)?'g':'o'} sm" data-mbchan="${m.id}" data-ck="${k}" ${used?'':'disabled'} style="padding:3px 8px;margin:1px">${lab}</button>`).join('');
+      const modeSel=`<select data-mbmode="${m.id}" ${used?'':'disabled'}><option value="auto" ${mode==='auto'?'selected':''}>Auto</option><option value="brouillon" ${mode==='brouillon'?'selected':''}>Brouillon</option><option value="desactive" ${mode==='desactive'?'selected':''}>Désactivé</option></select>`;
+      html+=`<tr>
+        <td><b>${esc(m.nom)}</b><br><span class="muted" style="font-size:11px">${esc(m.evenement||'')}</span></td>
+        <td><label style="cursor:pointer"><input type="checkbox" data-mbuse="${m.id}" ${used?'checked':''}></label></td>
+        <td>${chips}</td><td>${modeSel}</td>
+        <td><button class="btn o sm" data-mbprev="${m.id}">Aperçu</button></td></tr>`;
+    });
+    html+='</table></div>';
+  });
+  html+='</div>';
+  $("#content").innerHTML=html;
+  document.getElementById('mbBien').onchange=e=>{state.msgBienId=e.target.value;renderMessagesBien();};
+  const upsert=async(modId,patch)=>{
+    const ex=linkByMod[modId];
+    if(ex){const {error}=await sb.from('modele_bien').update(patch).eq('id',ex.id);if(error){toast('Erreur : '+error.message);return;}Object.assign(ex,patch);}
+    else{const row={tenant_id:state.tenant.id,modele_id:modId,bien_id:bienId,...patch};const {data,error}=await sb.from('modele_bien').insert(row).select().maybeSingle();if(error){toast('Erreur : '+error.message);return;}linkByMod[modId]=data||row;}
+  };
+  document.querySelectorAll('[data-mbuse]').forEach(c=>c.onchange=async()=>{
+    const id=c.getAttribute('data-mbuse'),m=mods.find(x=>x.id===id)||{};
+    const cur=linkByMod[id];
+    const canal=(cur&&Array.isArray(cur.canal)&&cur.canal.length)?cur.canal:(m.canal==='whatsapp'?['whatsapp']:['app']);
+    await upsert(id,{actif:c.checked,canal,mode:(cur&&cur.mode)||'brouillon'});
+    toast(c.checked?'Ajouté à ce bien':'Retiré de ce bien');renderMessagesBien();
+  });
+  document.querySelectorAll('[data-mbchan]').forEach(b=>b.onclick=async()=>{
+    const id=b.getAttribute('data-mbchan'),ck=b.getAttribute('data-ck'),l=linkByMod[id];if(!l)return;
+    const canal=Array.isArray(l.canal)?[...l.canal]:[];const i=canal.indexOf(ck);if(i>=0)canal.splice(i,1);else canal.push(ck);
+    await upsert(id,{canal});renderMessagesBien();
+  });
+  document.querySelectorAll('[data-mbmode]').forEach(s=>s.onchange=async()=>{await upsert(s.getAttribute('data-mbmode'),{mode:s.value});toast('Mode mis à jour');});
+  document.querySelectorAll('[data-mbprev]').forEach(b=>b.onclick=()=>{
+    const m=mods.find(x=>x.id===b.getAttribute('data-mbprev'))||{};
+    ouvrir(`<div class="h"><h3>Aperçu — ${esc(m.nom||'')}</h3><button class="x" onclick="fermer()">×</button></div>
+      <div class="b"><p class="muted">Texte rempli avec les infos de « ${esc(fiche.nom||'')} ». Les <span style="color:#2f6fb0">balises bleues</span> seront remplacées par les infos du voyageur à l'envoi.</p>
+      <div style="border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;font-size:13px">${subB(m.corps)}</div></div>
+      <div class="f"><button class="btn g" onclick="fermer()">Fermer</button></div>`);
+  });
 }
 
 /* ---------- CAMPAGNES RE-ENGAGEMENT ---------- */
