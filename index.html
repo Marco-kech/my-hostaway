@@ -3328,7 +3328,7 @@ function jaAddRow(divId,fieldKey){
   const tr=document.createElement('tr');
   tr.innerHTML=o.fields.map(ff=>{
     const fo=ff[2]||{};
-    if(fo.opts)return `<td><select data-ja-f="${ff[0]}">${fo.opts.map(op=>`<option>${op}</option>`).join('')}</select></td>`;
+    if(fo.opts)return `<td><select data-ja-f="${ff[0]}">${fo.opts.map(op=>`<option value="${esc(op)}">${op==='true'?'Oui':op==='false'?'Non':esc(op)}</option>`).join('')}</select></td>`;
     return `<td><input data-ja-f="${ff[0]}" type="${fo.type||'text'}" value="${fo.def||''}" style="width:100%"></td>`;
   }).join('')+`<td><button class="btn o" style="padding:2px 6px;font-size:11px" onclick="this.closest('tr').remove()">✕</button></td>`;
   tbody.appendChild(tr);
@@ -3423,7 +3423,7 @@ async function openForm(k,row,opts){
         tbl+='<tr>'+o.fields.map(ff=>{
           const fk=ff[0],fo=ff[2]||{};
           const cv=item[fk]||'';
-          if(fo.opts)return `<td><select data-ja-f="${fk}">${fo.opts.map(op=>`<option ${cv===op?'selected':''}>${op}</option>`).join('')}</select></td>`;
+          if(fo.opts)return `<td><select data-ja-f="${fk}">${fo.opts.map(op=>`<option value="${esc(op)}" ${cv===op?'selected':''}>${op==='true'?'Oui':op==='false'?'Non':esc(op)}</option>`).join('')}</select></td>`;
           return `<td><input data-ja-f="${fk}" type="${fo.type||'text'}" value="${esc(cv)}" style="width:100%"></td>`;
         }).join('')+`<td><button class="btn o" style="padding:2px 6px;font-size:11px" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
       });
@@ -3439,10 +3439,10 @@ async function openForm(k,row,opts){
       if(o.quickAdd){const _mod=(o.quickAdd===true?o.ref:o.quickAdd);inp+=`<button type="button" class="btn o" style="margin-left:6px;padding:3px 9px;font-size:12px" onclick="addRefFull('${key}','${_mod}','${o.ref}')">+ Nouveau</button>`;}
     }else if(o.multi){
       const arr=Array.isArray(v)?v:[];
-      inp=(o.allToggle?`<div style="margin-bottom:4px"><a href="#" onclick="return toggleMultiAll(event,'${key}')" style="font-size:11px;color:#C9A227;font-weight:600;text-decoration:none">Tout sélectionner / aucun</a></div>`:'')+`<div class="chk">`+o.opts.map((op,i)=>{const _ov=Array.isArray(op)?op[0]:op;const _ol=Array.isArray(op)?op[1]:op;return `<label><input type="checkbox" id="f_${key}__${i}" ${arr.includes(_ov)?"checked":""}>${esc(_ol)}</label>`;}).join("")+`</div>`;
+      inp=(o.allToggle?`<div style="margin-bottom:4px"><a href="#" onclick="return toggleMultiAll(event,'${key}')" style="font-size:11px;color:#C9A227;font-weight:600;text-decoration:none">Tout sélectionner / aucun</a></div>`:'')+`<div class="chk">`+o.opts.map((op,i)=>{const _ov=Array.isArray(op)?op[0]:op;const _ol=Array.isArray(op)?op[1]:(op==='true'?'Oui':op==='false'?'Non':op);return `<label><input type="checkbox" id="f_${key}__${i}" ${arr.includes(_ov)?"checked":""}>${esc(_ol)}</label>`;}).join("")+`</div>`;
     }else if(o.opts){
       const blank=(!o.req&&o.def==null)?'<option value="">—</option>':'';
-      inp=`<select id="f_${key}">${blank}`+o.opts.map(op=>{const val=Array.isArray(op)?op[0]:op;const lab=Array.isArray(op)?op[1]:op;return `<option value="${esc(val)}" ${String(v==null?o.def:v)===String(val)?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
+      inp=`<select id="f_${key}">${blank}`+o.opts.map(op=>{const val=Array.isArray(op)?op[0]:op;const lab=Array.isArray(op)?op[1]:(op==='true'?'Oui':op==='false'?'Non':op);return `<option value="${esc(val)}" ${String(v==null?o.def:v)===String(val)?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
     }else if(o.file){ inp=`<input id="f_${key}" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx">${v?` <a href="${esc(v)}" target="_blank" class="muted" style="font-size:11px">📎 fichier actuel</a>`:''}`; }
     else if(o.horaires){ inp=cgHorairesHtml(key,v); }
     else if(o.interloc){ inp=cgInterHtml(key,v); }
@@ -8439,7 +8439,7 @@ async function renderEditMasse(){
     <td style="position:sticky;left:0;background:var(--bg);z-index:1;font-weight:600;white-space:nowrap">${esc(b.nom)}</td>
     ${champs.map(c=>{
       const v=b[c.k]!=null?b[c.k]:(b.parametres||{})[c.k]||'';
-      if(c.opts)return `<td><select data-em="${c.k}">${c.opts.map(o=>`<option ${String(v)===o?'selected':''}>${o}</option>`).join('')}</select></td>`;
+      if(c.opts)return `<td><select data-em="${c.k}">${c.opts.map(o=>`<option value="${esc(o)}" ${String(v)===o?'selected':''}>${o==='true'?'Oui':o==='false'?'Non':esc(o)}</option>`).join('')}</select></td>`;
       return `<td><input data-em="${c.k}" type="${c.type||'text'}" value="${v}" style="width:80px"></td>`;
     }).join('')}
     <td><button class="btn sm" data-emsave="${b.id}">💾</button></td></tr>`).join('');
