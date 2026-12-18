@@ -10188,12 +10188,19 @@ async function renderAutoMsg(){
       .replace(/\{date_aujourdhui\}/g,new Date().toLocaleDateString('fr-FR'));
   };
   const planned=[];
+  /* Filtre « par bien » : un modèle rattaché à des biens (table modele_bien) ne s'applique qu'à ces biens ; sinon comportement global inchangé. N'affecte que la préparation de brouillons côté app. */
+  let mbLinks=[];
+  try{ const {data:mbl}=await sb.from('modele_bien').select('modele_id,bien_id,actif,canal,mode'); mbLinks=mbl||[]; }catch(e){ mbLinks=[]; }
+  const mbByModele={};
+  mbLinks.forEach(l=>{ const m=(mbByModele[l.modele_id]=mbByModele[l.modele_id]||{bienCfg:{}}); m.bienCfg[l.bien_id]={canal:l.canal,mode:l.mode,actif:l.actif!==false}; });
+  const _canalMap={ota:'plateforme',whatsapp:'whatsapp',app:'interne',email:'email'};
+  const appliqueBien=(mo,r)=>{ const m=mbByModele[mo.id]; if(!m) return {ok:true,canal:mo.canal}; const cfg=m.bienCfg[r.bien_id]; if(!cfg||!cfg.actif||cfg.mode==='desactive') return {ok:false}; let canal=mo.canal; if(Array.isArray(cfg.canal)&&cfg.canal.length){ const f=cfg.canal.map(k=>_canalMap[k]||k).filter(Boolean)[0]; if(f) canal=f; } return {ok:true,canal}; };
   /* Les événements ci-dessous sont traités par la base : un brouillon se crée seul quand l'événement survient. */
   const EV_AUTO={reservation_attente:1,demande_invite:1,annulation:1,paiement_recu:1,fiche_soumise:1,avis_soumis:1,message_recu:1,fiche_disponible:1,code_porte:1,jour_semaine:1};
   /* Réglage « dates automatiques » : la base prépare elle-même les brouillons à l'échéance (délai du modèle). */
   const cfgAuto=await reglGet("auto_messages"); const autoDates=!!(cfgAuto&&cfgAuto.dates===true);
   const modsDates=(modeles||[]).filter(mo=>!EV_AUTO[mo.evenement]&&mo.actif!==false);
-  (autoDates?[]:modsDates).forEach(mo=>{(resa||[]).forEach(r=>{const corps=sub(mo.corps,r);if(!seen.has(r.id+"|"+corps))planned.push({tenant_id:state.tenant.id,reservation_id:r.id,voyageur_id:r.voyageur_id,canal:mo.canal,sens:"sortant",corps,statut:"brouillon"});});});
+  (autoDates?[]:modsDates).forEach(mo=>{(resa||[]).forEach(r=>{const ab=appliqueBien(mo,r);if(!ab.ok)return;const corps=sub(mo.corps,r);if(!seen.has(r.id+"|"+corps))planned.push({tenant_id:state.tenant.id,reservation_id:r.id,voyageur_id:r.voyageur_id,canal:ab.canal,sens:"sortant",corps,statut:"brouillon"});});});
   const EVL={avant_arrivee:"Avant l'arrivée",arrivee:"À l'arrivée",depart:"Au départ",apres_depart:"Après le départ",reservation:"À la réservation",reservation_attente:"Réservation en attente",demande_invite:"Demande de l'invité",annulation:"Annulation",paiement_recu:"Paiement réussi",fiche_soumise:"Fiche d'arrivée en ligne remplie",avis_soumis:"Avis déposé par le voyageur",message_recu:"Premier message reçu du voyageur",fiche_disponible:"Fiche d'arrivée en ligne disponible",code_porte:"Code de porte créé",jour_semaine:"Jour de la semaine (pendant le séjour)"};
   const srcLbl=mo=>{const a=mo.actif_ota!==false,d=mo.actif_direct!==false;return a&&d?'OTA + Direct':a?'OTA':d?'Direct':'—';};
   const rulesRows=(modeles||[]).map(mo=>`<tr><td><b>${esc(mo.nom)}</b></td><td>${esc(EVL[mo.evenement]||mo.evenement)}</td><td>${pill(mo.canal)}</td><td>${esc(srcLbl(mo))}</td><td>${mo.evenement==='jour_semaine'?esc(((mo.jours_semaine||[]).join(', ')||'aucun jour choisi')+' · '+String(mo.heure_envoi||'09:00').slice(0,5)):(mo.delai_h!=null?(mo.delai_h+' h'):'—')}</td><td>${EV_AUTO[mo.evenement]?'Brouillon créé seul à l\'événement':(autoDates?'Brouillon créé seul à la date prévue':'Bouton « Préparer » ci-dessous')}</td></tr>`).join("");
