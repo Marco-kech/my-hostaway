@@ -5410,8 +5410,8 @@ async function pushPrixDynamiquesAll(logFn){
   const {data:liens}=await sb.from("canal_bien").select("*");
   const byBien={};(liens||[]).forEach(l=>{(byBien[l.bien_id]=byBien[l.bien_id]||{})[l.canal]=l;});
   const cfg2=await reglGet("tarif_dyn")||{};
-  /* Grille de coefficients jour par jour, par typologie (base 100). Chargée une fois pour tout l'envoi. */
-  const {data:cjRows}=await sb.from("coef_jour").select("typologie,date,coef");
+  /* Grille de coefficients jour par jour, par typologie (base 100). Chargée une fois pour tout l'envoi (paginée : > 1000 lignes). */
+  const cjRows=await fetchAllCoefJour("typologie,date,coef");
   const cjMap={}; (cjRows||[]).forEach(r=>{(cjMap[r.typologie]=cjMap[r.typologie]||{})[r.date]=Number(r.coef);});
   const today=new Date().toISOString().slice(0,10);
   const j14=new Date(Date.now()+14*864e5).toISOString().slice(0,10);
@@ -5466,11 +5466,22 @@ function coefColToTypo(header){
   if(h.includes('appart'))return 'appartement';
   return null;
 }
+/* Récupère toutes les lignes de coef_jour en paginant (Supabase plafonne un SELECT à 1000 lignes). */
+async function fetchAllCoefJour(cols){
+  let all=[],from=0;const step=1000;
+  while(true){
+    const {data,error}=await sb.from("coef_jour").select(cols).order("date").range(from,from+step-1);
+    if(error||!data||!data.length)break;
+    all=all.concat(data);
+    if(data.length<step)break;
+    from+=step;
+  }
+  return all;
+}
 async function renderCoefGrille(){
   $("#topAdd").hidden=true;
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
-  const {data:rows}=await sb.from("coef_jour").select("typologie,date,coef").order("date");
-  const all=rows||[];
+  const all=await fetchAllCoefJour("typologie,date,coef");
   /* stats par typologie */
   const parTypo={};
   all.forEach(r=>{const t=r.typologie;(parTypo[t]=parTypo[t]||{n:0,somme:0,min:null,max:null,annees:{}})});
