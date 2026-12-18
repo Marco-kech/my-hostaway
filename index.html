@@ -7957,15 +7957,22 @@ async function renderCanauxCarte(){
     const liensAvecExt=(liens||[]).filter(l=>l.externe_id);
     if(!liensAvecExt.length){logBridge("Aucun bien lié à Beds24 (externe_id manquant). Importe d'abord les annonces.",false);return;}
     let synced=0;
+    const _calToday=new Date().toISOString().slice(0,10);
+    const _calEnd=new Date(Date.now()+365*864e5).toISOString().slice(0,10);
     for(const lien of liensAvecExt){
       const bien=biens.find(b=>b.id===lien.bien_id);
       const bNom=bien?.nom||'?';
-      const r=await channelBridge("getCalendar",{listingId:lien.externe_id});
-      if(!r.ok){logBridge(`❌ ${bNom} — ${r.error}`,false);continue;}
-      const dates=r.data?.dates||r.data?.calendar||[];
-      const blocked=dates.filter(d=>d.status==='blocked'||d.available===false).length;
-      const booked=dates.filter(d=>d.status==='booked'||d.reserved===true).length;
-      logBridge(`📅 ${bNom} — ${dates.length} jours chargés (${booked} réservés, ${blocked} bloqués)`,true);
+      /* Chambre via getRaw (includeAllRooms) — l'endpoint /properties/<id>/rooms du pont renvoie 500/501. */
+      const gr=await channelBridge("getRaw",{id:lien.externe_id});
+      let roomId=null;
+      if(gr&&gr.ok){const prop=gr.data&&(gr.data.data?gr.data.data[0]:gr.data)||null;const rooms=prop&&(prop.roomTypes||prop.rooms)||[];roomId=rooms[0]&&(rooms[0].roomId||rooms[0].id);}
+      if(!roomId){logBridge(`❌ ${bNom} — chambre Beds24 introuvable`,false);continue;}
+      const r=await channelBridge("getCalRaw",{roomId:String(roomId),startDate:_calToday,endDate:_calEnd});
+      if(!r.ok){logBridge(`❌ ${bNom} — lecture calendrier échouée (${r.status||'?'})`,false);continue;}
+      let cal=[]; try{cal=r.data.data[0].calendar||[];}catch(e){cal=[];}
+      let jours=0, indispo=0;
+      cal.forEach(e=>{const f=new Date((e.from)+'T12:00:00'),t=new Date((e.to||e.from)+'T12:00:00');const n=Math.round((t-f)/864e5)+1;jours+=n;if(Number(e.numAvail)===0||e.available===false)indispo+=n;});
+      logBridge(`📅 ${bNom} — ${jours} jours lus (${indispo} indisponibles)`,true);
       synced++;
     }
     logBridge(`Calendrier synchronisé pour ${synced} bien(s)`,synced>0);
