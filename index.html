@@ -5949,6 +5949,12 @@ async function renderTarifDyn(){
     <div id="lmResult" style="padding:0 16px 12px"></div>
   </div>
   <div class="panel" style="margin-top:16px">
+    <div class="phead"><h3>📅 Occupation par bien — où lancer le last-minute ?</h3><span class="sp"></span>
+      <span class="muted" style="font-size:12px">30 jours · 🟩 libre · 🟥 occupé</span></div>
+    <p style="padding:0 16px;color:#666;font-size:13px">Un mois d'un coup d'œil, bien par bien. Les jours <strong>libres</strong> (vert) sont ceux où le last-minute a du sens ; inutile de le lancer sur un bien déjà loué (rouge).</p>
+    <div id="occBienGrid" style="padding:0 16px 16px"><div class="muted">Chargement…</div></div>
+  </div>
+  <div class="panel" style="margin-top:16px">
     <div class="phead"><h3>🏪 Analyse concurrentielle</h3><span class="sp"></span>
       <button class="btn sm" id="marketScan" style="margin-right:8px">🔍 Scanner Airbnb & Booking</button>
       <button class="btn g sm" id="concAdd">+ Ajouter un concurrent</button></div>
@@ -5987,6 +5993,32 @@ async function renderTarifDyn(){
     <p style="padding:0 16px;color:#666;font-size:13px">Prix récupérés automatiquement via Apify (Airbnb + Booking). Le scraping est programmé chaque semaine.</p>
     <div style="overflow:auto;padding:0 16px 16px" id="pmAutoGrid"></div>
   </div>`;
+  /* Bandeau occupation par bien (30 jours) */
+  (async()=>{
+    const grid=document.getElementById('occBienGrid'); if(!grid)return;
+    const today=new Date(); today.setHours(0,0,0,0);
+    const N=30, end=new Date(today.getTime()+N*864e5);
+    const ids=biens.map(b=>b.id);
+    let res=[];
+    if(ids.length){ try{ const {data}=await sb.from('reservation').select('bien_id,arrivee,depart,statut')
+      .in('bien_id',ids).in('statut',['confirmee','en_attente','sejour_proprietaire'])
+      .lte('arrivee',end.toISOString().slice(0,10)).gte('depart',today.toISOString().slice(0,10)); res=data||[]; }catch(e){} }
+    const occ=(bid,d)=>{ const ds=d.toISOString().slice(0,10); return res.some(r=>r.bien_id===bid && ds>=String(r.arrivee).slice(0,10) && ds<String(r.depart).slice(0,10)); };
+    const days=[]; for(let i=0;i<N;i++){days.push(new Date(today.getTime()+i*864e5));}
+    const MOISc=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'];
+    let html='<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:11px"><thead><tr>'
+      +'<th style="text-align:left;position:sticky;left:0;background:#fff;padding:4px 8px">Bien</th>'
+      +days.map(d=>`<th style="width:15px;color:#999;font-weight:normal;font-size:9px">${d.getDate()}</th>`).join('')
+      +'<th style="padding-left:10px">Libres</th></tr></thead><tbody>';
+    biens.forEach(b=>{
+      let libres=0;
+      const cells=days.map(d=>{ const o=occ(b.id,d); if(!o)libres++; const we=(d.getDay()===0||d.getDay()===6);
+        return `<td title="${d.getDate()} ${MOISc[d.getMonth()]}${o?' — occupé':' — libre'}" style="width:15px;height:20px;background:${o?'#e06b5e':'#7fc99a'};border:1px solid #fff${we?';box-shadow:inset 0 -2px 0 #e8d9a8':''}"></td>`; }).join('');
+      html+=`<tr><td style="text-align:left;position:sticky;left:0;background:#fff;padding:4px 8px;font-weight:bold;white-space:nowrap">${esc(b.nom)}</td>${cells}<td style="padding-left:10px;font-weight:bold;white-space:nowrap">${libres}/${N}</td></tr>`;
+    });
+    html+='</tbody></table></div>';
+    grid.innerHTML = biens.length? html : '<div class="muted">Aucun bien.</div>';
+  })();
   /* Enregistrer réglages tarif */
   $("#tdSave").onclick=async()=>{
     const out={};
