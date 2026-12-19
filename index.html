@@ -1255,12 +1255,11 @@ const RUBRIQUES=[
   {k:"calendrier",label:"Calendrier",icon:"▤",subs:[
     ["mult","Multiple",{cm:1}],["mois","Mensuel",{c:1}],["an","Annuel",{ca:1}]]},
   {k:"inbox",label:"Boîte de réception",icon:"✉",subs:[
-    ["vue","Vue (2 zones)",{brz:1}],
+    ["vue","Par bien",{brz:1}],
     ["conv","Conversations",{inbox:1}],
     ["ia","Réponses IA",{iaconfig:1}],
     ["kb","Base de connaissances",{m:"connaissances"}],
     ["mod","Modèles de message",{m:"modeles"}],
-    ["msgbien","Messages par bien",{msgbien:1}],
     ["auto","Messages automatisés",{autosmsg:1}],
     ["recur","Messages récurrents",{msgrecur:1}],
     ["camp","Campagnes re-engagement",{campagnes:1}],
@@ -11915,29 +11914,12 @@ async function renderBoiteReception(){
 #brzRoot .note{background:var(--cr);border:1px dashed var(--or);border-radius:9px;padding:8px 11px;font-size:12.5px;color:#5a4a1f}
 #brzRoot .b{border:0;border-radius:8px;padding:7px 13px;font-size:12.5px;cursor:pointer;font-weight:bold}
 #brzRoot .b.s{background:#fff;border:1px solid var(--bd);color:var(--v)}`;document.head.appendChild(st);}
-  let mods=[];try{const {data}=await sb.from('modele_message').select('nom,destinataire,evenement').order('nom');mods=data||[];}catch(e){}
-  const dl=d=>d==='proprietaire'?'Propriétaire':d==='interne'?'Interne':'Voyageur';
-  const modList=mods.length?mods.map(m=>`<div class="rowm"><div class="t"><span class="nm">${esc(m.nom)}</span><span class="pl ${m.destinataire==='proprietaire'?'prop':'voy'}">${dl(m.destinataire)}</span></div><div class="mt">${esc(m.evenement||'')}</div></div>`).join(''):'<div class="mt">Aucun modèle pour l\'instant.</div>';
-  const z1def={
-    conv:['Conversations voyageurs en cours (Airbnb, Booking, direct).','Ouvrir la messagerie','conv'],
-    ia:['Réglage des réponses automatiques par IA.','Configurer','ia'],
-    mod:[modList,'Gérer les modèles','mod'],
-    camp:['Campagnes de re-engagement d\'anciens voyageurs.','Ouvrir les campagnes','camp'],
-    env:['File d\'attente des messages préparés (brouillons, programmés, erreurs).','Ouvrir','env'],
-    esc:['Règles d\'escalade (alertes, avis négatifs).','Ouvrir','esc']
-  };
-  const z1tabs=[['conv','Conversations'],['ia','Réponses IA'],['mod','Modèles'],['camp','Campagnes'],['env','Gérer les envois'],['esc','Règles & escalades']];
-  const tabbar=z1tabs.map(([k,l],i)=>`<button class="${i===0?'on':''}" data-z1="${k}" onclick="_brzZ1('${k}')">${l}</button>`).join('');
-  const bodies=Object.entries(z1def).map(([k,arr],i)=>`<div data-z1b="${k}" style="${i===0?'':'display:none'}">${k==='mod'?arr[0]:`<div class="note">${arr[0]}</div>`}<div style="margin-top:9px"><button class="b s" onclick="goRub('inbox','${arr[2]}')">${arr[1]} →</button></div></div>`).join('');
   $("#content").innerHTML=`<div id="brzRoot">
-    <div class="z"><div class="zt"><h3>📬 Boîte de réception</h3><span class="tag">général · tous biens</span></div>
-      <div class="tl">${tabbar}</div><div class="bd">${bodies}</div></div>
     <div class="z"><div class="zt"><h3>🏠 Messages du bien</h3><span class="tag">par bien · canal · mode</span></div>
       <div id="brzZone2" class="bd"></div></div>
     <div class="z"><div class="zt"><h3>🧹 Ménage & entretien</h3><span class="tag">via les Tâches</span></div>
-      <div class="bd"><div class="note">Les messages au ménage/à l'entretien se règlent dans les <b>Tâches automatiques</b> (champ « Message à l'intervenant »), pour éviter les doublons.</div><div style="margin-top:9px"><button class="b s" onclick="goRub('taches','auto')">Ouvrir les Tâches automatiques →</button></div></div></div>
+      <div class="bd"><p class="mt" style="margin:0 0 9px">Les messages au ménage / à l'entretien se règlent dans les <b>Tâches automatiques</b> (champ « Message à l'intervenant »), pour éviter les doublons avec la messagerie voyageurs.</p><button class="b s" onclick="goRub('taches','auto')">Ouvrir les Tâches automatiques →</button></div></div>
   </div>`;
-  window._brzZ1=(k)=>{document.querySelectorAll('#brzRoot [data-z1]').forEach(b=>b.classList.toggle('on',b.dataset.z1===k));document.querySelectorAll('#brzRoot [data-z1b]').forEach(d=>d.style.display=d.dataset.z1b===k?'':'none');};
   renderMessagesBien('#brzZone2');
  }catch(e){ $("#content").innerHTML='<div class="panel"><div class="empty">Erreur : '+esc(e.message||'inconnue')+'</div></div>'; }
 }
@@ -11977,9 +11959,9 @@ async function renderMessagesBien(target){
     .replace(/\{[a-z_]+\}/g,m=>'<span style="color:#2f6fb0">'+m+'</span>');
   const destOf=m=>m.destinataire||'voyageur';
   const bienOpts=biens.map(b=>`<option value="${b.id}" ${b.id===bienId?'selected':''}>${esc(b.nom)}</option>`).join('');
-  let html=`<div class="panel"><div class="phead"><h3>Messages par bien</h3>
-    <select id="mbBien" style="margin-left:auto">${bienOpts}</select></div>
-    <p class="phnote">Choisis les modèles (créés dans « Modèles de message ») que ce bien utilise, et par quel canal. Le texte se remplit automatiquement avec les infos de la fiche du bien. Le ménage/entretien se gère dans les Tâches.</p>`;
+  let html=`<div style="display:flex;align-items:center;gap:10px;padding:2px 2px 8px;flex-wrap:wrap"><b>Bien :</b>
+    <select id="mbBien">${bienOpts}</select></div>
+    <p class="muted" style="margin:0 2px 10px;font-size:12px">Coche les modèles que ce bien utilise, choisis le canal (App / WhatsApp / OTA) et le mode. Le texte se remplit avec les infos de la fiche du bien.</p>`;
   [['voyageur','👤 Voyageur'],['proprietaire','🧑‍💼 Propriétaire']].forEach(([gk,glabel])=>{
     const list=mods.filter(m=>destOf(m)===gk);
     html+=`<h4 style="margin:12px 16px 4px">${glabel} <span class="muted">(${list.length})</span></h4>`;
@@ -11990,8 +11972,8 @@ async function renderMessagesBien(target){
       const canal=(l&&Array.isArray(l.canal)&&l.canal.length)?l.canal:[];
       const mode=(l&&l.mode)||'brouillon';
       const copts=gk==='voyageur'?[['app','App'],['whatsapp','WhatsApp'],['ota','OTA']]:[['app','App'],['whatsapp','WhatsApp'],['email','E-mail']];
-      const chips=copts.map(([k,lab])=>`<button class="btn ${used&&canal.includes(k)?'g':'o'} sm" data-mbchan="${m.id}" data-ck="${k}" ${used?'':'disabled'} style="padding:3px 8px;margin:1px">${lab}</button>`).join('');
-      const modeSel=`<select data-mbmode="${m.id}" ${used?'':'disabled'}><option value="auto" ${mode==='auto'?'selected':''}>Auto</option><option value="brouillon" ${mode==='brouillon'?'selected':''}>Brouillon</option><option value="desactive" ${mode==='desactive'?'selected':''}>Désactivé</option></select>`;
+      const chips=copts.map(([k,lab])=>`<button class="btn ${used&&canal.includes(k)?'g':'o'} sm" data-mbchan="${m.id}" data-ck="${k}" style="padding:3px 8px;margin:1px">${lab}</button>`).join('');
+      const modeSel=`<select data-mbmode="${m.id}"><option value="auto" ${mode==='auto'?'selected':''}>Auto</option><option value="brouillon" ${mode==='brouillon'?'selected':''}>Brouillon</option><option value="desactive" ${mode==='desactive'?'selected':''}>Désactivé</option></select>`;
       html+=`<tr>
         <td><b>${esc(m.nom)}</b><br><span class="muted" style="font-size:11px">${esc(m.evenement||'')}</span></td>
         <td><label style="cursor:pointer"><input type="checkbox" data-mbuse="${m.id}" ${used?'checked':''}></label></td>
@@ -12000,7 +11982,6 @@ async function renderMessagesBien(target){
     });
     html+='</table></div>';
   });
-  html+='</div>';
   $(tgt).innerHTML=html;
   document.getElementById('mbBien').onchange=e=>{state.msgBienId=e.target.value;renderMessagesBien();};
   const upsert=async(modId,patch)=>{
@@ -12016,11 +11997,11 @@ async function renderMessagesBien(target){
     toast(c.checked?'Ajouté à ce bien':'Retiré de ce bien');renderMessagesBien();
   });
   document.querySelectorAll('[data-mbchan]').forEach(b=>b.onclick=async()=>{
-    const id=b.getAttribute('data-mbchan'),ck=b.getAttribute('data-ck'),l=linkByMod[id];if(!l)return;
-    const canal=Array.isArray(l.canal)?[...l.canal]:[];const i=canal.indexOf(ck);if(i>=0)canal.splice(i,1);else canal.push(ck);
-    await upsert(id,{canal});renderMessagesBien();
+    const id=b.getAttribute('data-mbchan'),ck=b.getAttribute('data-ck'),l=linkByMod[id];
+    const canal=(l&&Array.isArray(l.canal))?[...l.canal]:[];const i=canal.indexOf(ck);if(i>=0)canal.splice(i,1);else canal.push(ck);
+    await upsert(id,{actif:true,canal,mode:(l&&l.mode)||'brouillon'});renderMessagesBien();
   });
-  document.querySelectorAll('[data-mbmode]').forEach(s=>s.onchange=async()=>{await upsert(s.getAttribute('data-mbmode'),{mode:s.value});toast('Mode mis à jour');});
+  document.querySelectorAll('[data-mbmode]').forEach(s=>s.onchange=async()=>{await upsert(s.getAttribute('data-mbmode'),{actif:true,mode:s.value});toast('Mode mis à jour');renderMessagesBien();});
   document.querySelectorAll('[data-mbprev]').forEach(b=>b.onclick=()=>{
     const m=mods.find(x=>x.id===b.getAttribute('data-mbprev'))||{};
     ouvrir(`<div class="h"><h3>Aperçu — ${esc(m.nom||'')}</h3><button class="x" onclick="fermer()">×</button></div>
