@@ -5693,6 +5693,7 @@ async function renderTarifDynBien(){
   const {data:liens}=await sb.from("canal_bien").select("*"); const byBien={}; (liens||[]).forEach(l=>{ if(l&&l.externe_id&&!byBien[l.bien_id]) byBien[l.bien_id]=l; });
   const {data:marche}=await sb.from('prix_marche').select('*').eq('tenant_id',state.tenant.id).not('bien_id','is',null).order('date_releve',{ascending:false}).limit(300);
   const marMap={}; (marche||[]).forEach(r=>{ if(!marMap[r.bien_id]) marMap[r.bien_id]=r; });
+  const marBySrc={}; (marche||[]).forEach(r=>{ const s=r.source||'?'; (marBySrc[r.bien_id]=marBySrc[r.bien_id]||{}); if(!marBySrc[r.bien_id][s]) marBySrc[r.bien_id][s]=r; });
   const days=[]; for(let i=0;i<N;i++) days.push(new Date(_start.getTime()+i*864e5));
   const ids=biens.map(b=>b.id);
   let resas=[]; if(ids.length){ try{ const {data}=await sb.from('reservation').select('bien_id,arrivee,depart,statut').in('bien_id',ids).in('statut',['confirmee','en_attente','sejour_proprietaire']).lte('arrivee',_end.toISOString().slice(0,10)).gte('depart',_start.toISOString().slice(0,10)); resas=data||[]; }catch(e){} }
@@ -5742,7 +5743,10 @@ async function renderTarifDynBien(){
     const rowEc='<tr>'+lbl('Écart vs OTA')+days.map((d,i)=>{ if(occ(b.id,d)||otaMad[i]==null||prop[i]==null) return cell('—','color:#bbb'); const e=prop[i]-otaMad[i]; const col=e>0?'#2e9e5b':(e<0?'#e06b5e':'#888'); return cell((e>0?'+':'')+e,'color:'+col); }).join('')+'</tr>';
     const rowSel='<tr>'+lbl('Choisir')+days.map((d,i)=>{ if(occ(b.id,d)) return '<td></td>'; return '<td style="text-align:center"><input type="checkbox" id="sel_'+b.id+'_'+i+'"></td>'; }).join('')+'</tr>';
     const rowNew='<tr>'+lbl('<strong>Nouveau tarif</strong>')+days.map((d,i)=>{ if(occ(b.id,d)) return cell('—','color:#ccc'); const v=(otaMad[i]!=null?otaMad[i]:(prop[i]!=null?prop[i]:'')); return '<td style="padding:1px"><input type="number" id="nt_'+b.id+'_'+i+'" data-date="'+d.toISOString().slice(0,10)+'" value="'+v+'" style="width:46px;font-size:11px;text-align:center;padding:2px;border:1px solid #ccc;border-radius:4px"></td>'; }).join('')+'</tr>';
-    gEl.innerHTML='<table style="border-collapse:collapse;font-size:11px"><thead><tr>'+head+'</tr></thead><tbody>'+rowOcc+rowOTA+rowProp+rowEc+rowSel+rowNew+'</tbody></table>';
+    const srcRow=(libelle,row,color)=>{ if(!row||row.prix_median==null) return ''; const med=Math.round(Number(row.prix_median)); const dt=row.date_releve?(' '+String(row.date_releve).slice(8,10)+'/'+String(row.date_releve).slice(5,7)):''; const nb=row.nb_annonces!=null?(' ·'+row.nb_annonces+'a'):''; return '<tr>'+lbl('Marché '+libelle+'<span style="color:#aaa;font-weight:normal">'+dt+nb+'</span>')+days.map(()=>cell(med,'color:'+color)).join('')+'</tr>'; };
+    const mSrc=marBySrc[b.id]||{};
+    const rowsMarche=srcRow('AirROI',mSrc.airroi,'#7b4fb5')+srcRow('Bright Data',mSrc.brightdata,'#0a8a8a');
+    gEl.innerHTML='<table style="border-collapse:collapse;font-size:11px"><thead><tr>'+head+'</tr></thead><tbody>'+rowOcc+rowOTA+rowsMarche+rowProp+rowEc+rowSel+rowNew+'</tbody></table>';
     const mInfo=(pMed!=null)?('Marché ~'+Math.round(pMed)+' MAD (P25 '+(mr.prix_p25!=null?Math.round(mr.prix_p25):'—')+' / P75 '+(mr.prix_p75!=null?Math.round(mr.prix_p75):'—')+')'):'Marché : pas encore relevé';
     stEl.innerHTML='Base '+(base!=null?Math.round(base):'—')+' MAD · '+mInfo+(otaErr?' · <span style="color:#e06b5e">OTA : '+esc(otaErr)+'</span>':'');
     if(barEl){ const p25=mr&&mr.prix_p25!=null?Number(mr.prix_p25):null, p75=mr&&mr.prix_p75!=null?Number(mr.prix_p75):null; const bh=(pMed!=null)?_tdbBar(base,p25,pMed,p75):''; let pos=null; if(base!=null&&p25!=null&&p75!=null) pos=base<p25?'sous le marché':(base>p75?'au-dessus du marché':'dans le marché'); barEl.innerHTML=bh?('<div style="font-size:11px;color:#666;margin-bottom:3px">Position de ton prix de base vs marché'+(pos?' — <strong>'+pos+'</strong>':'')+'</div>'+bh):''; }
