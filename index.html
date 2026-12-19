@@ -11913,7 +11913,36 @@ async function renderBoiteReception(){
 #brzRoot .pl.voy{background:#e8f1ec;color:#17683f}#brzRoot .pl.prop{background:#f3e9cf;color:#7a5a12}
 #brzRoot .note{background:var(--cr);border:1px dashed var(--or);border-radius:9px;padding:8px 11px;font-size:12.5px;color:#5a4a1f}
 #brzRoot .b{border:0;border-radius:8px;padding:7px 13px;font-size:12.5px;cursor:pointer;font-weight:bold}
-#brzRoot .b.s{background:#fff;border:1px solid var(--bd);color:var(--v)}`;document.head.appendChild(st);}
+#brzRoot .b.s{background:#fff;border:1px solid var(--bd);color:var(--v)}
+#brzRoot .mbtabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--bd);margin:0 0 12px}
+#brzRoot .mbtabs button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 12px;cursor:pointer;color:#5c6b63;font-size:12.5px}
+#brzRoot .mbtabs button.on{color:var(--v);border-bottom-color:var(--or);font-weight:bold}
+#brzRoot .grphead{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font-weight:bold;color:var(--v)}
+#brzRoot .mcard{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+#brzRoot .mcard .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+#brzRoot .mcard .nm{font-weight:bold;color:var(--v)}
+#brzRoot .ctrls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:12px;color:var(--g)}
+#brzRoot .chip{border:1px solid var(--bd);background:#fff;border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer;color:var(--g);margin:1px}
+#brzRoot .chip.on{background:var(--bl);border-color:var(--bl);color:#fff;font-weight:bold}
+#brzRoot .chip.r.on{background:var(--v);border-color:var(--v)}
+#brzRoot .seg{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden}
+#brzRoot .seg button{border:0;background:#fff;padding:4px 8px;font-size:11px;cursor:pointer;color:var(--g)}
+#brzRoot .seg button+button{border-left:1px solid var(--bd)}
+#brzRoot .seg button.on.auto{background:#1f9d57;color:#fff;font-weight:bold}
+#brzRoot .seg button.on.brou{background:#b4821a;color:#fff;font-weight:bold}
+#brzRoot .seg button.on.des{background:#9aa0a6;color:#fff;font-weight:bold}
+#brzRoot .tagc{font-size:10.5px;font-weight:bold;padding:1px 7px;border-radius:6px}
+#brzRoot .tagc.var{background:#e7edf5;color:#2f5f8f}#brzRoot .tagc.perso{background:#f6e3d2;color:#9a5718}
+#brzRoot .lnk{color:var(--bl);cursor:pointer;font-size:11px;font-weight:bold;text-decoration:underline;margin-left:6px}
+#brzRoot .del{border:0;background:none;color:#b23a3a;cursor:pointer;font-size:15px;font-weight:bold;line-height:1}
+#brzRoot .addrow{background:#fbf8f0;border:1px dashed var(--bd);border-radius:8px;padding:8px;margin-bottom:12px;font-size:12.5px}
+#brzRoot .addrow select{margin-left:4px}
+#brzRoot .infogrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#brzRoot .infogrid label{display:block;font-weight:bold;color:var(--v);font-size:12.5px;margin-bottom:4px}
+#brzRoot .infogrid .code{color:var(--bl);font-weight:normal;font-size:11px}
+#brzRoot .infogrid input{width:100%;border:1px solid var(--bd);border-radius:8px;padding:8px;font-size:13px}
+#brzRoot .pv{border:2px solid var(--or);border-radius:10px;padding:11px;background:#fffdf5;margin-bottom:12px}
+#brzRoot .pv h4{margin:0 0 4px;font-size:15px;color:var(--v)}`;document.head.appendChild(st);}
   $("#content").innerHTML=`<div id="brzRoot">
     <div class="z"><div class="zt"><h3>🏠 Messages du bien</h3><span class="tag">par bien · canal · mode</span></div>
       <div id="brzZone2" class="bd"></div></div>
@@ -11934,14 +11963,18 @@ async function renderMessagesBien(target){
   if(!biens.length){ $(tgt).innerHTML='<div class="panel"><div class="empty">Aucun bien pour l\'instant. Crée d\'abord un bien.</div></div>'; return; }
   if(!state.msgBienId || !biens.some(b=>b.id===state.msgBienId)) state.msgBienId=biens[0].id;
   const bienId=state.msgBienId;
-  let mods=[],links=[],fiche={};
+  if(!state.mbCat) state.mbCat='auto';
+  const CAT=state.mbCat;
+  let mods=[],links=[],fiche={},kb=[],pv=null;
   try{
-    const [rm,rl,rb]=await Promise.all([
-      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,actif_ota,actif_direct,delai_h').order('nom'),
+    const [rm,rl,rb,rk,rp]=await Promise.all([
+      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,delai_h,heure_envoi').order('nom'),
       sb.from('modele_bien').select('*').eq('bien_id',bienId),
-      sb.from('bien').select('nom,adresse,parametres').eq('id',bienId).maybeSingle()
+      sb.from('bien').select('nom,adresse,parametres').eq('id',bienId).maybeSingle(),
+      sb.from('fait_connaissance').select('id,bien_id,categorie,texte').or('bien_id.eq.'+bienId+',bien_id.is.null'),
+      sb.from('parcours_reglage').select('actif').eq('tenant_id',state.tenant.id).maybeSingle()
     ]);
-    mods=rm.data||[]; links=rl.data||[]; fiche=(rb&&rb.data)||{};
+    mods=rm.data||[]; links=rl.data||[]; fiche=(rb&&rb.data)||{}; kb=rk.data||[]; pv=rp&&rp.data;
   }catch(e){ $(tgt).innerHTML='<div class="panel"><div class="empty">Erreur de chargement : '+esc(e.message||'inconnue')+'</div></div>'; return; }
   const linkByMod={}; links.forEach(l=>linkByMod[l.modele_id]=l);
   const p=fiche.parametres||{};
@@ -11958,56 +11991,96 @@ async function renderMessagesBien(target){
     .replace(/\{caution\}/g,E(p.caution!=null?p.caution:'')).replace(/\{instructions_arrivee\}/g,E(p.instructions_arrivee))
     .replace(/\{[a-z_]+\}/g,m=>'<span style="color:#2f6fb0">'+m+'</span>');
   const destOf=m=>m.destinataire||'voyageur';
+  const isRecur=m=>m.evenement==='jour_semaine';
+  const inCat=m=>CAT==='recur'?isRecur(m):!isRecur(m);
+  const EVL={avant_arrivee:"Avant l'arrivée",arrivee:"À l'arrivée",depart:"Au départ",apres_depart:"Après le départ",reservation:"À la réservation",reservation_attente:"Résa en attente",demande_invite:"Demande invité",annulation:"Annulation",paiement_recu:"Paiement reçu",fiche_soumise:"Fiche remplie",fiche_disponible:"Fiche dispo",code_porte:"Code de porte",avis_soumis:"Avis déposé",message_recu:"1er message reçu",jour_semaine:"Jour de la semaine"};
+  const decl=m=>{let s=EVL[m.evenement]||m.evenement||'—';if(m.delai_h!=null&&m.delai_h!==0)s+=' · '+m.delai_h+' h';if(m.heure_envoi)s+=' · '+String(m.heure_envoi).slice(0,5);return s;};
+  const canLabel={app:'App',whatsapp:'WhatsApp',ota:'OTA',email:'E-mail'};
+  const canOpts=d=>d==='voyageur'?['app','whatsapp','ota']:['app','whatsapp','email'];
   const bienOpts=biens.map(b=>`<option value="${b.id}" ${b.id===bienId?'selected':''}>${esc(b.nom)}</option>`).join('');
-  let html=`<div style="display:flex;align-items:center;gap:10px;padding:2px 2px 8px;flex-wrap:wrap"><b>Bien :</b>
-    <select id="mbBien">${bienOpts}</select></div>
-    <p class="muted" style="margin:0 2px 10px;font-size:12px">Coche les modèles que ce bien utilise, choisis le canal (App / WhatsApp / OTA) et le mode. Le texte se remplit avec les infos de la fiche du bien.</p>`;
-  [['voyageur','👤 Voyageur'],['proprietaire','🧑‍💼 Propriétaire']].forEach(([gk,glabel])=>{
-    const list=mods.filter(m=>destOf(m)===gk);
-    html+=`<h4 style="margin:12px 16px 4px">${glabel} <span class="muted">(${list.length})</span></h4>`;
-    if(!list.length){ html+='<div class="muted" style="padding:0 16px 10px">Aucun modèle pour ce destinataire. Crée-le dans « Modèles de message ».</div>'; return; }
-    html+='<div style="overflow:auto"><table><tr><th>Modèle</th><th>Utilisé</th><th>Canal</th><th>Mode</th><th></th></tr>';
-    list.forEach(m=>{
-      const l=linkByMod[m.id], used=!!(l&&l.actif!==false);
-      const canal=(l&&Array.isArray(l.canal)&&l.canal.length)?l.canal:[];
-      const mode=(l&&l.mode)||'brouillon';
-      const copts=gk==='voyageur'?[['app','App'],['whatsapp','WhatsApp'],['ota','OTA']]:[['app','App'],['whatsapp','WhatsApp'],['email','E-mail']];
-      const chips=copts.map(([k,lab])=>`<button class="btn ${used&&canal.includes(k)?'g':'o'} sm" data-mbchan="${m.id}" data-ck="${k}" style="padding:3px 8px;margin:1px">${lab}</button>`).join('');
-      const modeSel=`<select data-mbmode="${m.id}"><option value="auto" ${mode==='auto'?'selected':''}>Auto</option><option value="brouillon" ${mode==='brouillon'?'selected':''}>Brouillon</option><option value="desactive" ${mode==='desactive'?'selected':''}>Désactivé</option></select>`;
-      html+=`<tr>
-        <td><b>${esc(m.nom)}</b><br><span class="muted" style="font-size:11px">${esc(m.evenement||'')}</span></td>
-        <td><label style="cursor:pointer"><input type="checkbox" data-mbuse="${m.id}" ${used?'checked':''}></label></td>
-        <td>${chips}</td><td>${modeSel}</td>
-        <td><button class="btn o sm" data-mbprev="${m.id}">Aperçu</button></td></tr>`;
-    });
-    html+='</table></div>';
-  });
-  $(tgt).innerHTML=html;
+  const tabs=[['auto','Messages automatisés'],['recur','Messages récurrents'],['infos','Infos du bien'],['kb','Base de connaissances']];
+  $(tgt).innerHTML=`<div style="display:flex;align-items:center;gap:10px;padding:2px 2px 10px;flex-wrap:wrap"><b>Bien :</b><select id="mbBien">${bienOpts}</select></div>
+    <div class="mbtabs">${tabs.map(([k,l])=>`<button class="${k===CAT?'on':''}" data-mbcat="${k}">${l}</button>`).join('')}</div>
+    <div id="mbBody"></div>`;
   document.getElementById('mbBien').onchange=e=>{state.msgBienId=e.target.value;renderMessagesBien();};
-  const upsert=async(modId,patch)=>{
-    const ex=linkByMod[modId];
+  document.querySelectorAll('[data-mbcat]').forEach(b=>b.onclick=()=>{state.mbCat=b.getAttribute('data-mbcat');renderMessagesBien();});
+  const body=document.getElementById('mbBody');
+  const upsert=async(modId,patch)=>{const ex=linkByMod[modId];
     if(ex){const {error}=await sb.from('modele_bien').update(patch).eq('id',ex.id);if(error){toast('Erreur : '+error.message);return;}Object.assign(ex,patch);}
-    else{const row={tenant_id:state.tenant.id,modele_id:modId,bien_id:bienId,...patch};const {data,error}=await sb.from('modele_bien').insert(row).select().maybeSingle();if(error){toast('Erreur : '+error.message);return;}linkByMod[modId]=data||row;}
-  };
-  document.querySelectorAll('[data-mbuse]').forEach(c=>c.onchange=async()=>{
-    const id=c.getAttribute('data-mbuse'),m=mods.find(x=>x.id===id)||{};
-    const cur=linkByMod[id];
-    const canal=(cur&&Array.isArray(cur.canal)&&cur.canal.length)?cur.canal:(m.canal==='whatsapp'?['whatsapp']:['app']);
-    await upsert(id,{actif:c.checked,canal,mode:(cur&&cur.mode)||'brouillon'});
-    toast(c.checked?'Ajouté à ce bien':'Retiré de ce bien');renderMessagesBien();
+    else{const row={tenant_id:state.tenant.id,modele_id:modId,bien_id:bienId,...patch};const {data,error}=await sb.from('modele_bien').insert(row).select().maybeSingle();if(error){toast('Erreur : '+error.message);return;}linkByMod[modId]=data||row;}};
+  const removeLink=async(modId)=>{const ex=linkByMod[modId];if(!ex)return;const {error}=await sb.from('modele_bien').delete().eq('id',ex.id);if(error){toast('Erreur : '+error.message);return;}delete linkByMod[modId];};
+
+  if(CAT==='infos'){
+    const champs=[["Nom affiché","{bien}","nom","col"],["Quartier","{quartier}","description_quartier","p"],["Code d'arrivée","{code_porte}","code_porte","p"],["Wifi — réseau","{wifi_nom}","wifi_nom","p"],["Wifi — mot de passe","{wifi_mdp}","wifi_mdp","p"],["Adresse","{adresse}","adresse","col"],["Heure limite de départ","{heure_depart}","heure_depart","p"],["Consignes de départ","{consignes_depart}","consignes_depart","p"],["Numéros utiles","{numeros}","contact_urgence","p"]];
+    const val=(k,src)=>src==='col'?(fiche[k]||''):((fiche.parametres||{})[k]||'');
+    body.innerHTML=`<p class="mt" style="margin:0 0 10px">🔗 Ces infos sont <b>lues et enregistrées dans la fiche du bien</b>. Elles remplissent les <span style="color:var(--bl);font-weight:bold">{balises}</span> de tous les messages — tu ne les ressaisis pas ailleurs.</p>
+      <div class="infogrid">${champs.map(([l,c,k,src])=>`<div><label>${l} <span class="code">${c}</span></label><input type="text" data-infk="${k}" data-infsrc="${src}" value="${esc(val(k,src)).replace(/"/g,'&quot;')}"></div>`).join('')}</div>
+      <p class="mt" style="margin-top:10px">Modifie un champ puis clique en dehors pour enregistrer.</p>`;
+    body.querySelectorAll('[data-infk]').forEach(inp=>inp.onchange=async()=>{
+      const k=inp.getAttribute('data-infk'),src=inp.getAttribute('data-infsrc'),v=inp.value;
+      if(src==='col'){const {error}=await sb.from('bien').update({[k]:v}).eq('id',bienId);if(error){toast('Erreur : '+error.message);return;}fiche[k]=v;}
+      else{const np=Object.assign({},fiche.parametres||{});np[k]=v;const {error}=await sb.from('bien').update({parametres:np}).eq('id',bienId);if(error){toast('Erreur : '+error.message);return;}fiche.parametres=np;}
+      toast('Enregistré');});
+    return;
+  }
+  if(CAT==='kb'){
+    const rows=kb.length?kb.map(f=>`<tr><td style="padding:7px 6px;border-bottom:1px solid var(--bd)"><b>${esc(f.categorie||'Fiche')}</b><br><span class="mt">${esc((f.texte||'').slice(0,100))}</span></td><td style="padding:7px 6px;border-bottom:1px solid var(--bd)" class="mt">${f.bien_id?'Ce bien':'Général'}</td></tr>`).join(''):'<tr><td colspan="2" class="mt" style="padding:8px">Aucune fiche pour l\'instant.</td></tr>';
+    body.innerHTML=`<p class="mt" style="margin:0 0 10px">Fiches de connaissances <b>libres</b> (aéroport, médina, astuces…), distinctes des « Infos du bien ». Elles aident l'IA et les messages.</p>
+      <table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:6px;border-bottom:2px solid var(--bd)">Fiche</th><th style="text-align:left;padding:6px;border-bottom:2px solid var(--bd)">Portée</th></tr></thead><tbody>${rows}</tbody></table>
+      <div style="margin-top:10px"><button class="b s" id="mbKbOpen">Gérer la base de connaissances →</button></div>`;
+    document.getElementById('mbKbOpen').onclick=()=>goRub('inbox','kb');
+    return;
+  }
+
+  let inner='';
+  if(CAT==='auto'){
+    inner+=`<div class="pv"><h4>🧭 Parcours du voyageur</h4>
+      <span class="pl ${pv&&pv.actif?'voy':'prop'}">${pv&&pv.actif?'Envoi automatique allumé':'Envoi automatique éteint'}</span>
+      <span class="mt" style="margin-left:8px">commun à tous les biens</span>
+      <p class="mt" style="margin:6px 0 0">3 messages par séjour (bienvenue · guide · rappel). Réglages dans « Messages automatisés ».</p>
+      <div style="margin-top:8px"><button class="b s" id="mbPvOpen">Ouvrir le parcours →</button></div></div>`;
+  }
+  [['voyageur','👤 Voyageur'],['proprietaire','🧑‍💼 Propriétaire']].forEach(([gk,glabel])=>{
+    const libList=mods.filter(m=>inCat(m)&&destOf(m)===gk);
+    const sel=libList.filter(m=>linkByMod[m.id]&&linkByMod[m.id].actif!==false);
+    inner+=`<div class="grphead">${glabel} <span class="pl ${gk==='voyageur'?'voy':'prop'}">${sel.length}</span></div>`;
+    if(!sel.length) inner+='<p class="mt" style="margin:0 0 8px">Aucun modèle ajouté pour ce bien.</p>';
+    sel.forEach(m=>{
+      const l=linkByMod[m.id];
+      const canal=Array.isArray(l.canal)?l.canal:[];
+      const mode=l.mode||'brouillon';
+      const perso=!!(l.perso_texte&&String(l.perso_texte).trim());
+      const resa=[l.resa_ota!==false?'ota':null,l.resa_direct!==false?'direct':null].filter(Boolean);
+      const chips=canOpts(gk).map(k=>`<button class="chip ${canal.includes(k)?'on':''}" data-chan="${m.id}" data-ck="${k}">${canLabel[k]}</button>`).join('');
+      const resaChips=[['ota','OTA'],['direct','Direct']].map(([k,lab])=>`<button class="chip r ${resa.includes(k)?'on':''}" data-resa="${m.id}" data-rk="${k}">${lab}</button>`).join('');
+      const seg=[['auto','Auto'],['brou','Brouillon'],['des','Désactivé']].map(([k,lab])=>{const mv=k==='brou'?'brouillon':k==='des'?'desactive':'auto';return `<button class="${mode===mv?'on '+k:''}" data-mode="${m.id}" data-mv="${mv}">${lab}</button>`;}).join('');
+      inner+=`<div class="mcard"><div class="top">
+        <div><span class="nm">${esc(m.nom)}</span> <span class="tagc ${perso?'perso':'var'}">${perso?'personnalisé':'variables du bien'}</span><span class="lnk" data-perso="${m.id}">${perso?'revenir au modèle':'Personnaliser'}</span></div>
+        <button class="del" title="Enlever de ce bien" data-del="${m.id}">✕</button></div>
+        <div class="ctrls">
+          <span>⏱ <b>${esc(decl(m))}</b></span>
+          <span>Canal : ${chips}</span>
+          ${gk==='voyageur'?`<span>Résa : ${resaChips}</span>`:''}
+          <span>Mode : <span class="seg">${seg}</span></span>
+          <button class="b s" data-prev="${m.id}" style="padding:4px 9px">Aperçu</button>
+        </div></div>`;
+    });
+    const dispo=libList.filter(m=>!(linkByMod[m.id]&&linkByMod[m.id].actif!==false));
+    inner+=`<div class="addrow">+ Ajouter un modèle :
+      <select data-add="${gk}"><option value="">${dispo.length?'— choisir dans la bibliothèque —':'(tous déjà ajoutés)'}</option>${dispo.map(m=>`<option value="${m.id}">${esc(m.nom)}</option>`).join('')}</select></div>`;
   });
-  document.querySelectorAll('[data-mbchan]').forEach(b=>b.onclick=async()=>{
-    const id=b.getAttribute('data-mbchan'),ck=b.getAttribute('data-ck'),l=linkByMod[id];
-    const canal=(l&&Array.isArray(l.canal))?[...l.canal]:[];const i=canal.indexOf(ck);if(i>=0)canal.splice(i,1);else canal.push(ck);
-    await upsert(id,{actif:true,canal,mode:(l&&l.mode)||'brouillon'});renderMessagesBien();
-  });
-  document.querySelectorAll('[data-mbmode]').forEach(s=>s.onchange=async()=>{await upsert(s.getAttribute('data-mbmode'),{actif:true,mode:s.value});toast('Mode mis à jour');renderMessagesBien();});
-  document.querySelectorAll('[data-mbprev]').forEach(b=>b.onclick=()=>{
-    const m=mods.find(x=>x.id===b.getAttribute('data-mbprev'))||{};
-    ouvrir(`<div class="h"><h3>Aperçu — ${esc(m.nom||'')}</h3><button class="x" onclick="fermer()">×</button></div>
-      <div class="b"><p class="muted">Texte rempli avec les infos de « ${esc(fiche.nom||'')} ». Les <span style="color:#2f6fb0">balises bleues</span> seront remplacées par les infos du voyageur à l'envoi.</p>
-      <div style="border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;font-size:13px">${subB(m.corps)}</div></div>
-      <div class="f"><button class="btn g" onclick="fermer()">Fermer</button></div>`);
+  body.innerHTML=inner;
+  if(document.getElementById('mbPvOpen'))document.getElementById('mbPvOpen').onclick=()=>goRub('inbox','auto');
+  body.querySelectorAll('[data-add]').forEach(s=>s.onchange=async()=>{const id=s.value;if(!id)return;const m=mods.find(x=>x.id===id)||{};await upsert(id,{actif:true,canal:[m.canal==='whatsapp'?'whatsapp':'app'],mode:'brouillon',resa_ota:true,resa_direct:true});toast('Ajouté à ce bien');renderMessagesBien();});
+  body.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{await removeLink(b.getAttribute('data-del'));toast('Retiré de ce bien');renderMessagesBien();});
+  body.querySelectorAll('[data-chan]').forEach(b=>b.onclick=async()=>{const id=b.getAttribute('data-chan'),ck=b.getAttribute('data-ck'),l=linkByMod[id];const canal=(l&&Array.isArray(l.canal))?[...l.canal]:[];const i=canal.indexOf(ck);if(i>=0)canal.splice(i,1);else canal.push(ck);await upsert(id,{canal});renderMessagesBien();});
+  body.querySelectorAll('[data-resa]').forEach(b=>b.onclick=async()=>{const id=b.getAttribute('data-resa'),rk=b.getAttribute('data-rk'),l=linkByMod[id]||{};const cur=rk==='ota'?(l.resa_ota!==false):(l.resa_direct!==false);await upsert(id,rk==='ota'?{resa_ota:!cur}:{resa_direct:!cur});renderMessagesBien();});
+  body.querySelectorAll('[data-mode]').forEach(b=>b.onclick=async()=>{await upsert(b.getAttribute('data-mode'),{mode:b.getAttribute('data-mv')});renderMessagesBien();});
+  body.querySelectorAll('[data-prev]').forEach(b=>b.onclick=()=>{const m=mods.find(x=>x.id===b.getAttribute('data-prev'))||{};const l=linkByMod[m.id]||{};const txt=(l.perso_texte&&String(l.perso_texte).trim())?l.perso_texte:m.corps;ouvrir(`<div class="h"><h3>Aperçu — ${esc(m.nom||'')}</h3><button class="x" onclick="fermer()">×</button></div><div class="b"><p class="muted">Rempli avec les infos de « ${esc(fiche.nom||'')} ». Les <span style="color:#2f6fb0">balises bleues</span> seront remplacées par les infos du voyageur à l'envoi.</p><div style="border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;font-size:13px">${subB(txt)}</div></div><div class="f"><button class="btn g" onclick="fermer()">Fermer</button></div>`);});
+  body.querySelectorAll('[data-perso]').forEach(b=>b.onclick=()=>{const id=b.getAttribute('data-perso'),m=mods.find(x=>x.id===id)||{},l=linkByMod[id]||{};const cur=(l.perso_texte&&String(l.perso_texte).trim())?l.perso_texte:'';
+    ouvrir(`<div class="h"><h3>Personnaliser — ${esc(m.nom||'')}</h3><button class="x" onclick="fermer()">×</button></div><div class="b"><p class="muted">Réécris le texte pour CE bien uniquement (balises possibles : {bien}, {code_porte}, {wifi}, {prenom}…). Laisse vide pour garder le modèle d'origine.</p><textarea id="mbPersoTxt" style="width:100%;min-height:150px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px">${esc(cur||m.corps||'')}</textarea></div><div class="f"><button class="btn o" id="mbPersoClear">Revenir au modèle</button><button class="btn g" id="mbPersoSave">Enregistrer</button></div>`);
+    document.getElementById('mbPersoSave').onclick=async()=>{await upsert(id,{perso_texte:document.getElementById('mbPersoTxt').value});fermer();toast('Texte personnalisé enregistré');renderMessagesBien();};
+    document.getElementById('mbPersoClear').onclick=async()=>{await upsert(id,{perso_texte:null});fermer();toast('Revenu au modèle');renderMessagesBien();};
   });
 }
 
