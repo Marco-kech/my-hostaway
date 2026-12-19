@@ -5663,6 +5663,7 @@ async function _tdbPush(bien,roomId,items){
   return r;
 }
 async function renderTarifDynBien(){
+  if(!document.getElementById('tdbSpinCss')){ const st=document.createElement('style'); st.id='tdbSpinCss'; st.textContent='@keyframes tdbspin{to{transform:rotate(360deg)}} .tdb-spin{display:inline-block;animation:tdbspin 1.1s linear infinite}'; document.head.appendChild(st); }
   await loadOpts("bien");
   const biens=state.opts.bien||[];
   const conv=await getConvOTA();
@@ -5737,7 +5738,7 @@ async function renderTarifDynBien(){
     const lbl=(t)=>'<td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap;z-index:1">'+t+'</td>';
     const cell=(s,ex)=>'<td style="padding:3px 4px;text-align:center;font-size:11px;'+(ex||'')+'">'+s+'</td>';
     const bdPending=(window._bdSnap&&window._bdSnap[b.id])||(function(){try{return localStorage.getItem('bdSnap_'+b.id)}catch(e){return null}})()||null;
-    const head='<th style="text-align:left;padding:2px 6px;position:sticky;left:0;background:#fff;z-index:1"><button class="btn g sm" id="scan_'+b.id+'" title="Relever les tarifs du marché" style="font-size:10px;padding:2px 6px;white-space:nowrap">'+(bdPending?'↻ Récupérer':'🔍 Relever marché')+'</button></th>'+days.map(d=>{const we=(d.getDay()===0||d.getDay()===6);return '<th style="padding:3px 5px;font-size:10px;color:'+(we?'#b8860b':'#999')+';font-weight:normal;min-width:42px">'+d.getDate()+'<br>'+MOISc[d.getMonth()]+'</th>';}).join('');
+    const head='<th style="text-align:left;padding:2px 6px;position:sticky;left:0;background:#fff;z-index:1"><button class="btn g sm" id="scan_'+b.id+'" title="Relever les tarifs du marché" style="font-size:10px;padding:2px 6px;white-space:nowrap">'+(bdPending?'<span class="tdb-spin">⏳</span> en cours…':'🔍 Relever marché')+'</button></th>'+days.map(d=>{const we=(d.getDay()===0||d.getDay()===6);return '<th style="padding:3px 5px;font-size:10px;color:'+(we?'#b8860b':'#999')+';font-weight:normal;min-width:42px">'+d.getDate()+'<br>'+MOISc[d.getMonth()]+'</th>';}).join('');
     const rowOcc='<tr>'+lbl('Occupation')+days.map(d=>{const o=occ(b.id,d);return '<td style="padding:1px;text-align:center"><div style="height:16px;background:'+(o?'#e06b5e':'#7fc99a')+';border:1px solid #fff" title="'+(o?'occupé':'libre')+'"></div></td>';}).join('')+'</tr>';
     const rowOTA='<tr>'+lbl('Tarif OTA')+days.map((d,i)=>cell(otaMad[i]!=null?otaMad[i]:'—','color:#2a5db0')).join('')+'</tr>';
     const rowProp='<tr>'+lbl('Last-minute proposé')+days.map((d,i)=>cell(occ(b.id,d)?'—':(prop[i]!=null?prop[i]:'—'),'color:#2e9e5b;font-weight:bold')).join('')+'</tr>';
@@ -5795,6 +5796,8 @@ async function renderTarifDynBien(){
       try{localStorage.removeItem('bdSnap_'+b.id)}catch(e){}
       let note=''; if(r.ok&&r.j&&r.j.source==='brightdata'&&r.j.results){ const u=(r.j.results[0]||{}).prix_utilises||0; note=u?(' ('+u+' annonces)'):' (0 prix lu — format à ajuster)'; }
       toast(r.ok?('Relevé marché mis à jour'+note):'Relevé : '+(r.error||'échec')); renderTarifDynBien(); };
+    /* Vérification automatique : tant qu'un relevé Bright Data est en cours, on re-vérifie en boucle et on arrête le sablier dès que c'est prêt. */
+    if(bdPending){ window._bdPoll=window._bdPoll||{}; if(!window._bdPoll[b.id]){ window._bdPoll[b.id]=true; (async function(){ const snapId=bdPending; const bid=b.id, bnom=b.nom; while(window._bdPoll[bid]){ let rr; try{ rr=await _tdbScanBien(bid,'brightdata',snapId); }catch(e){ await new Promise(x=>setTimeout(x,8000)); continue; } if(rr&&rr.ok&&rr.j&&rr.j.pending){ await new Promise(x=>setTimeout(x,4000)); continue; } window._bdPoll[bid]=false; if(window._bdSnap)delete window._bdSnap[bid]; try{localStorage.removeItem('bdSnap_'+bid)}catch(e){} const u=rr&&rr.ok&&rr.j&&rr.j.results&&rr.j.results[0]?(rr.j.results[0].prix_utilises||0):0; toast(rr&&rr.ok?('✅ Relevé Bright Data prêt pour « '+bnom+' »'+(u?' ('+u+' annonces)':' (0 prix lu)')):('Relevé Bright Data : '+((rr&&rr.error)||'erreur'))); if(document.getElementById('scan_'+bid)) renderTarifDynBien(); break; } })(); } }
     const sa=document.getElementById('selall_'+b.id); if(sa) sa.onclick=()=>{ freeIdx.forEach(i=>{const x=chk(i); if(x)x.checked=true;}); };
     const fo=document.getElementById('fromota_'+b.id); if(fo) fo.onclick=()=>{ const tg=selected().length?selected():freeIdx; tg.forEach(i=>{ if(otaMad[i]!=null&&inp(i))inp(i).value=otaMad[i]; }); };
     const fl=document.getElementById('fromlm_'+b.id); if(fl) fl.onclick=()=>{ const tg=selected().length?selected():freeIdx; tg.forEach(i=>{ if(prop[i]!=null&&inp(i))inp(i).value=prop[i]; }); };
