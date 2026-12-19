@@ -5752,17 +5752,17 @@ async function renderTarifDynBien(){
     stEl.innerHTML='Base '+(base!=null?Math.round(base):'—')+' MAD · '+mInfo+(otaErr?' · <span style="color:#e06b5e">OTA : '+esc(otaErr)+'</span>':'');
     const p25b=mr&&mr.prix_p25!=null?Number(mr.prix_p25):null, p75b=mr&&mr.prix_p75!=null?Number(mr.prix_p75):null;
     let posTxt=null; if(base!=null&&p25b!=null&&p75b!=null) posTxt=base<p25b?'sous le marché':(base>p75b?'au-dessus du marché':'dans le marché');
-    const posHtml=(pMed!=null)?('<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#666" title="Position de ton prix de base dans la fourchette du marché (P25–médiane–P75)">'+_tdbBar(base,p25b,pMed,p75b,120)+(posTxt?'<strong>'+posTxt+'</strong>':'')+'</span>'):'';
-    toolsEl.innerHTML='<span style="font-size:12px">Source :</span>'
-      +'<select id="src_'+b.id+'" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px;max-width:120px">'
+    const posHtml=(pMed!=null)?('<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#666;flex:0 0 auto" title="Position de ton prix de base dans la fourchette du marché (P25–médiane–P75)">'+_tdbBar(base,p25b,pMed,p75b,120)+(posTxt?'<strong>'+posTxt+'</strong>':'')+'</span>'):'';
+    toolsEl.innerHTML='<span style="font-size:12px;flex:0 0 auto">Source :</span>'
+      +'<select id="src_'+b.id+'" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px;max-width:120px;flex:0 0 auto">'
       +'<option value="airroi"'+(bdPending?'':' selected')+'>AirROI</option>'
       +'<option value="brightdata"'+(bdPending?' selected':'')+'>Bright Data</option>'
       +'<option value="booking" disabled>Booking</option>'
       +'</select>'
       +posHtml
-      +'<span style="font-size:11px;color:#555" title="Dates utilisées pour Bright Data. AirROI = photo ~90 j, ignore les dates.">du <input type="date" id="dd_'+b.id+'" value="'+_start.toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"> au <input type="date" id="df_'+b.id+'" value="'+new Date(_start.getTime()+(N-1)*864e5).toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"></span>'
-      +'<span id="cout_'+b.id+'" class="muted" style="font-size:11px">'+(bdPending?'relevé Bright Data en cours — récupère dans ~1 min':'')+'</span>'
-      +'<span style="font-size:11px;color:#777;white-space:nowrap;margin-left:12px;padding-left:12px;border-left:1px solid #e0e0e0">coût est. <strong id="estim_'+b.id+'">—</strong></span>';
+      +'<span style="font-size:11px;color:#555;flex:0 0 auto;white-space:nowrap" title="Dates utilisées pour Bright Data. AirROI = photo ~90 j, ignore les dates.">du <input type="date" id="dd_'+b.id+'" value="'+_start.toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px;width:120px"> au <input type="date" id="df_'+b.id+'" value="'+new Date(_start.getTime()+(N-1)*864e5).toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px;width:120px"></span>'
+      +'<span id="cout_'+b.id+'" class="muted" style="font-size:11px;flex:0 0 auto">'+(bdPending?'relevé Bright Data en cours — récupère dans ~1 min':'')+'</span>'
+      +'<span style="font-size:11px;color:#777;white-space:nowrap;flex:0 0 auto;margin-left:12px;padding-left:12px;border-left:1px solid #e0e0e0">coût est. <strong id="estim_'+b.id+'">—</strong></span>';
     const _estimTxt=(s)=>s==='brightdata'?'≈ 50 relevés (gratuits)':(s==='airroi'?'≈ 0,15 $':'—');
     const esSrc=document.getElementById('src_'+b.id), esSpan=document.getElementById('estim_'+b.id);
     if(esSrc&&esSpan){ esSpan.textContent=_estimTxt(esSrc.value); esSrc.addEventListener('change',()=>{ esSpan.textContent=_estimTxt(esSrc.value); }); }
