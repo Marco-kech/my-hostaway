@@ -200,7 +200,7 @@ function render(D){
   DATA=D; SEL=null;
   { const t0=dparse(D.today)||new Date(); CAL_Y=t0.getFullYear(); CAL_M=t0.getMonth(); }
   document.getElementById('hNom').textContent='Bonjour '+(D.nom||'');
-  document.getElementById('hRole').textContent=(D.role==='chef_service'?'Chef de service — tous les biens':'Femme de ménage');
+  document.getElementById('hRole').textContent=(D.role==='chef_service'?'Chef d\'équipe':'Femme de ménage');
   const today=dparse(D.today)||new Date();
   const ws=lundi(today), we=new Date(ws); we.setDate(we.getDate()+6);
   const sj=(D.sejours||[]).slice();
