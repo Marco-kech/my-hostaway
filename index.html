@@ -5736,7 +5736,8 @@ async function renderTarifDynBien(){
       let pr=null; try{ const res=calcDynPrice(base,{...c,actif:true},{occupJ14:occRatio,jourSem:d.getDay(),joursAvant:(window._tdbOffset||0)+i,prixMarche:pMed,coefSaison,coefEvent:1,noWeekend,isOrphan:false}); pr=res&&res.prix; }catch(e){} prop[i]=(pr!=null)?Math.round(pr):null; });
     const lbl=(t)=>'<td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap;z-index:1">'+t+'</td>';
     const cell=(s,ex)=>'<td style="padding:3px 4px;text-align:center;font-size:11px;'+(ex||'')+'">'+s+'</td>';
-    const head='<th style="text-align:left;padding:4px 8px;position:sticky;left:0;background:#fff;z-index:1">&nbsp;</th>'+days.map(d=>{const we=(d.getDay()===0||d.getDay()===6);return '<th style="padding:3px 5px;font-size:10px;color:'+(we?'#b8860b':'#999')+';font-weight:normal;min-width:42px">'+d.getDate()+'<br>'+MOISc[d.getMonth()]+'</th>';}).join('');
+    const bdPending=(window._bdSnap&&window._bdSnap[b.id])||null;
+    const head='<th style="text-align:left;padding:2px 6px;position:sticky;left:0;background:#fff;z-index:1"><button class="btn g sm" id="scan_'+b.id+'" title="Relever les tarifs du marché" style="font-size:10px;padding:2px 6px;white-space:nowrap">'+(bdPending?'↻ Récupérer':'🔍 Relever marché')+'</button></th>'+days.map(d=>{const we=(d.getDay()===0||d.getDay()===6);return '<th style="padding:3px 5px;font-size:10px;color:'+(we?'#b8860b':'#999')+';font-weight:normal;min-width:42px">'+d.getDate()+'<br>'+MOISc[d.getMonth()]+'</th>';}).join('');
     const rowOcc='<tr>'+lbl('Occupation')+days.map(d=>{const o=occ(b.id,d);return '<td style="padding:1px;text-align:center"><div style="height:16px;background:'+(o?'#e06b5e':'#7fc99a')+';border:1px solid #fff" title="'+(o?'occupé':'libre')+'"></div></td>';}).join('')+'</tr>';
     const rowOTA='<tr>'+lbl('Tarif OTA')+days.map((d,i)=>cell(otaMad[i]!=null?otaMad[i]:'—','color:#2a5db0')).join('')+'</tr>';
     const rowProp='<tr>'+lbl('Last-minute proposé')+days.map((d,i)=>cell(occ(b.id,d)?'—':(prop[i]!=null?prop[i]:'—'),'color:#2e9e5b;font-weight:bold')).join('')+'</tr>';
@@ -5752,9 +5753,7 @@ async function renderTarifDynBien(){
     const p25b=mr&&mr.prix_p25!=null?Number(mr.prix_p25):null, p75b=mr&&mr.prix_p75!=null?Number(mr.prix_p75):null;
     let posTxt=null; if(base!=null&&p25b!=null&&p75b!=null) posTxt=base<p25b?'sous le marché':(base>p75b?'au-dessus du marché':'dans le marché');
     const posHtml=(pMed!=null)?('<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#666" title="Position de ton prix de base dans la fourchette du marché (P25–médiane–P75)">'+_tdbBar(base,p25b,pMed,p75b,120)+(posTxt?'<strong>'+posTxt+'</strong>':'')+'</span>'):'';
-    const bdPending=(window._bdSnap&&window._bdSnap[b.id])||null;
-    toolsEl.innerHTML='<button class="btn g sm" id="scan_'+b.id+'" style="flex:0 0 auto">'+(bdPending?'↻ Récupérer Bright Data':'🔍 Relever les tarifs du marché')+'</button>'
-      +'<span style="font-size:12px">Source :</span>'
+    toolsEl.innerHTML='<span style="font-size:12px">Source :</span>'
       +'<select id="src_'+b.id+'" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px">'
       +'<option value="airroi"'+(bdPending?'':' selected')+'>AirROI (rayon)</option>'
       +'<option value="brightdata"'+(bdPending?' selected':'')+'>Bright Data</option>'
