@@ -5699,7 +5699,7 @@ async function renderTarifDynBien(){
   const occ=(bid,d)=>{ const ds=d.toISOString().slice(0,10); return resas.some(r=>r.bien_id===bid && ds>=String(r.arrivee).slice(0,10) && ds<String(r.depart).slice(0,10)); };
   wrap.innerHTML=biens.map(b=>`<div data-card="${b.id}" style="border:1px solid #e5e5e5;border-radius:10px;margin-bottom:14px;padding:12px 14px">
      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
-       <strong>${esc(b.nom)}</strong><span class="muted" data-st style="font-size:12px">Lecture des tarifs OTA…</span></div>
+       <strong>${esc(b.nom)} <span data-badge style="font-size:11px;font-weight:normal"></span></strong><span class="muted" data-st style="font-size:12px">Lecture des tarifs OTA…</span></div>
      <div data-tools style="margin-top:6px;font-size:12px"></div>
      <div data-grid style="overflow-x:auto;margin-top:8px"><div class="muted" style="font-size:12px">…</div></div>
      <div data-adj style="margin-top:8px;font-size:12px;display:none;flex-wrap:wrap;gap:6px;align-items:center"></div>
@@ -5711,6 +5711,7 @@ async function renderTarifDynBien(){
     const stEl=card.querySelector('[data-st]'), gEl=card.querySelector('[data-grid]'), toolsEl=card.querySelector('[data-tools]'), adjEl=card.querySelector('[data-adj]'), pushEl=card.querySelector('[data-push]');
     const mr=marMap[b.id]; const base=(b.prix_nuit_base!=null)?Number(b.prix_nuit_base):null; const pMed=mr&&mr.prix_median!=null?Number(mr.prix_median):null;
     let nuitsOcc=0; days.forEach(d=>{ if(occ(b.id,d)) nuitsOcc++; }); const occRatio=nuitsOcc/N;
+    const bEl=card.querySelector('[data-badge]'); if(bEl){ const pst=nuitsOcc===0?['vide','#2e9e5b']:(nuitsOcc>=N?['complet','#e06b5e']:['partiel ('+nuitsOcc+'/'+N+' nuits)','#d9930a']); bEl.innerHTML='<span style="background:'+pst[1]+';color:#fff;padding:1px 7px;border-radius:10px">'+pst[0]+'</span>'; }
     const typo=(b.parametres&&b.parametres.typologie_tarifaire)||""; const grille=typo?cjMap[typo]:null;
     const c=cfg2[b.id]||{coef_weekend:15,reduc_lastmin:20,actif:true};
     const lien=byBien[b.id]; let otaMap={}, otaErr=null, roomId=null;
