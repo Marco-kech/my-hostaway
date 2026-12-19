@@ -803,6 +803,9 @@ async function boot(){
 
 /* ---------- MODULES (data screens) ---------- */
 const CG_DIFF=["application","site","application et site"];
+/* Familles de modèles de message (à qui s'adresse le modèle) */
+const FAMILLES=[["voyageur","🧳 Voyageur"],["proprietaire","🏠 Propriétaire"],["partenaire","🤝 Partenaire"],["menage","🧹 Femme de ménage"],["chef_equipe","👱‍♀️ Chef d'équipe ménage"],["interne","⚙️ Interne / Autre"]];
+const familleLabel=v=>{const f=FAMILLES.find(x=>x[0]===(v||"voyageur"));return f?f[1]:(v||"—");};
 const MODULES = {
   biens:{title:"Biens",add:"Ajouter un bien",table:"bien",
     cols:[["nom","Nom",(v,r)=>{let n=r&&r.type_unite==='enfant'?'<span class="muted" style="padding-left:18px">↳ '+esc(v)+'</span>':(r&&r.type_unite==='parent'?'<strong>'+esc(v)+'</strong>':esc(v));const tags=(r?._etiquettes||[]);if(tags.length){n+='<br>'+tags.map(e=>`<span style="background:${esc(e.couleur||'#C9A227')}22;color:${esc(e.couleur||'#C9A227')};border:1px solid ${esc(e.couleur||'#C9A227')}44;padding:1px 6px;border-radius:10px;font-size:10px">${esc(e.nom)}</span>`).join(' ');}return n;}],["id","Réf",v=>'<span class="muted" style="font-size:11px">'+esc(String(v||'').slice(0,8))+'</span>'],["type","Type"],["type_unite","Unité",v=>pill(v)],["parametres","Emplacement",v=>{const p=v||{};const loc=[p.ville,p.pays].filter(Boolean).join(', ');return loc?esc(loc):'<span class="muted">—</span>';}],["capacite","Capacité"],["prix_nuit_base","Prix/nuit",v=>money(v)],["statut","Statut",v=>pill(v)],["proprete","Propreté",v=>pill(v)]],
@@ -1158,8 +1161,8 @@ const MODULES = {
       ["canal","Canal",{opts:["plateforme","whatsapp","email","sms","airbnb","booking","interne"],def:"whatsapp"}],["sens","Sens",{opts:["sortant","entrant"],def:"sortant"}],
       ["corps","Message",{long:1,req:1}],["statut","Statut",{opts:["brouillon","envoye","recu","lu","echoue"],def:"envoye"}]]},
   modeles:{title:"Modèles de message",add:"Nouveau modèle",table:"modele_message",
-    cols:[["nom","Nom"],["canal","Canal",v=>pill(v)],["evenement","Événement"],["delai_h","Délai (h)"],["actif_ota","OTA",v=>v?pill("oui"):pill("non")],["actif_direct","Direct",v=>v?pill("oui"):pill("non")],["actif","Actif",v=>v?pill("actif"):pill("inactif")]],
-    fields:[["nom","Nom",{req:1}],["destinataire","Destinataire",{opts:["voyageur","proprietaire","interne"],def:"voyageur"}],["canal","Canal",{opts:["plateforme","whatsapp","email","sms","airbnb","booking","interne"],def:"whatsapp"}],["sujet","Sujet",{}],
+    cols:[["nom","Nom"],["destinataire","Famille",v=>familleLabel(v)],["canal","Canal",v=>pill(v)],["evenement","Événement"],["delai_h","Délai (h)"],["actif_ota","OTA",v=>v?pill("oui"):pill("non")],["actif_direct","Direct",v=>v?pill("oui"):pill("non")],["actif","Actif",v=>v?pill("actif"):pill("inactif")]],
+    fields:[["nom","Nom",{req:1}],["destinataire","Famille",{opts:["voyageur","proprietaire","partenaire","menage","chef_equipe","interne"],def:"voyageur"}],["canal","Canal",{opts:["plateforme","whatsapp","email","sms","airbnb","booking","interne"],def:"whatsapp"}],["sujet","Sujet",{}],
       ["corps","Message",{long:1,req:1}],["evenement","Événement",{opts:["avant_arrivee","arrivee","depart","apres_depart","reservation","reservation_attente","demande_invite","annulation","paiement_recu","fiche_soumise","fiche_disponible","code_porte","avis_soumis","message_recu","jour_semaine"]}],["delai_h","Délai (heures)",{type:"number"}],
       ["_src","Pour quelles réservations envoyer ce message",{section:1}],["actif","Modèle actif (coché = utilisé)",{opts:["true","false"],def:"true"}],["actif_ota","Réservations OTA (Airbnb / Booking / VRBO)",{opts:["true","false"],def:"true"}],["actif_direct","Réservations en direct (site DPM)",{opts:["true","false"],def:"true"}],["condition_envoi","Condition d'envoi (optionnel)",{opts:["","paiement_complet","non_paye","sejour_min_3","sejour_min_7"]}],
       ["_sem","Uniquement pour l'événement « jour_semaine »",{section:1}],["jours_semaine","Jours d'envoi",{multi:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],["heure_envoi","Heure d'envoi (heure locale, 09:00 par défaut)",{type:"time"}],["jour_arrivee_inclus","Envoyer aussi le jour d'arrivée",{opts:["true","false"],def:"true"}],["jour_depart_inclus","Envoyer aussi le jour de départ",{opts:["true","false"],def:"true"}]]},
@@ -3090,6 +3093,9 @@ function paintList(k){
     m.cols.forEach(c=>{if(c[2]){try{s+=' '+(''+c[2](r[c[0]],r)).replace(/<[^>]+>/g,'');}catch(e){}}});return s.toLowerCase();};
   const isResa=k==='reservations';
   const isPresta=k==='prestations';
+  const isModeles=k==='modeles';
+  if(isModeles&&!st.familleFilter)st.familleFilter='all';
+  const familleFilterFn=r=>{if(!isModeles||st.familleFilter==='all')return true;return (r.destinataire||'voyageur')===st.familleFilter;};
   const inRange=d=>d&&(!st.from||d>=st.from)&&(!st.to||d<=st.to);
   const extra=isResa&&!!(st.from||st.to||st.canal);
   /* Filtre prestations par type */
@@ -3103,7 +3109,7 @@ function paintList(k){
     if(st.fournFilter){if(r.type==="externe"&&r.partenaire_id!==st.fournFilter)return false; if(r.type==="interne"&&r.proprietaire_id!==st.fournFilter)return false; if(r.type==="dpm")return false;}
     return true;
   };
-  const filtered=all.filter(r=>(!q||textOf(r).includes(q))&&prestaFilter(r)&&(!isResa||(((!st.from&&!st.to)||inRange(r.arrivee)||inRange(r.depart))&&(!st.canal||r.canal===st.canal))));
+  const filtered=all.filter(r=>(!q||textOf(r).includes(q))&&prestaFilter(r)&&familleFilterFn(r)&&(!isResa||(((!st.from&&!st.to)||inRange(r.arrivee)||inRange(r.depart))&&(!st.canal||r.canal===st.canal))));
   const total=filtered.length, size=st.size||20, pages=Math.max(1,Math.ceil(total/size));
   if(st.page>pages)st.page=pages; if(st.page<1)st.page=1;
   const start=(st.page-1)*size, pageRows=filtered.slice(start,start+size);
@@ -3140,6 +3146,7 @@ function paintList(k){
       <span class="muted">au</span><input type="date" id="lsTo" value="${st.to||''}">
       <select id="lsCanal"><option value="">Canal : tous</option>${["direct","airbnb","booking","vrbo","expedia","abritel","autre"].map(c=>`<option value="${c}" ${st.canal===c?'selected':''}>${c}</option>`).join("")}</select>
       ${extra?`<button class="btn o sm" id="lsReset">Réinitialiser les filtres</button>`:''}</div>`:''}
+    ${isModeles?(()=>{const cnt=v=>v==='all'?all.length:all.filter(r=>(r.destinataire||'voyageur')===v).length;const fb=(v,l)=>`<button class="btn sm ${st.familleFilter===v?'':'o'}" data-famf="${v}">${l} (${cnt(v)})</button>`;return `<div style="display:flex;gap:6px;align-items:center;padding:10px 14px 0;flex-wrap:wrap;font-size:13px" id="familleFilters"><span class="muted" style="font-size:12px">Famille :</span>${fb('all','Toutes')} ${FAMILLES.map(([v,l])=>fb(v,l)).join(' ')}</div>`;})():''}
     <div style="display:flex;gap:8px;align-items:center;padding:10px 14px;flex-wrap:wrap">
       <input id="lsQ" placeholder="Rechercher…" value="${esc(st.q||'')}" style="flex:1;min-width:160px">
       <label class="muted" style="font-size:12px">Par page <select id="lsSize">${[20,50,100].map(n=>`<option value="${n}" ${size===n?'selected':''}>${n}</option>`).join("")}</select></label>
@@ -3159,6 +3166,7 @@ function paintList(k){
   const exp=document.getElementById('lsExport'); if(exp)exp.onclick=()=>exportCSV(k,filtered);
   if(isPresta){document.querySelectorAll("[data-ptype]").forEach(b=>b.onclick=()=>{st.typeFilter=b.dataset.ptype;st.page=1;paintList(k);});
     const fEl=document.getElementById('lsFourn');if(fEl)fEl.onchange=()=>{st.fournFilter=fEl.value;st.page=1;paintList(k);};}
+  if(isModeles){document.querySelectorAll("[data-famf]").forEach(b=>b.onclick=()=>{st.familleFilter=b.dataset.famf;st.page=1;paintList(k);});}
   if(isResa){const f=document.getElementById('lsFrom'),t=document.getElementById('lsTo'),cn=document.getElementById('lsCanal'),rs=document.getElementById('lsReset');
     f.onchange=()=>{st.from=f.value;st.page=1;paintList(k);}; t.onchange=()=>{st.to=t.value;st.page=1;paintList(k);};
     cn.onchange=()=>{st.canal=cn.value;st.page=1;paintList(k);}; if(rs)rs.onclick=()=>{st.from="";st.to="";st.canal="";st.page=1;paintList(k);};}
