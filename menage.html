@@ -38,6 +38,24 @@ h2{font-size:15px;margin:22px 2px 6px;color:var(--vert)}
 .foot{text-align:center;color:var(--muted);font-size:11.5px;margin-top:26px}
 .spin{display:inline-block;width:26px;height:26px;border:3px solid #ddd;border-top-color:var(--vert);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+.calnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.calnav b{text-transform:capitalize;font-size:15px;color:var(--vert)}
+.navb{background:var(--vert);color:#fff;border:none;border-radius:8px;width:36px;height:32px;font-size:18px;line-height:1;cursor:pointer}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.calhead div{text-align:center;font-size:11px;color:var(--muted);padding:2px 0;font-weight:bold}
+.celld{position:relative;min-height:42px;border:1px solid var(--bd);border-radius:9px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;cursor:pointer;padding:3px 0;color:inherit}
+.celld.out{opacity:.32}
+.celld.today{border-color:var(--or);border-width:2px}
+.celld.sel{background:var(--vert);color:#fff;border-color:var(--vert)}
+.celld .dots{display:flex;gap:3px;margin-top:3px;height:7px}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.dot.men{background:#1f9d57}
+.dot.arr{background:#2f6fb0}
+.leg{font-size:11.5px;color:var(--muted);margin-top:10px;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.dayhd{font-weight:bold;color:var(--vert);margin:0 0 8px;text-transform:capitalize}
+.di{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--bd)}
+.di:last-child{border-bottom:none}
+.di .ic{font-size:18px}
 </style>
 </head>
 <body>
@@ -63,7 +81,45 @@ function hhmm(t){if(!t)return null;return String(t).slice(0,5);}
 function lundi(d){const x=new Date(d);const j=(x.getDay()+6)%7;x.setDate(x.getDate()-j);x.setHours(0,0,0,0);return x;}
 function erreur(msg){document.getElementById('app').innerHTML='<div class="err"><div class="big">🔒</div><h2>Accès indisponible</h2><p>'+esc(msg)+'</p></div>';}
 
+let DATA=null, CAL_Y=0, CAL_M=0, SEL=null;
+const MOISPLEIN=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function dayItems(ds){const sj=(DATA&&DATA.sejours)||[];
+  return {dep:sj.filter(s=>String(s.depart).slice(0,10)===ds), arr:sj.filter(s=>String(s.arrivee).slice(0,10)===ds)};}
+function drawCal(){
+  const first=new Date(CAL_Y,CAL_M,1), start=lundi(first);
+  let g='';
+  for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);
+    const ds=ymd(d), it=dayItems(ds), inM=d.getMonth()===CAL_M;
+    const cls='celld'+(inM?'':' out')+(ds===DATA.today?' today':'')+(ds===(SEL||DATA.today)?' sel':'');
+    let dots='';if(it.dep.length)dots+='<span class="dot men"></span>';if(it.arr.length)dots+='<span class="dot arr"></span>';
+    g+='<button class="'+cls+'" data-day="'+ds+'"><span>'+d.getDate()+'</span><span class="dots">'+dots+'</span></button>';
+  }
+  const html='<div class="calnav"><button class="navb" data-cal="-1">‹</button><b>'+MOISPLEIN[CAL_M]+' '+CAL_Y+'</b><button class="navb" data-cal="1">›</button></div>'
+    +'<div class="calgrid calhead">'+['L','M','M','J','V','S','D'].map(x=>'<div>'+x+'</div>').join('')+'</div>'
+    +'<div class="calgrid">'+g+'</div>'
+    +'<div class="leg"><span class="dot men"></span> ménage (départ) &nbsp;&nbsp; <span class="dot arr"></span> arrivée</div>';
+  const w=document.getElementById('calWrap'); if(!w)return; w.innerHTML=html;
+  w.querySelectorAll('[data-cal]').forEach(b=>b.onclick=()=>{const d=new Date(CAL_Y,CAL_M+Number(b.dataset.cal),1);CAL_Y=d.getFullYear();CAL_M=d.getMonth();drawCal();});
+  w.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{SEL=b.dataset.day;drawCal();drawDay();});
+  drawDay();
+}
+function drawDay(){
+  const box=document.getElementById('dayBox'); if(!box)return;
+  const ds=SEL||DATA.today, it=dayItems(ds);
+  let h='<div class="card"><div class="dayhd">'+dlabel(ds)+'</div>';
+  if(!it.dep.length&&!it.arr.length){h+='<div class="empty" style="padding:12px">Rien de prévu ce jour-là.</div>';}
+  else{
+    it.dep.forEach(s=>{const hc=hhmm(s.heure_checkout);const turn=it.arr.some(a=>a.bien_id===s.bien_id);
+      h+='<div class="di"><div class="ic">🧹</div><div><b>Ménage — '+esc(s.bien||'')+'</b><div class="semx">Départ'+(hc?' à '+hc:'')+(s.voyageur?' · '+esc(s.voyageur):'')+(turn?' · ⚡ arrivée le jour même':'')+'</div></div></div>';});
+    it.arr.forEach(s=>{const hi=hhmm(s.heure_checkin);
+      h+='<div class="di"><div class="ic">🛬</div><div><b>Arrivée — '+esc(s.bien||'')+'</b><div class="semx">'+(hi?'à '+hi:'heure à confirmer')+(s.nb_personnes?' · '+s.nb_personnes+' pers.':'')+(s.voyageur?' · '+esc(s.voyageur):'')+'</div></div></div>';});
+  }
+  h+='</div>';box.innerHTML=h;
+}
 function render(D){
+  DATA=D; SEL=null;
+  { const t0=dparse(D.today)||new Date(); CAL_Y=t0.getFullYear(); CAL_M=t0.getMonth(); }
   document.getElementById('hNom').textContent='Bonjour '+(D.nom||'');
   document.getElementById('hRole').textContent=(D.role==='chef_service'?'Chef de service — tous les biens':'Femme de ménage');
   const today=dparse(D.today)||new Date();
@@ -80,6 +136,9 @@ function render(D){
     +'<div><div class="semn">'+menSemaine+'</div><div class="semx">ménage'+(menSemaine>1?'s':'')+' cette semaine<br>('+dlabelD(ws)+' → '+dlabelD(we)+')</div></div>'
     +(gain!=null?'<div class="gain"><div class="semx">Gain estimé</div><b>'+money(gain)+'</b></div>':'')
     +'</div></div>';
+
+  // Calendrier
+  h+='<h2>📅 Mon calendrier</h2><div class="card" id="calWrap"></div><div id="dayBox"></div>';
 
   // Biens attribués
   const biens=D.biens||[];
@@ -107,20 +166,9 @@ function render(D){
     }).join('');
   }
 
-  // Arrivées à venir (contexte)
-  const arrs=sj.filter(s=>s.arrivee).filter(s=>{const d=dparse(s.arrivee);return d>=new Date(today.getFullYear(),today.getMonth(),today.getDate());})
-               .sort((a,b)=>String(a.arrivee).localeCompare(String(b.arrivee)));
-  h+='<h2>🛬 Arrivées à venir</h2>';
-  if(!arrs.length){h+='<div class="card empty">Aucune arrivée prévue.</div>';}
-  else{
-    h+=arrs.map(s=>{const hi=hhmm(s.heure_checkin);
-      return '<div class="sj"><div class="top"><div><div class="bien">'+esc(s.bien||'')+'</div>'
-        +'<div class="dt">Arrivée : '+dlabel(s.arrivee)+(hi?' · '+hi:'')+(s.nb_personnes?' · '+s.nb_personnes+' pers.':'')+'</div></div></div></div>';
-    }).join('');
-  }
-
   h+='<div class="foot">DPM Conciergerie — espace ménage · mis à jour en direct</div>';
   document.getElementById('app').innerHTML=h;
+  drawCal();
 }
 
 (async function(){
