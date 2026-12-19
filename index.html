@@ -5646,52 +5646,108 @@ async function _tdbLireOTA(externe_id){
     return {roomId, cal:_tdbExpandCal(cal)};
   }catch(e){ return {err:String(e)}; }
 }
+async function _tdbScanBien(bienId){
+  try{
+    const r=await fetch(SUPABASE_URL+'/functions/v1/prix-marche-scan',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({tenant_id:state.tenant.id,source_id:'airroi',cible:'biens',bien_ids:[bienId],dry_run:false})});
+    const j=await r.json(); if(j&&j.error) return {ok:false,error:j.error}; return {ok:true,j};
+  }catch(e){ return {ok:false,error:String(e)}; }
+}
+async function _tdbPush(bien,roomId,items){
+  if(!roomId) return {ok:false,error:'chambre Beds24 introuvable'};
+  const cal=items.map(it=>({from:it.date,to:it.date,price1:it.prix}));
+  const r=await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId),calendar:cal}])});
+  if(r&&r.ok){ try{ await sb.from('tarif_jour').insert(items.map(it=>({tenant_id:state.tenant.id,bien_id:bien.id,date:it.date,prix:it.prix,devise:'MAD',source:'manuel'}))); }catch(e){} }
+  return r;
+}
 async function renderTarifDynBien(){
   await loadOpts("bien");
   const biens=state.opts.bien||[];
   const conv=await getConvOTA();
   const taux=(conv&&conv.devise&&conv.devise!=='MAD'&&Number(conv.taux)>0)?Number(conv.taux):1;
   const devOTA=(conv&&conv.devise)||'MAD';
+  if(window._tdbOffset==null) window._tdbOffset=0;
+  const N=30;
+  const MOISc=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'];
+  const _start=new Date(); _start.setHours(0,0,0,0); _start.setDate(_start.getDate()+(window._tdbOffset||0));
+  const _end=new Date(_start.getTime()+(N-1)*864e5);
+  const _lbl=_start.getDate()+' '+MOISc[_start.getMonth()]+' → '+_end.getDate()+' '+MOISc[_end.getMonth()];
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>🎛️ Tarification dynamique par bien</h3><span class="sp"></span>
-    <button class="btn g sm" id="tdbRefresh">↻ Rafraîchir</button></div>
-    <p style="padding:0 16px;color:#666;font-size:13px">Ton tableau de bord des tarifs. Par bien : occupation (🟩 libre / 🟥 occupé), tarifs actuellement en ligne (OTA), marché autour du bien, et prix last-minute proposé — jour par jour sur 14 jours. Prix en <strong>MAD</strong>${taux!==1?` (OTA reconverti depuis ${esc(devOTA)}, taux ${taux})`:''}.</p>
+    <button class="btn g sm" id="tdbPrev" ${(window._tdbOffset||0)<=0?'disabled':''}>◀ 30 j</button>
+    <span style="font-size:12px;margin:0 8px">${_lbl}</span>
+    <button class="btn g sm" id="tdbNext">30 j ▶</button>
+    <button class="btn g sm" id="tdbRefresh" style="margin-left:8px">↻</button></div>
+    <p style="padding:0 16px;color:#666;font-size:13px">Ton tableau de bord des tarifs. Par bien, sur 30 jours (défile avec ◀/▶) : occupation (🟩 libre / 🟥 occupé), tarifs en ligne (OTA), marché, last-minute proposé, écart, et une ligne <strong>éditable</strong> à pousser vers les OTA. Prix en <strong>MAD</strong>${taux!==1?` (OTA reconverti depuis ${esc(devOTA)}, taux ${taux})`:''}.</p>
     <div id="tdbWrap" style="padding:0 16px 16px"><div class="muted">Chargement…</div></div></div>`;
   const wrap=$("#tdbWrap");
   const rb=document.getElementById('tdbRefresh'); if(rb) rb.onclick=()=>renderTarifDynBien();
+  const pv=document.getElementById('tdbPrev'); if(pv) pv.onclick=()=>{ window._tdbOffset=Math.max(0,(window._tdbOffset||0)-N); renderTarifDynBien(); };
+  const nx=document.getElementById('tdbNext'); if(nx) nx.onclick=()=>{ window._tdbOffset=(window._tdbOffset||0)+N; renderTarifDynBien(); };
   if(!biens.length){wrap.innerHTML='<div class="muted">Aucun bien.</div>';return;}
   const cfg2=await reglGet("tarif_dyn")||{};
   const cjRows=await fetchAllCoefJour("typologie,date,coef"); const cjMap={}; (cjRows||[]).forEach(r=>{(cjMap[r.typologie]=cjMap[r.typologie]||{})[r.date]=Number(r.coef);});
   const {data:liens}=await sb.from("canal_bien").select("*"); const byBien={}; (liens||[]).forEach(l=>{ if(l&&l.externe_id&&!byBien[l.bien_id]) byBien[l.bien_id]=l; });
   const {data:marche}=await sb.from('prix_marche').select('*').eq('tenant_id',state.tenant.id).eq('source','airroi').not('bien_id','is',null).order('date_releve',{ascending:false}).limit(300);
   const marMap={}; (marche||[]).forEach(r=>{ if(!marMap[r.bien_id]) marMap[r.bien_id]=r; });
-  const today=new Date(); today.setHours(0,0,0,0);
-  const N=14; const days=[]; for(let i=0;i<N;i++) days.push(new Date(today.getTime()+i*864e5));
+  const days=[]; for(let i=0;i<N;i++) days.push(new Date(_start.getTime()+i*864e5));
   const ids=biens.map(b=>b.id);
-  let resas=[]; if(ids.length){ try{ const end=new Date(today.getTime()+N*864e5); const {data}=await sb.from('reservation').select('bien_id,arrivee,depart,statut').in('bien_id',ids).in('statut',['confirmee','en_attente','sejour_proprietaire']).lte('arrivee',end.toISOString().slice(0,10)).gte('depart',today.toISOString().slice(0,10)); resas=data||[]; }catch(e){} }
+  let resas=[]; if(ids.length){ try{ const {data}=await sb.from('reservation').select('bien_id,arrivee,depart,statut').in('bien_id',ids).in('statut',['confirmee','en_attente','sejour_proprietaire']).lte('arrivee',_end.toISOString().slice(0,10)).gte('depart',_start.toISOString().slice(0,10)); resas=data||[]; }catch(e){} }
   const occ=(bid,d)=>{ const ds=d.toISOString().slice(0,10); return resas.some(r=>r.bien_id===bid && ds>=String(r.arrivee).slice(0,10) && ds<String(r.depart).slice(0,10)); };
-  const MOISc=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'];
   wrap.innerHTML=biens.map(b=>`<div data-card="${b.id}" style="border:1px solid #e5e5e5;border-radius:10px;margin-bottom:14px;padding:12px 14px">
      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
-       <strong>${esc(b.nom)}</strong><span class="muted" data-st style="font-size:12px">Lecture des tarifs OTA…</span>
-     </div>
+       <strong>${esc(b.nom)}</strong><span class="muted" data-st style="font-size:12px">Lecture des tarifs OTA…</span></div>
+     <div data-tools style="margin-top:6px;font-size:12px"></div>
      <div data-grid style="overflow-x:auto;margin-top:8px"><div class="muted" style="font-size:12px">…</div></div>
+     <div data-adj style="margin-top:8px;font-size:12px;display:none;flex-wrap:wrap;gap:6px;align-items:center"></div>
+     <div data-push style="margin-top:8px;display:none"></div>
    </div>`).join('');
+  const rooms={};
   for(const b of biens){
     const card=wrap.querySelector('[data-card="'+b.id+'"]'); if(!card)continue;
-    const stEl=card.querySelector('[data-st]'), gEl=card.querySelector('[data-grid]');
+    const stEl=card.querySelector('[data-st]'), gEl=card.querySelector('[data-grid]'), toolsEl=card.querySelector('[data-tools]'), adjEl=card.querySelector('[data-adj]'), pushEl=card.querySelector('[data-push]');
     const mr=marMap[b.id]; const base=(b.prix_nuit_base!=null)?Number(b.prix_nuit_base):null; const pMed=mr&&mr.prix_median!=null?Number(mr.prix_median):null;
     let nuitsOcc=0; days.forEach(d=>{ if(occ(b.id,d)) nuitsOcc++; }); const occRatio=nuitsOcc/N;
     const typo=(b.parametres&&b.parametres.typologie_tarifaire)||""; const grille=typo?cjMap[typo]:null;
     const c=cfg2[b.id]||{coef_weekend:15,reduc_lastmin:20,actif:true};
-    const lien=byBien[b.id]; let otaMap={}, otaErr=null;
-    if(!lien){ otaErr="pas de listing Beds24 lié"; } else { const o=await _tdbLireOTA(lien.externe_id); if(o.err)otaErr=o.err; else otaMap=o.cal||{}; }
-    const head='<th style="text-align:left;padding:4px 8px;position:sticky;left:0;background:#fff">&nbsp;</th>'+days.map(d=>{const we=(d.getDay()===0||d.getDay()===6);return '<th style="padding:3px 5px;font-size:10px;color:'+(we?'#b8860b':'#999')+';font-weight:normal;min-width:40px">'+d.getDate()+'<br>'+MOISc[d.getMonth()]+'</th>';}).join('');
-    const rowOcc='<tr><td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap">Occupation</td>'+days.map(d=>{const o=occ(b.id,d);return '<td style="padding:1px;text-align:center"><div style="height:18px;background:'+(o?'#e06b5e':'#7fc99a')+';border:1px solid #fff" title="'+(o?'occupé':'libre')+'"></div></td>';}).join('')+'</tr>';
-    const rowOTA='<tr><td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap">Tarif OTA</td>'+days.map(d=>{const ds=d.toISOString().slice(0,10);const eur=otaMap[ds];const mad=(eur!=null&&eur!=='')?Math.round(Number(eur)*taux):null;return '<td style="padding:3px 4px;text-align:center;font-size:11px;color:#2a5db0">'+(mad!=null?mad:'—')+'</td>';}).join('')+'</tr>';
-    const rowProp='<tr><td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap">Last-minute proposé</td>'+days.map((d,i)=>{ if(occ(b.id,d)) return '<td style="padding:3px 4px;text-align:center;font-size:11px;color:#ccc">—</td>'; let coefSaison=1,noWeekend=false; if(grille){const cf=grille[d.toISOString().slice(0,10)]; if(cf!=null){coefSaison=cf/100;noWeekend=true;}} let prix=null; try{ const res=calcDynPrice(base,{...c,actif:true},{occupJ14:occRatio,jourSem:d.getDay(),joursAvant:i,prixMarche:pMed,coefSaison,coefEvent:1,noWeekend,isOrphan:false}); prix=res&&res.prix; }catch(e){} return '<td style="padding:3px 4px;text-align:center;font-size:11px;color:#2e9e5b;font-weight:bold">'+(prix!=null?Math.round(prix):'—')+'</td>'; }).join('')+'</tr>';
-    gEl.innerHTML='<table style="border-collapse:collapse;font-size:11px"><thead><tr>'+head+'</tr></thead><tbody>'+rowOcc+rowOTA+rowProp+'</tbody></table>';
-    const mInfo=(pMed!=null)?('Marché ~'+Math.round(pMed)+' MAD (P25 '+(mr.prix_p25!=null?Math.round(mr.prix_p25):'—')+' / P75 '+(mr.prix_p75!=null?Math.round(mr.prix_p75):'—')+')'):'Marché : pas encore analysé';
+    const lien=byBien[b.id]; let otaMap={}, otaErr=null, roomId=null;
+    if(!lien){ otaErr="pas de listing Beds24 lié"; } else { const o=await _tdbLireOTA(lien.externe_id); roomId=o.roomId||null; if(o.err)otaErr=o.err; else otaMap=o.cal||{}; }
+    rooms[b.id]=roomId;
+    const otaMad=[], prop=[];
+    days.forEach((d,i)=>{ const ds=d.toISOString().slice(0,10); const eur=otaMap[ds]; otaMad[i]=(eur!=null&&eur!=='')?Math.round(Number(eur)*taux):null;
+      if(occ(b.id,d)){ prop[i]=null; return; } let coefSaison=1,noWeekend=false; if(grille){const cf=grille[ds]; if(cf!=null){coefSaison=cf/100;noWeekend=true;}}
+      let pr=null; try{ const res=calcDynPrice(base,{...c,actif:true},{occupJ14:occRatio,jourSem:d.getDay(),joursAvant:(window._tdbOffset||0)+i,prixMarche:pMed,coefSaison,coefEvent:1,noWeekend,isOrphan:false}); pr=res&&res.prix; }catch(e){} prop[i]=(pr!=null)?Math.round(pr):null; });
+    const lbl=(t)=>'<td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap;z-index:1">'+t+'</td>';
+    const cell=(s,ex)=>'<td style="padding:3px 4px;text-align:center;font-size:11px;'+(ex||'')+'">'+s+'</td>';
+    const head='<th style="text-align:left;padding:4px 8px;position:sticky;left:0;background:#fff;z-index:1">&nbsp;</th>'+days.map(d=>{const we=(d.getDay()===0||d.getDay()===6);return '<th style="padding:3px 5px;font-size:10px;color:'+(we?'#b8860b':'#999')+';font-weight:normal;min-width:42px">'+d.getDate()+'<br>'+MOISc[d.getMonth()]+'</th>';}).join('');
+    const rowOcc='<tr>'+lbl('Occupation')+days.map(d=>{const o=occ(b.id,d);return '<td style="padding:1px;text-align:center"><div style="height:16px;background:'+(o?'#e06b5e':'#7fc99a')+';border:1px solid #fff" title="'+(o?'occupé':'libre')+'"></div></td>';}).join('')+'</tr>';
+    const rowOTA='<tr>'+lbl('Tarif OTA')+days.map((d,i)=>cell(otaMad[i]!=null?otaMad[i]:'—','color:#2a5db0')).join('')+'</tr>';
+    const rowProp='<tr>'+lbl('Last-minute proposé')+days.map((d,i)=>cell(occ(b.id,d)?'—':(prop[i]!=null?prop[i]:'—'),'color:#2e9e5b;font-weight:bold')).join('')+'</tr>';
+    const rowEc='<tr>'+lbl('Écart vs OTA')+days.map((d,i)=>{ if(occ(b.id,d)||otaMad[i]==null||prop[i]==null) return cell('—','color:#bbb'); const e=prop[i]-otaMad[i]; const col=e>0?'#2e9e5b':(e<0?'#e06b5e':'#888'); return cell((e>0?'+':'')+e,'color:'+col); }).join('')+'</tr>';
+    const rowSel='<tr>'+lbl('Choisir')+days.map((d,i)=>{ if(occ(b.id,d)) return '<td></td>'; return '<td style="text-align:center"><input type="checkbox" id="sel_'+b.id+'_'+i+'"></td>'; }).join('')+'</tr>';
+    const rowNew='<tr>'+lbl('<strong>Nouveau tarif</strong>')+days.map((d,i)=>{ if(occ(b.id,d)) return cell('—','color:#ccc'); const v=(otaMad[i]!=null?otaMad[i]:(prop[i]!=null?prop[i]:'')); return '<td style="padding:1px"><input type="number" id="nt_'+b.id+'_'+i+'" data-date="'+d.toISOString().slice(0,10)+'" value="'+v+'" style="width:46px;font-size:11px;text-align:center;padding:2px;border:1px solid #ccc;border-radius:4px"></td>'; }).join('')+'</tr>';
+    gEl.innerHTML='<table style="border-collapse:collapse;font-size:11px"><thead><tr>'+head+'</tr></thead><tbody>'+rowOcc+rowOTA+rowProp+rowEc+rowSel+rowNew+'</tbody></table>';
+    const mInfo=(pMed!=null)?('Marché ~'+Math.round(pMed)+' MAD (P25 '+(mr.prix_p25!=null?Math.round(mr.prix_p25):'—')+' / P75 '+(mr.prix_p75!=null?Math.round(mr.prix_p75):'—')+')'):'Marché : pas encore relevé';
     stEl.innerHTML='Base '+(base!=null?Math.round(base):'—')+' MAD · '+mInfo+(otaErr?' · <span style="color:#e06b5e">OTA : '+esc(otaErr)+'</span>':'');
+    toolsEl.innerHTML='<button class="btn g sm" id="scan_'+b.id+'">🔍 Relever les tarifs du marché (AirROI)</button>';
+    adjEl.style.display='flex';
+    adjEl.innerHTML='<button class="btn g sm" id="selall_'+b.id+'">Tout sélectionner (libres)</button>'
+      +'<button class="btn g sm" id="fromota_'+b.id+'">↩ depuis OTA</button>'
+      +'<button class="btn g sm" id="fromlm_'+b.id+'">↩ depuis last-minute</button>'
+      +'<span>%</span><input type="number" id="pct_'+b.id+'" placeholder="±%" style="width:56px;padding:3px;border:1px solid #ccc;border-radius:4px"><button class="btn g sm" id="pctbtn_'+b.id+'">Appliquer %</button>'
+      +'<span>Manuel</span><input type="number" id="man_'+b.id+'" placeholder="MAD" style="width:66px;padding:3px;border:1px solid #ccc;border-radius:4px"><button class="btn g sm" id="manbtn_'+b.id+'">Appliquer</button>';
+    pushEl.style.display='block';
+    pushEl.innerHTML='<button class="btn sm" id="push_'+b.id+'">✅ Pousser les jours sélectionnés vers les OTA</button>';
+    const freeIdx=days.map((d,i)=>occ(b.id,d)?-1:i).filter(i=>i>=0);
+    const inp=i=>document.getElementById('nt_'+b.id+'_'+i);
+    const chk=i=>document.getElementById('sel_'+b.id+'_'+i);
+    const selected=()=>freeIdx.filter(i=>{const x=chk(i);return x&&x.checked;});
+    const sb1=document.getElementById('scan_'+b.id); if(sb1) sb1.onclick=async()=>{ sb1.disabled=true; const o=sb1.textContent; sb1.textContent='Relevé en cours…'; const r=await _tdbScanBien(b.id); toast(r.ok?'Relevé marché mis à jour':'Relevé : '+(r.error||'échec')); renderTarifDynBien(); };
+    const sa=document.getElementById('selall_'+b.id); if(sa) sa.onclick=()=>{ freeIdx.forEach(i=>{const x=chk(i); if(x)x.checked=true;}); };
+    const fo=document.getElementById('fromota_'+b.id); if(fo) fo.onclick=()=>{ const tg=selected().length?selected():freeIdx; tg.forEach(i=>{ if(otaMad[i]!=null&&inp(i))inp(i).value=otaMad[i]; }); };
+    const fl=document.getElementById('fromlm_'+b.id); if(fl) fl.onclick=()=>{ const tg=selected().length?selected():freeIdx; tg.forEach(i=>{ if(prop[i]!=null&&inp(i))inp(i).value=prop[i]; }); };
+    const pb=document.getElementById('pctbtn_'+b.id); if(pb) pb.onclick=()=>{ const p=Number(document.getElementById('pct_'+b.id).value); if(!isFinite(p)||p===0)return; const tg=selected(); if(!tg.length){toast('Sélectionne des jours');return;} tg.forEach(i=>{ const el=inp(i); if(el&&el.value!=='')el.value=Math.round(Number(el.value)*(1+p/100)); }); };
+    const mb=document.getElementById('manbtn_'+b.id); if(mb) mb.onclick=()=>{ const v=Number(document.getElementById('man_'+b.id).value); if(!isFinite(v)||v<=0)return; const tg=selected(); if(!tg.length){toast('Sélectionne des jours');return;} tg.forEach(i=>{ const el=inp(i); if(el)el.value=Math.round(v); }); };
+    const pu=document.getElementById('push_'+b.id);
+    if(pu) pu.onclick=async()=>{ const tg=selected(); if(!tg.length){toast('Sélectionne au moins un jour');return;} const items=[]; tg.forEach(i=>{ const el=inp(i); const v=el?Number(el.value):NaN; if(el&&isFinite(v)&&v>0) items.push({date:el.getAttribute('data-date'),prix:Math.round(v)}); }); if(!items.length){toast('Aucun tarif valide');return;} if(!rooms[b.id]){toast('Chambre Beds24 introuvable');return;} if(!confirm('Pousser '+items.length+' jour(s) vers les OTA pour « '+b.nom+' » ?\\n(prix en MAD, convertis automatiquement pour Beds24)'))return; pu.disabled=true; const o=pu.textContent; pu.textContent='Envoi…'; const r=await _tdbPush(b,rooms[b.id],items); toast((r&&r.ok)?(items.length+' jour(s) poussé(s) ✓'):('Échec : '+((r&&r.error)||''))); renderTarifDynBien(); };
   }
 }
 
