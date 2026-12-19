@@ -11968,7 +11968,7 @@ async function renderMessagesBien(target){
   let mods=[],links=[],fiche={},kb=[],pv=null;
   try{
     const [rm,rl,rb,rk,rp]=await Promise.all([
-      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,delai_h,heure_envoi').order('nom'),
+      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,delai_h,heure_envoi,actif_ota,actif_direct').order('nom'),
       sb.from('modele_bien').select('*').eq('bien_id',bienId),
       sb.from('bien').select('nom,adresse,parametres').eq('id',bienId).maybeSingle(),
       sb.from('fait_connaissance').select('id,bien_id,categorie,texte').or('bien_id.eq.'+bienId+',bien_id.is.null'),
@@ -12039,6 +12039,17 @@ async function renderMessagesBien(target){
       <span class="mt" style="margin-left:8px">commun à tous les biens</span>
       <p class="mt" style="margin:6px 0 0">3 messages par séjour (bienvenue · guide · rappel). Réglages dans « Messages automatisés ».</p>
       <div style="margin-top:8px"><button class="b s" id="mbPvOpen">Ouvrir le parcours →</button></div></div>`;
+    const canM={plateforme:'OTA (plateforme)',whatsapp:'WhatsApp',email:'E-mail',sms:'SMS',interne:'App',airbnb:'Airbnb',booking:'Booking'};
+    const autoMods=mods.filter(m=>!isRecur(m));
+    const otaL=autoMods.filter(m=>m.actif_ota!==false);
+    const dirL=autoMods.filter(m=>m.actif_ota===false&&m.actif_direct!==false);
+    const rowsOf=list=>list.map(m=>{const ok=m.corps&&String(m.corps).trim();return `<tr><td style="padding:5px 6px;border-bottom:1px solid var(--bd)"><b>${esc(m.nom)}</b></td><td style="padding:5px 6px;border-bottom:1px solid var(--bd)">${esc(decl(m))}</td><td style="padding:5px 6px;border-bottom:1px solid var(--bd)">${esc(canM[m.canal]||m.canal||'—')}</td><td style="padding:5px 6px;border-bottom:1px solid var(--bd);color:${ok?'#1f9d57':'#b4821a'};font-weight:bold">${ok?'✓ texte':'⚠ vide'}</td></tr>`;}).join('');
+    inner+=`<div style="border:1px solid var(--or);border-radius:10px;margin-bottom:14px;overflow:hidden">
+      <div style="background:#fffdf5;padding:9px 12px;font-weight:bold;color:var(--v)">📅 Messages automatiques OTA (Airbnb / Booking / VRBO) — recensement</div>
+      <div style="padding:10px 12px"><p class="mt" style="margin:0 0 8px">Ce qui part automatiquement sur les réservations OTA, avec le déclenchement. Vérifie que chaque texte est rempli.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr><th style="text-align:left;padding:5px 6px;border-bottom:2px solid var(--bd)">Message</th><th style="text-align:left;padding:5px 6px;border-bottom:2px solid var(--bd)">Quand</th><th style="text-align:left;padding:5px 6px;border-bottom:2px solid var(--bd)">Canal</th><th style="text-align:left;padding:5px 6px;border-bottom:2px solid var(--bd)">Texte</th></tr></thead><tbody>${otaL.length?rowsOf(otaL):'<tr><td colspan="4" class="mt" style="padding:6px">Aucun</td></tr>'}</tbody></table>
+      ${dirL.length?`<div style="margin:12px 0 4px;font-weight:bold;color:var(--g);font-size:12px">Réservés aux réservations directes (ne partent pas sur OTA)</div><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tbody>${rowsOf(dirL)}</tbody></table>`:''}
+      </div></div>`;
   }
   [['voyageur','👤 Voyageur'],['proprietaire','🧑‍💼 Propriétaire']].forEach(([gk,glabel])=>{
     const libList=mods.filter(m=>inCat(m)&&destOf(m)===gk);
