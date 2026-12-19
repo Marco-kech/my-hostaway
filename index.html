@@ -5697,10 +5697,22 @@ async function renderTarifDynBien(){
   const ids=biens.map(b=>b.id);
   let resas=[]; if(ids.length){ try{ const {data}=await sb.from('reservation').select('bien_id,arrivee,depart,statut').in('bien_id',ids).in('statut',['confirmee','en_attente','sejour_proprietaire']).lte('arrivee',_end.toISOString().slice(0,10)).gte('depart',_start.toISOString().slice(0,10)); resas=data||[]; }catch(e){} }
   const occ=(bid,d)=>{ const ds=d.toISOString().slice(0,10); return resas.some(r=>r.bien_id===bid && ds>=String(r.arrivee).slice(0,10) && ds<String(r.depart).slice(0,10)); };
+  const _tdbPos=(lo,hi,v)=>Math.max(0,Math.min(100,(v-lo)/((hi-lo)||1)*100));
+  function _tdbBar(base,p25,p50,p75){
+    const vals=[p25,p50,p75,base].filter(v=>v!=null&&isFinite(v)); if(!vals.length)return '';
+    let lo=Math.min(...vals),hi=Math.max(...vals);const pad=((hi-lo)*0.15)||10;lo-=pad;hi+=pad;
+    const col=base==null?'#888':(p25!=null&&base<p25?'#2e9e5b':(p75!=null&&base>p75?'#e06b5e':'#2a5db0'));
+    let b='<div style="position:relative;height:22px;background:#f1f1f1;border-radius:6px;max-width:320px">';
+    if(p25!=null&&p75!=null)b+='<div style="position:absolute;left:'+_tdbPos(lo,hi,p25)+'%;width:'+(_tdbPos(lo,hi,p75)-_tdbPos(lo,hi,p25))+'%;top:0;bottom:0;background:#dce8f5;border-radius:4px"></div>';
+    if(p50!=null)b+='<div style="position:absolute;left:'+_tdbPos(lo,hi,p50)+'%;top:0;bottom:0;width:2px;background:#2a5db0"></div>';
+    if(base!=null)b+='<div style="position:absolute;left:'+_tdbPos(lo,hi,base)+'%;top:50%;transform:translate(-50%,-50%);width:13px;height:13px;border-radius:50%;background:'+col+';border:2px solid #fff;box-shadow:0 0 0 1px #aaa" title="ton prix de base"></div>';
+    b+='</div>';return b;
+  }
   wrap.innerHTML=biens.map(b=>`<div data-card="${b.id}" style="border:1px solid #e5e5e5;border-radius:10px;margin-bottom:14px;padding:12px 14px">
      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
        <strong>${esc(b.nom)} <span data-badge style="font-size:11px;font-weight:normal"></span></strong><span class="muted" data-st style="font-size:12px">Lecture des tarifs OTA…</span></div>
      <div data-tools style="margin-top:6px;font-size:12px"></div>
+     <div data-bar style="margin-top:8px"></div>
      <div data-grid style="overflow-x:auto;margin-top:8px"><div class="muted" style="font-size:12px">…</div></div>
      <div data-adj style="margin-top:8px;font-size:12px;display:none;flex-wrap:wrap;gap:6px;align-items:center"></div>
      <div data-push style="margin-top:8px;display:none"></div>
@@ -5708,7 +5720,7 @@ async function renderTarifDynBien(){
   const rooms={};
   for(const b of biens){
     const card=wrap.querySelector('[data-card="'+b.id+'"]'); if(!card)continue;
-    const stEl=card.querySelector('[data-st]'), gEl=card.querySelector('[data-grid]'), toolsEl=card.querySelector('[data-tools]'), adjEl=card.querySelector('[data-adj]'), pushEl=card.querySelector('[data-push]');
+    const stEl=card.querySelector('[data-st]'), gEl=card.querySelector('[data-grid]'), toolsEl=card.querySelector('[data-tools]'), adjEl=card.querySelector('[data-adj]'), pushEl=card.querySelector('[data-push]'), barEl=card.querySelector('[data-bar]');
     const mr=marMap[b.id]; const base=(b.prix_nuit_base!=null)?Number(b.prix_nuit_base):null; const pMed=mr&&mr.prix_median!=null?Number(mr.prix_median):null;
     let nuitsOcc=0; days.forEach(d=>{ if(occ(b.id,d)) nuitsOcc++; }); const occRatio=nuitsOcc/N;
     const bEl=card.querySelector('[data-badge]'); if(bEl){ const pst=nuitsOcc===0?['vide','#2e9e5b']:(nuitsOcc>=N?['complet','#e06b5e']:['partiel ('+nuitsOcc+'/'+N+' nuits)','#d9930a']); bEl.innerHTML='<span style="background:'+pst[1]+';color:#fff;padding:1px 7px;border-radius:10px">'+pst[0]+'</span>'; }
@@ -5733,6 +5745,7 @@ async function renderTarifDynBien(){
     gEl.innerHTML='<table style="border-collapse:collapse;font-size:11px"><thead><tr>'+head+'</tr></thead><tbody>'+rowOcc+rowOTA+rowProp+rowEc+rowSel+rowNew+'</tbody></table>';
     const mInfo=(pMed!=null)?('Marché ~'+Math.round(pMed)+' MAD (P25 '+(mr.prix_p25!=null?Math.round(mr.prix_p25):'—')+' / P75 '+(mr.prix_p75!=null?Math.round(mr.prix_p75):'—')+')'):'Marché : pas encore relevé';
     stEl.innerHTML='Base '+(base!=null?Math.round(base):'—')+' MAD · '+mInfo+(otaErr?' · <span style="color:#e06b5e">OTA : '+esc(otaErr)+'</span>':'');
+    if(barEl){ const p25=mr&&mr.prix_p25!=null?Number(mr.prix_p25):null, p75=mr&&mr.prix_p75!=null?Number(mr.prix_p75):null; const bh=(pMed!=null)?_tdbBar(base,p25,pMed,p75):''; let pos=null; if(base!=null&&p25!=null&&p75!=null) pos=base<p25?'sous le marché':(base>p75?'au-dessus du marché':'dans le marché'); barEl.innerHTML=bh?('<div style="font-size:11px;color:#666;margin-bottom:3px">Position de ton prix de base vs marché'+(pos?' — <strong>'+pos+'</strong>':'')+'</div>'+bh):''; }
     const bdPending=(window._bdSnap&&window._bdSnap[b.id])||null;
     toolsEl.innerHTML='<span style="font-size:12px">Source :</span> '
       +'<select id="src_'+b.id+'" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px">'
