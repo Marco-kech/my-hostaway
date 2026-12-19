@@ -3420,17 +3420,18 @@ async function renderMenageEquipe(){
   document.querySelectorAll('[data-copylien]').forEach(b=>b.onclick=()=>{const t=b.getAttribute('data-copylien');navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('Lien copié'),()=>toast('Copie impossible'));});
 }
 async function ouvrirAffectationMenage(intervenantId){
-  const interv=(state.cache&&state.cache.intervenants||[]).find(x=>x.id===intervenantId);
-  const nom=interv?interv.nom:'cette personne';
-  const estChef=interv&&interv.type==='chef_service';
+  let interv=(state.cache&&state.cache.intervenants||[]).find(x=>x.id===intervenantId);
   ouvrir(`<div class="fmh"><div class="center"><span class="spin"></span></div></div>`);
   try{ if(!state.opts.bien) await loadOpts('bien'); }catch(e){}
+  if(!interv){ try{ const {data}=await sb.from('intervenant').select('nom,type').eq('id',intervenantId).maybeSingle(); if(data)interv=data; }catch(e){} }
+  const nom=interv&&interv.nom?interv.nom:'cette personne';
+  const estChef=interv&&interv.type==='chef_service';
   const biens=(state.opts.bien||[]);
   let links=[];
   try{ const {data}=await sb.from('menage_bien').select('bien_id,actif').eq('intervenant_id',intervenantId); links=data||[]; }catch(e){}
   const setIds=new Set(links.filter(l=>l.actif!==false).map(l=>l.bien_id));
   const rows=biens.map(b=>`<label style="display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid var(--bd);cursor:pointer">
-      <input type="checkbox" data-mbb="${b.id}" ${setIds.has(b.id)?'checked':''}>
+      <input type="checkbox" data-mbb="${b.id}" ${setIds.has(b.id)?'checked':''} style="width:18px;height:18px;flex:0 0 auto">
       <span>${esc(b.nom)}</span></label>`).join('');
   const h=`<div style="max-width:520px">
     <h3 style="margin:0 0 4px">🏠 Biens attribués — ${esc(nom)}</h3>
