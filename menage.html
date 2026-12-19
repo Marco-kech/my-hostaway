@@ -60,6 +60,27 @@ h2{font-size:15px;margin:22px 2px 6px;color:var(--vert)}
 .bienc{padding:11px 0;border-bottom:1px solid var(--bd)}
 .bienc:last-child{border-bottom:none}
 .adr{color:var(--muted);font-size:12.5px;margin:3px 0 0}
+.mbtn{display:inline-flex;align-items:center;gap:5px;background:var(--or);color:#3a2e05;border:none;text-decoration:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:bold;margin-top:8px;cursor:pointer}
+.backb{background:none;border:none;color:var(--vert);font-size:14px;font-weight:bold;cursor:pointer;padding:6px 0}
+.pcard{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:12px;margin-top:10px}
+.pcard .pn{font-weight:bold;font-size:15px}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:9px;overflow:hidden;margin-top:8px}
+.seg button{border:none;background:#fff;padding:8px 16px;font-size:13px;font-weight:bold;color:var(--muted);cursor:pointer}
+.seg button.ras.on{background:#1f9d57;color:#fff}
+.seg button.pb.on{background:#c0392b;color:#fff}
+.pbbox{margin-top:10px}
+.pbbox textarea{width:100%;border:1px solid var(--bd);border-radius:8px;padding:8px;font-family:inherit;font-size:13px;min-height:54px}
+.phlbl{font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:bold}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumb{position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1px solid var(--bd)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb .x{position:absolute;top:1px;right:1px;background:rgba(0,0,0,.6);color:#fff;border:none;border-radius:50%;width:18px;height:18px;font-size:11px;line-height:1;cursor:pointer}
+.addph{width:64px;height:64px;border:1.5px dashed var(--bd);border-radius:8px;background:var(--creme);font-size:24px;color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.addph input{display:none}
+.savebar{position:sticky;bottom:0;background:var(--creme);padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:16px}
+.saveb{width:100%;background:var(--vert);color:#fff;border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:bold;cursor:pointer}
+.saveb:disabled{opacity:.6}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--vert);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;z-index:99;box-shadow:0 4px 16px rgba(0,0,0,.2);opacity:0;transition:opacity .2s}
 </style>
 </head>
 <body>
@@ -85,7 +106,54 @@ function hhmm(t){if(!t)return null;return String(t).slice(0,5);}
 function lundi(d){const x=new Date(d);const j=(x.getDay()+6)%7;x.setDate(x.getDate()-j);x.setHours(0,0,0,0);return x;}
 function erreur(msg){document.getElementById('app').innerHTML='<div class="err"><div class="big">🔒</div><h2>Accès indisponible</h2><p>'+esc(msg)+'</p></div>';}
 
-let DATA=null, CAL_Y=0, CAL_M=0, SEL=null;
+let DATA=null, CAL_Y=0, CAL_M=0, SEL=null, ETAT=null, TOKEN=null;
+function toast(msg){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t);}t.textContent=msg;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.opacity='0';},2600);}
+function fileToData(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const img=new Image();img.onerror=rej;img.onload=()=>{let w=img.width,h=img.height;const s=Math.min(1,1000/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.6));};img.src=fr.result;};fr.readAsDataURL(file);});}
+async function openEtat(bienId){
+  const b=bienById(bienId); if(!b){toast('Bien introuvable');return;}
+  document.getElementById('app').innerHTML='<div style="text-align:center;padding:40px"><span class="spin"></span></div>';
+  let res; try{res=await rpc('menage_etat_get',{p_jeton:TOKEN,p_bien:bienId,p_jour:DATA.today});}catch(e){res={error:'Connexion impossible'};}
+  if(!res||res.error){toast((res&&res.error)||'Erreur');render(DATA);return;}
+  const ex={}; (res.etat||[]).forEach(p=>ex[p.piece]=p);
+  ETAT={bienId:bienId,bienNom:b.nom,jour:DATA.today,
+    rooms:(res.pieces||[]).map(pc=>{const e=ex[pc]||{};return {piece:pc,statut:e.statut||'',note:e.note||'',photos_probleme:(e.photos_probleme||[]).slice(),photos_apres:(e.photos_apres||[]).slice()};})};
+  renderEtat();
+}
+function thumbsHtml(arr,i,kind){return arr.map((d,idx)=>'<div class="thumb"><img src="'+d+'"><button class="x" data-rm="'+i+'|'+kind+'|'+idx+'">✕</button></div>').join('');}
+function addHtml(i,kind){return '<label class="addph">+<input type="file" accept="image/*" capture="environment" data-add="'+i+'|'+kind+'"></label>';}
+function renderEtat(){
+  const E=ETAT;
+  let h='<button class="backb" id="etRetour">← Retour</button>';
+  h+='<h2 style="margin:4px 0 0">🧽 Ménage — '+esc(E.bienNom)+'</h2>';
+  h+='<p class="semx" style="margin:2px 0 6px">État des lieux pièce par pièce · '+dlabel(E.jour)+'</p>';
+  E.rooms.forEach((r,i)=>{
+    h+='<div class="pcard"><div class="pn">'+esc(r.piece)+'</div>';
+    h+='<div class="seg"><button class="ras'+(r.statut==='ras'?' on':'')+'" data-st="'+i+'|ras">✓ RAS</button><button class="pb'+(r.statut==='probleme'?' on':'')+'" data-st="'+i+'|probleme">⚠ Problème</button></div>';
+    if(r.statut==='probleme'){
+      h+='<div class="pbbox"><textarea data-note="'+i+'" placeholder="Décris le problème (ex. robinet qui fuit, objet cassé…)">'+esc(r.note)+'</textarea>';
+      h+='<div class="phlbl">Photos du problème</div><div class="thumbs">'+thumbsHtml(r.photos_probleme,i,'probleme')+(r.photos_probleme.length<2?addHtml(i,'probleme'):'')+'</div></div>';
+    }
+    h+='<div class="phlbl">Photos après ménage</div><div class="thumbs">'+thumbsHtml(r.photos_apres,i,'apres')+(r.photos_apres.length<2?addHtml(i,'apres'):'')+'</div>';
+    h+='</div>';
+  });
+  h+='<div class="savebar"><button class="saveb" id="etSave">Enregistrer le ménage</button></div>';
+  document.getElementById('app').innerHTML=h;
+  document.getElementById('etRetour').onclick=()=>render(DATA);
+  document.getElementById('etSave').onclick=saveEtat;
+  document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const a=b.dataset.st.split('|');ETAT.rooms[+a[0]].statut=a[1];renderEtat();});
+  document.querySelectorAll('[data-note]').forEach(t=>t.oninput=()=>{ETAT.rooms[+t.dataset.note].note=t.value;});
+  document.querySelectorAll('[data-add]').forEach(inp=>inp.onchange=async()=>{const a=inp.dataset.add.split('|');const f=inp.files&&inp.files[0];if(!f)return;try{const d=await fileToData(f);const arr=a[1]==='probleme'?ETAT.rooms[+a[0]].photos_probleme:ETAT.rooms[+a[0]].photos_apres;arr.push(d);renderEtat();}catch(e){toast('Photo illisible');}});
+  document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const a=b.dataset.rm.split('|');const arr=a[1]==='probleme'?ETAT.rooms[+a[0]].photos_probleme:ETAT.rooms[+a[0]].photos_apres;arr.splice(+a[2],1);renderEtat();});
+}
+async function saveEtat(){
+  const btn=document.getElementById('etSave'); if(btn){btn.disabled=true;btn.textContent='Enregistrement…';}
+  const pieces=ETAT.rooms.filter(r=>r.statut||r.photos_apres.length||r.photos_probleme.length)
+    .map(r=>({piece:r.piece,statut:r.statut||'ras',note:r.note||'',photos_probleme:r.photos_probleme,photos_apres:r.photos_apres}));
+  try{const res=await rpc('menage_etat_save',{p_jeton:TOKEN,p_bien:ETAT.bienId,p_jour:ETAT.jour,p_pieces:pieces});
+    if(res&&res.error){toast(res.error);if(btn){btn.disabled=false;btn.textContent='Enregistrer le ménage';}return;}
+    toast('Ménage enregistré ✓');render(DATA);
+  }catch(e){toast('Échec de l\'envoi');if(btn){btn.disabled=false;btn.textContent='Enregistrer le ménage';}}
+}
 const MOISPLEIN=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function bienById(id){return ((DATA&&DATA.biens)||[]).find(b=>b.id===id)||null;}
@@ -121,11 +189,12 @@ function drawDay(){
   if(!it.dep.length&&!it.arr.length){h+='<div class="empty" style="padding:12px">Rien de prévu ce jour-là.</div>';}
   else{
     it.dep.forEach(s=>{const hc=hhmm(s.heure_checkout);const turn=it.arr.some(a=>a.bien_id===s.bien_id);
-      h+='<div class="di"><div class="ic">🧹</div><div><b>Ménage — '+esc(s.bien||'')+'</b><div class="semx">Départ'+(hc?' à '+hc:'')+(s.voyageur?' · '+esc(s.voyageur):'')+(turn?' · ⚡ arrivée le jour même':'')+'</div>'+itiBtn(bienById(s.bien_id))+'</div></div>';});
+      h+='<div class="di"><div class="ic">🧹</div><div><b>Ménage — '+esc(s.bien||'')+'</b><div class="semx">Départ'+(hc?' à '+hc:'')+(s.voyageur?' · '+esc(s.voyageur):'')+(turn?' · ⚡ arrivée le jour même':'')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(bienById(s.bien_id))+'<button class="mbtn" data-menage="'+s.bien_id+'">🧽 Faire le ménage</button></div></div></div>';});
     it.arr.forEach(s=>{const hi=hhmm(s.heure_checkin);
       h+='<div class="di"><div class="ic">🛬</div><div><b>Arrivée — '+esc(s.bien||'')+'</b><div class="semx">'+(hi?'à '+hi:'heure à confirmer')+(s.nb_personnes?' · '+s.nb_personnes+' pers.':'')+(s.voyageur?' · '+esc(s.voyageur):'')+'</div></div></div>';});
   }
   h+='</div>';box.innerHTML=h;
+  box.querySelectorAll('[data-menage]').forEach(b=>b.onclick=()=>openEtat(b.dataset.menage));
 }
 function render(D){
   DATA=D; SEL=null;
@@ -154,7 +223,7 @@ function render(D){
   const biens=D.biens||[];
   h+='<h2>🏠 Mes biens ('+biens.length+')</h2>';
   if(!biens.length){h+='<div class="card empty">Aucun bien ne t\'a encore été attribué. Le responsable va s\'en occuper.</div>';}
-  else{h+='<div class="card">'+biens.map(b=>'<div class="bienc"><b>'+esc(b.nom)+'</b>'+(b.adresse?'<div class="adr">'+esc(b.adresse)+'</div>':'')+itiBtn(b)+'</div>').join('')+'</div>';}
+  else{h+='<div class="card">'+biens.map(b=>'<div class="bienc"><b>'+esc(b.nom)+'</b>'+(b.adresse?'<div class="adr">'+esc(b.adresse)+'</div>':'')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(b)+'<button class="mbtn" data-menage="'+b.id+'">🧽 Faire le ménage</button></div></div>').join('')+'</div>';}
 
   // Ménages à venir (par départ)
   const aVenir=departs.filter(s=>{const d=dparse(s.depart);return d>=new Date(today.getFullYear(),today.getMonth(),today.getDate()-1);})
@@ -178,11 +247,12 @@ function render(D){
 
   h+='<div class="foot">DPM Conciergerie — espace ménage · mis à jour en direct</div>';
   document.getElementById('app').innerHTML=h;
+  document.querySelectorAll('[data-menage]').forEach(b=>b.onclick=()=>openEtat(b.dataset.menage));
   drawCal();
 }
 
 (async function(){
-  const t=jeton();
+  const t=jeton(); TOKEN=t;
   if(!t){erreur('Lien incomplet. Utilise le lien personnel qui t\'a été envoyé.');return;}
   try{
     const D=await rpc('menage_espace_par_jeton',{p_jeton:t});
