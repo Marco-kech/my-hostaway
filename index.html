@@ -11994,7 +11994,7 @@ async function renderMessagesBien(target){
   const isRecur=m=>m.evenement==='jour_semaine';
   const inCat=m=>CAT==='recur'?isRecur(m):!isRecur(m);
   const EVL={avant_arrivee:"Avant l'arrivée",arrivee:"À l'arrivée",depart:"Au départ",apres_depart:"Après le départ",reservation:"À la réservation",reservation_attente:"Résa en attente",demande_invite:"Demande invité",annulation:"Annulation",paiement_recu:"Paiement reçu",fiche_soumise:"Fiche remplie",fiche_disponible:"Fiche dispo",code_porte:"Code de porte",avis_soumis:"Avis déposé",message_recu:"1er message reçu",jour_semaine:"Jour de la semaine"};
-  const decl=m=>{let s=EVL[m.evenement]||m.evenement||'—';if(m.delai_h!=null&&m.delai_h!==0)s+=' · '+m.delai_h+' h';if(m.heure_envoi)s+=' · '+String(m.heure_envoi).slice(0,5);return s;};
+  const decl=m=>{let s=EVL[m.evenement]||m.evenement||'—';if(m.delai_h!=null&&m.delai_h!==0){const h=m.delai_h,abs=Math.abs(h),sens=h<0?'avant':'après',q=(abs%24===0)?(abs/24)+' j':abs+' h';s+=' · '+q+' '+sens;}if(m.heure_envoi)s+=' · '+String(m.heure_envoi).slice(0,5);return s;};
   const canLabel={app:'App',whatsapp:'WhatsApp',ota:'OTA',email:'E-mail'};
   const canOpts=d=>d==='voyageur'?['app','whatsapp','ota']:['app','whatsapp','email'];
   const bienOpts=biens.map(b=>`<option value="${b.id}" ${b.id===bienId?'selected':''}>${esc(b.nom)}</option>`).join('');
