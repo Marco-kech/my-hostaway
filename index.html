@@ -5691,7 +5691,7 @@ async function renderTarifDynBien(){
   const cfg2=await reglGet("tarif_dyn")||{};
   const cjRows=await fetchAllCoefJour("typologie,date,coef"); const cjMap={}; (cjRows||[]).forEach(r=>{(cjMap[r.typologie]=cjMap[r.typologie]||{})[r.date]=Number(r.coef);});
   const {data:liens}=await sb.from("canal_bien").select("*"); const byBien={}; (liens||[]).forEach(l=>{ if(l&&l.externe_id&&!byBien[l.bien_id]) byBien[l.bien_id]=l; });
-  const {data:marche}=await sb.from('prix_marche').select('*').eq('tenant_id',state.tenant.id).eq('source','airroi').not('bien_id','is',null).order('date_releve',{ascending:false}).limit(300);
+  const {data:marche}=await sb.from('prix_marche').select('*').eq('tenant_id',state.tenant.id).not('bien_id','is',null).order('date_releve',{ascending:false}).limit(300);
   const marMap={}; (marche||[]).forEach(r=>{ if(!marMap[r.bien_id]) marMap[r.bien_id]=r; });
   const days=[]; for(let i=0;i<N;i++) days.push(new Date(_start.getTime()+i*864e5));
   const ids=biens.map(b=>b.id);
