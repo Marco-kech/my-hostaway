@@ -5753,16 +5753,16 @@ async function renderTarifDynBien(){
     let posTxt=null; if(base!=null&&p25b!=null&&p75b!=null) posTxt=base<p25b?'sous le marché':(base>p75b?'au-dessus du marché':'dans le marché');
     const posHtml=(pMed!=null)?('<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#666" title="Position de ton prix de base dans la fourchette du marché (P25–médiane–P75)">'+_tdbBar(base,p25b,pMed,p75b,150)+(posTxt?'<strong>'+posTxt+'</strong>':'')+'</span>'):'';
     const bdPending=(window._bdSnap&&window._bdSnap[b.id])||null;
-    toolsEl.innerHTML='<span style="font-size:12px">Source :</span> '
+    toolsEl.innerHTML='<span style="font-size:12px">Source :</span>'
       +'<select id="src_'+b.id+'" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px">'
       +'<option value="airroi"'+(bdPending?'':' selected')+'>AirROI (Airbnb, rayon) — ~0,15 $</option>'
       +'<option value="brightdata"'+(bdPending?' selected':'')+'>Bright Data (Airbnb par zone) — relevés gratuits</option>'
       +'<option value="booking" disabled>Booking hôtel — à venir</option>'
-      +'</select> '
-      +'<button class="btn g sm" id="scan_'+b.id+'">'+(bdPending?'↻ Récupérer Bright Data':'🔍 Relever les tarifs du marché')+'</button> '
-      +' · <span style="font-size:11px;color:#555" title="Dates utilisées pour Bright Data. AirROI = photo ~90 j, ignore les dates.">BD du <input type="date" id="dd_'+b.id+'" value="'+_start.toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"> au <input type="date" id="df_'+b.id+'" value="'+new Date(_start.getTime()+(N-1)*864e5).toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"></span>'
-      +' <span id="cout_'+b.id+'" class="muted" style="font-size:11px">'+(bdPending?'relevé Bright Data en cours — récupère dans ~1 min':'')+'</span>'
-      +posHtml;
+      +'</select>'
+      +posHtml
+      +'<span style="font-size:11px;color:#555" title="Dates utilisées pour Bright Data. AirROI = photo ~90 j, ignore les dates.">du <input type="date" id="dd_'+b.id+'" value="'+_start.toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"> au <input type="date" id="df_'+b.id+'" value="'+new Date(_start.getTime()+(N-1)*864e5).toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"></span>'
+      +'<button class="btn g sm" id="scan_'+b.id+'" style="margin-left:auto">'+(bdPending?'↻ Récupérer Bright Data':'🔍 Relever les tarifs du marché')+'</button>'
+      +'<span id="cout_'+b.id+'" class="muted" style="font-size:11px">'+(bdPending?'relevé Bright Data en cours — récupère dans ~1 min':'')+'</span>';
     adjEl.style.display='flex';
     adjEl.innerHTML='<button class="btn g sm" id="selall_'+b.id+'">Tout sélectionner (libres)</button>'
       +'<button class="btn g sm" id="fromota_'+b.id+'">↩ depuis OTA</button>'
