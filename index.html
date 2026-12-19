@@ -5658,7 +5658,7 @@ async function _tdbPush(bien,roomId,items){
   if(!roomId) return {ok:false,error:'chambre Beds24 introuvable'};
   const cal=items.map(it=>({from:it.date,to:it.date,price1:it.prix}));
   const r=await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId),calendar:cal}])});
-  if(r&&r.ok){ try{ await sb.from('tarif_jour').insert(items.map(it=>({tenant_id:state.tenant.id,bien_id:bien.id,date:it.date,prix:it.prix,devise:'MAD',source:'manuel'}))); }catch(e){} }
+  if(r&&r.ok){ try{ await sb.from('tarif_jour').insert(items.map(it=>({tenant_id:state.tenant.id,bien_id:bien.id,date:it.date,prix:it.prix,source:'manuel'}))); }catch(e){} }
   return r;
 }
 async function renderTarifDynBien(){
