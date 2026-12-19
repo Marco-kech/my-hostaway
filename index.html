@@ -5646,10 +5646,12 @@ async function _tdbLireOTA(externe_id){
     return {roomId, cal:_tdbExpandCal(cal)};
   }catch(e){ return {err:String(e)}; }
 }
-async function _tdbScanBien(bienId){
+async function _tdbScanBien(bienId, src, snap){
   try{
-    const r=await fetch(SUPABASE_URL+'/functions/v1/prix-marche-scan',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({tenant_id:state.tenant.id,source_id:'airroi',cible:'biens',bien_ids:[bienId],dry_run:false})});
-    const j=await r.json(); if(j&&j.error) return {ok:false,error:j.error}; return {ok:true,j};
+    const payload={tenant_id:state.tenant.id,source_id:src||'airroi',cible:'biens',bien_ids:[bienId],dry_run:false};
+    if(snap) payload.snapshot_id=snap;
+    const r=await fetch(SUPABASE_URL+'/functions/v1/prix-marche-scan',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json(); if(j&&j.error) return {ok:false,error:j.error,j}; return {ok:true,j};
   }catch(e){ return {ok:false,error:String(e)}; }
 }
 async function _tdbPush(bien,roomId,items){
@@ -5730,13 +5732,15 @@ async function renderTarifDynBien(){
     gEl.innerHTML='<table style="border-collapse:collapse;font-size:11px"><thead><tr>'+head+'</tr></thead><tbody>'+rowOcc+rowOTA+rowProp+rowEc+rowSel+rowNew+'</tbody></table>';
     const mInfo=(pMed!=null)?('Marché ~'+Math.round(pMed)+' MAD (P25 '+(mr.prix_p25!=null?Math.round(mr.prix_p25):'—')+' / P75 '+(mr.prix_p75!=null?Math.round(mr.prix_p75):'—')+')'):'Marché : pas encore relevé';
     stEl.innerHTML='Base '+(base!=null?Math.round(base):'—')+' MAD · '+mInfo+(otaErr?' · <span style="color:#e06b5e">OTA : '+esc(otaErr)+'</span>':'');
+    const bdPending=(window._bdSnap&&window._bdSnap[b.id])||null;
     toolsEl.innerHTML='<span style="font-size:12px">Source :</span> '
       +'<select id="src_'+b.id+'" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px">'
-      +'<option value="airroi">AirROI (Airbnb) — ~0,15 $</option>'
-      +'<option value="brightdata" disabled>Bright Data / Booking — bientôt (hôtel)</option>'
+      +'<option value="airroi"'+(bdPending?'':' selected')+'>AirROI (Airbnb, rayon) — ~0,15 $</option>'
+      +'<option value="brightdata"'+(bdPending?' selected':'')+'>Bright Data (Airbnb par zone) — relevés gratuits</option>'
+      +'<option value="booking" disabled>Booking hôtel — à venir</option>'
       +'</select> '
-      +'<button class="btn g sm" id="scan_'+b.id+'">🔍 Relever les tarifs du marché</button> '
-      +'<span id="cout_'+b.id+'" class="muted" style="font-size:11px">coût estimé ~0,15 $ avant lancement</span>';
+      +'<button class="btn g sm" id="scan_'+b.id+'">'+(bdPending?'↻ Récupérer Bright Data':'🔍 Relever les tarifs du marché')+'</button> '
+      +'<span id="cout_'+b.id+'" class="muted" style="font-size:11px">'+(bdPending?'relevé Bright Data en cours — récupère dans ~1 min':'coût affiché avant lancement')+'</span>';
     adjEl.style.display='flex';
     adjEl.innerHTML='<button class="btn g sm" id="selall_'+b.id+'">Tout sélectionner (libres)</button>'
       +'<button class="btn g sm" id="fromota_'+b.id+'">↩ depuis OTA</button>'
@@ -5749,7 +5753,21 @@ async function renderTarifDynBien(){
     const inp=i=>document.getElementById('nt_'+b.id+'_'+i);
     const chk=i=>document.getElementById('sel_'+b.id+'_'+i);
     const selected=()=>freeIdx.filter(i=>{const x=chk(i);return x&&x.checked;});
-    const sb1=document.getElementById('scan_'+b.id); if(sb1) sb1.onclick=async()=>{ const src=(document.getElementById('src_'+b.id)||{}).value||'airroi'; if(src!=='airroi'){ toast('Bright Data / Booking : bientôt (pour l\'hôtel)'); return; } if(!confirm('Lancer le relevé marché pour « '+b.nom+' » via AirROI ?\\nCoût estimé ~0,15 $ (crédits AirROI).'))return; sb1.disabled=true; sb1.textContent='Relevé en cours…'; const r=await _tdbScanBien(b.id); toast(r.ok?'Relevé marché mis à jour':'Relevé : '+(r.error||'échec')); renderTarifDynBien(); };
+    const sb1=document.getElementById('scan_'+b.id); if(sb1) sb1.onclick=async()=>{
+      const src=(document.getElementById('src_'+b.id)||{}).value||'airroi';
+      if(src==='booking'){ toast('Booking hôtel : à venir'); return; }
+      const snap=(window._bdSnap&&window._bdSnap[b.id])||null;
+      let msg;
+      if(src==='airroi') msg='Lancer le relevé AirROI (rayon autour du bien) pour « '+b.nom+' » ?\\nCoût estimé ~0,15 $ (crédits AirROI).';
+      else if(snap) msg='Récupérer le relevé Bright Data en cours pour « '+b.nom+' » ?';
+      else msg='Lancer un relevé Bright Data (Airbnb) pour « '+b.nom+' » ?\\n~50 relevés décomptés des 5000 gratuits/mois.';
+      if(!confirm(msg))return;
+      sb1.disabled=true; sb1.textContent=snap?'Récupération…':'Relevé en cours…';
+      const r=await _tdbScanBien(b.id, src, snap);
+      if(r.ok&&r.j&&r.j.pending){ window._bdSnap=window._bdSnap||{}; window._bdSnap[b.id]=r.j.snapshot_id; toast('Bright Data lancé — reclique « Récupérer » dans ~1 min'); renderTarifDynBien(); return; }
+      if(window._bdSnap&&window._bdSnap[b.id]) delete window._bdSnap[b.id];
+      let note=''; if(r.ok&&r.j&&r.j.source==='brightdata'&&r.j.results){ const u=(r.j.results[0]||{}).prix_utilises||0; note=u?(' ('+u+' annonces)'):' (0 prix lu — format à ajuster)'; }
+      toast(r.ok?('Relevé marché mis à jour'+note):'Relevé : '+(r.error||'échec')); renderTarifDynBien(); };
     const sa=document.getElementById('selall_'+b.id); if(sa) sa.onclick=()=>{ freeIdx.forEach(i=>{const x=chk(i); if(x)x.checked=true;}); };
     const fo=document.getElementById('fromota_'+b.id); if(fo) fo.onclick=()=>{ const tg=selected().length?selected():freeIdx; tg.forEach(i=>{ if(otaMad[i]!=null&&inp(i))inp(i).value=otaMad[i]; }); };
     const fl=document.getElementById('fromlm_'+b.id); if(fl) fl.onclick=()=>{ const tg=selected().length?selected():freeIdx; tg.forEach(i=>{ if(prop[i]!=null&&inp(i))inp(i).value=prop[i]; }); };
