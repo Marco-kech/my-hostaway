@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Espace ménage — DPM Conciergerie</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--vert:#14352A;--or:#C9A227;--creme:#FBFAF6;--bd:#e7e3d8;--muted:#6b7566;}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--creme);color:#1d241f;-webkit-text-size-adjust:100%}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px 40px}
+header{background:var(--vert);color:#fff;padding:18px 16px calc(18px + env(safe-area-inset-top));text-align:left}
+.wraph{max-width:560px;margin:0 auto}
+header .ttl{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--or);font-weight:bold}
+header h1{margin:4px 0 0;font-size:22px;font-weight:bold}
+header .role{font-size:13px;opacity:.85;margin-top:2px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:14px;margin-top:14px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.sem{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.semn{font-size:30px;font-weight:bold;color:var(--vert);line-height:1}
+.semx{font-size:13px;color:var(--muted)}
+.gain{margin-left:auto;text-align:right}
+.gain b{font-size:20px;color:var(--or)}
+h2{font-size:15px;margin:22px 2px 6px;color:var(--vert)}
+.sj{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:12px;margin-top:10px}
+.sj .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.sj .bien{font-weight:bold;font-size:15px}
+.sj .dt{font-size:12.5px;color:var(--muted);margin-top:2px}
+.row{display:flex;gap:10px;margin-top:9px;flex-wrap:wrap}
+.pz{flex:1;min-width:130px;border:1px solid var(--bd);border-radius:9px;padding:7px 9px;background:var(--creme)}
+.pz .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.pz .val{font-weight:bold;font-size:14px;margin-top:2px}
+.badge{display:inline-block;background:#fdecea;color:#b23b2e;border:1px solid #f3c6c0;border-radius:999px;font-size:11px;font-weight:bold;padding:2px 9px;margin-top:8px}
+.badge.ok{background:#eaf6ee;color:#1f7a44;border-color:#bfe3cc}
+.empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:14px}
+.err{text-align:center;padding:60px 20px;color:var(--muted)}
+.err .big{font-size:44px}
+.foot{text-align:center;color:var(--muted);font-size:11.5px;margin-top:26px}
+.spin{display:inline-block;width:26px;height:26px;border:3px solid #ddd;border-top-color:var(--vert);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header><div class="wraph"><div class="ttl">DPM Conciergerie</div><h1 id="hNom">Espace ménage</h1><div class="role" id="hRole"></div></div></header>
+<div class="wrap" id="app"><div style="text-align:center;padding:50px"><span class="spin"></span></div></div>
+<script>
+const SB_URL="https://eztwwzzjzwmhfzmcafyu.supabase.co";
+const SB_KEY="sb_publishable_v8lL0wuTAC7uHpuNuzE8WQ_O8vIOgg4";
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>(n==null||n==='')?'':new Intl.NumberFormat('fr-FR',{style:'currency',currency:'MAD',maximumFractionDigits:0}).format(Number(n));
+function jeton(){const u=new URL(location.href);return u.searchParams.get('i')||u.searchParams.get('t')||u.searchParams.get('token')||'';}
+async function rpc(fn,args){
+  const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.json();
+}
+const JOURS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+const MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+function dparse(s){if(!s)return null;const p=String(s).slice(0,10).split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
+function dlabel(s){const d=dparse(s);if(!d)return '—';return JOURS[d.getDay()]+' '+d.getDate()+' '+MOIS[d.getMonth()];}
+function hhmm(t){if(!t)return null;return String(t).slice(0,5);}
+function lundi(d){const x=new Date(d);const j=(x.getDay()+6)%7;x.setDate(x.getDate()-j);x.setHours(0,0,0,0);return x;}
+function erreur(msg){document.getElementById('app').innerHTML='<div class="err"><div class="big">🔒</div><h2>Accès indisponible</h2><p>'+esc(msg)+'</p></div>';}
+
+function render(D){
+  document.getElementById('hNom').textContent='Bonjour '+(D.nom||'');
+  document.getElementById('hRole').textContent=(D.role==='chef_service'?'Chef de service — tous les biens':'Femme de ménage');
+  const today=dparse(D.today)||new Date();
+  const ws=lundi(today), we=new Date(ws); we.setDate(we.getDate()+6);
+  const sj=(D.sejours||[]).slice();
+  // ménages = départs (check-out) ; compter ceux de la semaine
+  const departs=sj.filter(s=>s.depart);
+  const menSemaine=departs.filter(s=>{const d=dparse(s.depart);return d>=ws&&d<=we;}).length;
+  const gain=(D.montant_menage!=null&&D.montant_menage!=='')?Number(D.montant_menage)*menSemaine:null;
+  // index des arrivées par bien+date (pour détecter un enchaînement le jour même)
+  const arrSet=new Set(sj.filter(s=>s.arrivee).map(s=>s.bien_id+'|'+String(s.arrivee).slice(0,10)));
+
+  let h='<div class="card"><div class="sem">'
+    +'<div><div class="semn">'+menSemaine+'</div><div class="semx">ménage'+(menSemaine>1?'s':'')+' cette semaine<br>('+dlabel(ws.toISOString())+' → '+dlabel(we.toISOString())+')</div></div>'
+    +(gain!=null?'<div class="gain"><div class="semx">Gain estimé</div><b>'+money(gain)+'</b></div>':'')
+    +'</div></div>';
+
+  // Biens attribués
+  const biens=D.biens||[];
+  h+='<h2>🏠 Mes biens ('+biens.length+')</h2>';
+  if(!biens.length){h+='<div class="card empty">Aucun bien ne t\'a encore été attribué. Le responsable va s\'en occuper.</div>';}
+  else{h+='<div class="card">'+biens.map((b,i)=>'<div style="padding:6px 0'+(i<biens.length-1?';border-bottom:1px solid var(--bd)':'')+'"><b>'+esc(b.nom)+'</b>'+(b.adresse?'<div class="semx">'+esc(b.adresse)+'</div>':'')+'</div>').join('')+'</div>';}
+
+  // Ménages à venir (par départ)
+  const aVenir=departs.filter(s=>{const d=dparse(s.depart);return d>=new Date(today.getFullYear(),today.getMonth(),today.getDate()-1);})
+                      .sort((a,b)=>String(a.depart).localeCompare(String(b.depart)));
+  h+='<h2>🧹 Ménages à venir</h2>';
+  if(!aVenir.length){h+='<div class="card empty">Aucun ménage prévu dans les prochains jours.</div>';}
+  else{
+    h+=aVenir.map(s=>{
+      const turnover=arrSet.has(s.bien_id+'|'+String(s.depart).slice(0,10));
+      const hc=hhmm(s.heure_checkout);
+      return '<div class="sj"><div class="top"><div><div class="bien">'+esc(s.bien||'')+'</div>'
+        +'<div class="dt">Départ (ménage) : '+dlabel(s.depart)+(hc?' · '+hc:'')+'</div></div></div>'
+        +'<div class="row">'
+        +'<div class="pz"><div class="lbl">Check-out</div><div class="val">'+(hc||'à confirmer')+'</div></div>'
+        +(s.voyageur?'<div class="pz"><div class="lbl">Voyageur sortant</div><div class="val">'+esc(s.voyageur)+'</div></div>':'')
+        +'</div>'
+        +(turnover?'<div class="badge">⚡ Arrivée le jour même — ménage à faire entre les deux</div>':'<div class="badge ok">Pas d\'arrivée le jour même</div>')
+        +'</div>';
+    }).join('');
+  }
+
+  // Arrivées à venir (contexte)
+  const arrs=sj.filter(s=>s.arrivee).filter(s=>{const d=dparse(s.arrivee);return d>=new Date(today.getFullYear(),today.getMonth(),today.getDate());})
+               .sort((a,b)=>String(a.arrivee).localeCompare(String(b.arrivee)));
+  h+='<h2>🛬 Arrivées à venir</h2>';
+  if(!arrs.length){h+='<div class="card empty">Aucune arrivée prévue.</div>';}
+  else{
+    h+=arrs.map(s=>{const hi=hhmm(s.heure_checkin);
+      return '<div class="sj"><div class="top"><div><div class="bien">'+esc(s.bien||'')+'</div>'
+        +'<div class="dt">Arrivée : '+dlabel(s.arrivee)+(hi?' · '+hi:'')+(s.nb_personnes?' · '+s.nb_personnes+' pers.':'')+'</div></div></div></div>';
+    }).join('');
+  }
+
+  h+='<div class="foot">DPM Conciergerie — espace ménage · mis à jour en direct</div>';
+  document.getElementById('app').innerHTML=h;
+}
+
+(async function(){
+  const t=jeton();
+  if(!t){erreur('Lien incomplet. Utilise le lien personnel qui t\'a été envoyé.');return;}
+  try{
+    const D=await rpc('menage_espace_par_jeton',{p_jeton:t});
+    if(!D||D.error){erreur((D&&D.error)||'Accès impossible.');return;}
+    render(D);
+  }catch(e){erreur('Connexion impossible pour le moment. Réessaie dans un instant.');}
+})();
+</script>
+</body>
+</html>
