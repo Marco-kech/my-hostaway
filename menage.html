@@ -230,6 +230,10 @@ function render(D){
     const eq=D.equipe||[];
     h+='<h2>👥 Mon équipe ('+eq.length+')</h2>';
     h+='<div class="card">'+(eq.length?eq.map((m,idx)=>'<div style="padding:7px 0'+(idx<eq.length-1?';border-bottom:1px solid var(--bd)':'')+'">🧹 '+esc(m.nom)+'</div>').join(''):'<div class="empty" style="padding:12px">Aucune femme de ménage rattachée pour l\'instant.</div>')+'</div>';
+    const al=D.alertes||[];
+    h+='<h2>🔔 Problèmes signalés'+(al.length?' ('+al.length+')':'')+'</h2>';
+    if(!al.length){h+='<div class="card empty" style="padding:12px">Aucun problème signalé récemment.</div>';}
+    else{h+=al.map(a=>'<div class="sj" style="border-left:3px solid #c0392b"><div class="bien">'+esc(a.bien||'')+'</div><div class="dt">'+dlabel(a.jour)+(a.qui?' · '+esc(a.qui):'')+'</div>'+((a.problemes||[]).map(p=>'<div style="margin-top:5px">⚠ <b>'+esc(p.piece||'')+'</b>'+(p.note?' — '+esc(p.note):'')+'</div>').join(''))+'</div>').join('');}
   } else if(D.chef){
     h+='<div class="card" style="padding:10px 12px"><span class="semx">Chef d\'équipe : <b>'+esc(D.chef)+'</b></span></div>';
   }
