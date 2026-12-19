@@ -1334,6 +1334,7 @@ const RUBRIQUES=[
     ["cal","Calendrier tarifaire",{calTarif:1}],
     ["extras","Extras & frais",{m:"extras"}],
     ["dyn","Tarification dynamique",{tarifdyn:1}],
+    ["dynbien","Tarification dynamique par bien",{tarifdynbien:1}],
     ["coefgrille","Grille de coefficients (par typologie)",{coefgrille:1}],
     ["minnuits","Minimum de nuits",{minnuits:1}]]},
   {k:"gcanaux",label:"Gestionnaire de canaux",icon:"⇄",subs:[
@@ -2152,6 +2153,7 @@ function goRub(rk,sk){
   if(t.qualavis)return renderQualAvis();
   if(t.qualann)return renderQualAnn();
   if(t.tarifdyn)return renderTarifDyn();
+  if(t.tarifdynbien)return renderTarifDynBien();
   if(t.coefgrille)return renderCoefGrille();
   if(t.canauxcarte)return renderCanauxCarte();
   if(t.bienscomptes)return renderBiensComptesOTA();
@@ -5620,6 +5622,79 @@ async function pushPrixDynamiquesAll(logFn){
   return {pushed,total:biens.length};
 }
 
+/* ---------- Tarification dynamique PAR BIEN (tableau de bord des tarifs) ----------
+   Par bien : occupation, tarifs OTA actuels (lus via Beds24, reconvertis en MAD), marché (AirROI),
+   et prix last-minute proposé (calcDynPrice). Affichage ; l'édition/poussée par jour arrive ensuite. */
+function _tdbExpandCal(calArr){
+  const m={};
+  (calArr||[]).forEach(e=>{ if(!e||!e.from)return; const d0=new Date(e.from+'T00:00:00'); const d1=new Date((e.to||e.from)+'T00:00:00');
+    for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){ m[d.toISOString().slice(0,10)]= (e.price1!=null?e.price1:e.price); } });
+  return m;
+}
+async function _tdbLireOTA(externe_id){
+  try{
+    const gr=await channelBridge("getRaw",{id:externe_id});
+    if(!gr||!gr.ok) return {err:"propriété Beds24 illisible"};
+    const prop=gr.data&&(gr.data.data?gr.data.data[0]:gr.data)||null;
+    const rooms=prop&&(prop.roomTypes||prop.rooms)||[];
+    const roomId=rooms[0]&&(rooms[0].roomId||rooms[0].id);
+    if(!roomId) return {err:"chambre Beds24 introuvable"};
+    const today=new Date(), end=new Date(Date.now()+30*864e5);
+    const cr=await channelBridge("getCalRaw",{roomId:String(roomId),startDate:today.toISOString().slice(0,10),endDate:end.toISOString().slice(0,10)});
+    if(!cr||!cr.ok) return {roomId,err:"calendrier illisible"};
+    const data=cr.data&&cr.data.data; const cal=(data&&data[0]&&data[0].calendar)||[];
+    return {roomId, cal:_tdbExpandCal(cal)};
+  }catch(e){ return {err:String(e)}; }
+}
+async function renderTarifDynBien(){
+  await loadOpts("bien");
+  const biens=state.opts.bien||[];
+  const conv=await getConvOTA();
+  const taux=(conv&&conv.devise&&conv.devise!=='MAD'&&Number(conv.taux)>0)?Number(conv.taux):1;
+  const devOTA=(conv&&conv.devise)||'MAD';
+  $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>🎛️ Tarification dynamique par bien</h3><span class="sp"></span>
+    <button class="btn g sm" id="tdbRefresh">↻ Rafraîchir</button></div>
+    <p style="padding:0 16px;color:#666;font-size:13px">Ton tableau de bord des tarifs. Par bien : occupation (🟩 libre / 🟥 occupé), tarifs actuellement en ligne (OTA), marché autour du bien, et prix last-minute proposé — jour par jour sur 14 jours. Prix en <strong>MAD</strong>${taux!==1?` (OTA reconverti depuis ${esc(devOTA)}, taux ${taux})`:''}.</p>
+    <div id="tdbWrap" style="padding:0 16px 16px"><div class="muted">Chargement…</div></div></div>`;
+  const wrap=$("#tdbWrap");
+  const rb=document.getElementById('tdbRefresh'); if(rb) rb.onclick=()=>renderTarifDynBien();
+  if(!biens.length){wrap.innerHTML='<div class="muted">Aucun bien.</div>';return;}
+  const cfg2=await reglGet("tarif_dyn")||{};
+  const cjRows=await fetchAllCoefJour("typologie,date,coef"); const cjMap={}; (cjRows||[]).forEach(r=>{(cjMap[r.typologie]=cjMap[r.typologie]||{})[r.date]=Number(r.coef);});
+  const {data:liens}=await sb.from("canal_bien").select("*"); const byBien={}; (liens||[]).forEach(l=>{ if(l&&l.externe_id&&!byBien[l.bien_id]) byBien[l.bien_id]=l; });
+  const {data:marche}=await sb.from('prix_marche').select('*').eq('tenant_id',state.tenant.id).eq('source','airroi').not('bien_id','is',null).order('date_releve',{ascending:false}).limit(300);
+  const marMap={}; (marche||[]).forEach(r=>{ if(!marMap[r.bien_id]) marMap[r.bien_id]=r; });
+  const today=new Date(); today.setHours(0,0,0,0);
+  const N=14; const days=[]; for(let i=0;i<N;i++) days.push(new Date(today.getTime()+i*864e5));
+  const ids=biens.map(b=>b.id);
+  let resas=[]; if(ids.length){ try{ const end=new Date(today.getTime()+N*864e5); const {data}=await sb.from('reservation').select('bien_id,arrivee,depart,statut').in('bien_id',ids).in('statut',['confirmee','en_attente','sejour_proprietaire']).lte('arrivee',end.toISOString().slice(0,10)).gte('depart',today.toISOString().slice(0,10)); resas=data||[]; }catch(e){} }
+  const occ=(bid,d)=>{ const ds=d.toISOString().slice(0,10); return resas.some(r=>r.bien_id===bid && ds>=String(r.arrivee).slice(0,10) && ds<String(r.depart).slice(0,10)); };
+  const MOISc=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'];
+  wrap.innerHTML=biens.map(b=>`<div data-card="${b.id}" style="border:1px solid #e5e5e5;border-radius:10px;margin-bottom:14px;padding:12px 14px">
+     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+       <strong>${esc(b.nom)}</strong><span class="muted" data-st style="font-size:12px">Lecture des tarifs OTA…</span>
+     </div>
+     <div data-grid style="overflow-x:auto;margin-top:8px"><div class="muted" style="font-size:12px">…</div></div>
+   </div>`).join('');
+  for(const b of biens){
+    const card=wrap.querySelector('[data-card="'+b.id+'"]'); if(!card)continue;
+    const stEl=card.querySelector('[data-st]'), gEl=card.querySelector('[data-grid]');
+    const mr=marMap[b.id]; const base=(b.prix_nuit_base!=null)?Number(b.prix_nuit_base):null; const pMed=mr&&mr.prix_median!=null?Number(mr.prix_median):null;
+    let nuitsOcc=0; days.forEach(d=>{ if(occ(b.id,d)) nuitsOcc++; }); const occRatio=nuitsOcc/N;
+    const typo=(b.parametres&&b.parametres.typologie_tarifaire)||""; const grille=typo?cjMap[typo]:null;
+    const c=cfg2[b.id]||{coef_weekend:15,reduc_lastmin:20,actif:true};
+    const lien=byBien[b.id]; let otaMap={}, otaErr=null;
+    if(!lien){ otaErr="pas de listing Beds24 lié"; } else { const o=await _tdbLireOTA(lien.externe_id); if(o.err)otaErr=o.err; else otaMap=o.cal||{}; }
+    const head='<th style="text-align:left;padding:4px 8px;position:sticky;left:0;background:#fff">&nbsp;</th>'+days.map(d=>{const we=(d.getDay()===0||d.getDay()===6);return '<th style="padding:3px 5px;font-size:10px;color:'+(we?'#b8860b':'#999')+';font-weight:normal;min-width:40px">'+d.getDate()+'<br>'+MOISc[d.getMonth()]+'</th>';}).join('');
+    const rowOcc='<tr><td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap">Occupation</td>'+days.map(d=>{const o=occ(b.id,d);return '<td style="padding:1px;text-align:center"><div style="height:18px;background:'+(o?'#e06b5e':'#7fc99a')+';border:1px solid #fff" title="'+(o?'occupé':'libre')+'"></div></td>';}).join('')+'</tr>';
+    const rowOTA='<tr><td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap">Tarif OTA</td>'+days.map(d=>{const ds=d.toISOString().slice(0,10);const eur=otaMap[ds];const mad=(eur!=null&&eur!=='')?Math.round(Number(eur)*taux):null;return '<td style="padding:3px 4px;text-align:center;font-size:11px;color:#2a5db0">'+(mad!=null?mad:'—')+'</td>';}).join('')+'</tr>';
+    const rowProp='<tr><td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap">Last-minute proposé</td>'+days.map((d,i)=>{ if(occ(b.id,d)) return '<td style="padding:3px 4px;text-align:center;font-size:11px;color:#ccc">—</td>'; let coefSaison=1,noWeekend=false; if(grille){const cf=grille[d.toISOString().slice(0,10)]; if(cf!=null){coefSaison=cf/100;noWeekend=true;}} let prix=null; try{ const res=calcDynPrice(base,{...c,actif:true},{occupJ14:occRatio,jourSem:d.getDay(),joursAvant:i,prixMarche:pMed,coefSaison,coefEvent:1,noWeekend,isOrphan:false}); prix=res&&res.prix; }catch(e){} return '<td style="padding:3px 4px;text-align:center;font-size:11px;color:#2e9e5b;font-weight:bold">'+(prix!=null?Math.round(prix):'—')+'</td>'; }).join('')+'</tr>';
+    gEl.innerHTML='<table style="border-collapse:collapse;font-size:11px"><thead><tr>'+head+'</tr></thead><tbody>'+rowOcc+rowOTA+rowProp+'</tbody></table>';
+    const mInfo=(pMed!=null)?('Marché ~'+Math.round(pMed)+' MAD (P25 '+(mr.prix_p25!=null?Math.round(mr.prix_p25):'—')+' / P75 '+(mr.prix_p75!=null?Math.round(mr.prix_p75):'—')+')'):'Marché : pas encore analysé';
+    stEl.innerHTML='Base '+(base!=null?Math.round(base):'—')+' MAD · '+mInfo+(otaErr?' · <span style="color:#e06b5e">OTA : '+esc(otaErr)+'</span>':'');
+  }
+}
+
 /* ---------- Grille de coefficients de prix par typologie (jour par jour, base 100) ----------
    Import d'un fichier annuel (CSV du projet), stockage dans coef_jour, correction d'un jour à la main.
    Le moteur applique ensuite coef/100 comme saisonnalité (sans double week-end) pour les biens dont la
@@ -5955,6 +6030,13 @@ async function renderTarifDyn(){
     <div id="occBienGrid" style="padding:0 16px 16px"><div class="muted">Chargement…</div></div>
   </div>
   <div class="panel" style="margin-top:16px">
+    <div class="phead"><h3>📊 Analyse de marché par bien</h3><span class="sp"></span>
+      <span class="muted" id="mbEst" style="font-size:12px;margin-right:8px"></span>
+      <button class="btn sm" id="mbScan">🔍 Lancer l'analyse</button></div>
+    <p style="padding:0 16px;color:#666;font-size:13px">Prix du marché autour de chaque bien (annonces Airbnb proches, via AirROI) comparé à ton prix. <span style="color:#2e9e5b">●</span> sous le marché · <span style="color:#2a5db0">●</span> dans le marché · <span style="color:#e06b5e">●</span> au-dessus.</p>
+    <div id="marcheBienGrid" style="padding:0 16px 16px"><div class="muted">Chargement…</div></div>
+  </div>
+  <div class="panel" style="margin-top:16px">
     <div class="phead"><h3>🏪 Analyse concurrentielle</h3><span class="sp"></span>
       <button class="btn sm" id="marketScan" style="margin-right:8px">🔍 Scanner Airbnb & Booking</button>
       <button class="btn g sm" id="concAdd">+ Ajouter un concurrent</button></div>
@@ -6018,6 +6100,66 @@ async function renderTarifDyn(){
     });
     html+='</tbody></table></div>';
     grid.innerHTML = biens.length? html : '<div class="muted">Aucun bien.</div>';
+  })();
+  /* Analyse de marché par bien (AirROI) */
+  (async()=>{
+    const grid=document.getElementById('marcheBienGrid'); if(!grid)return;
+    const estEl=document.getElementById('mbEst');
+    const COUT=0.0015, PERQ=100;
+    if(estEl) estEl.textContent = biens.length? `Estim. ~${biens.length*PERQ} relevés ≈ ${(biens.length*PERQ*COUT).toFixed(2)} $` : '';
+    const num=v=>v==null?null:Number(v);
+    const pos=(lo,hi,v)=>Math.max(0,Math.min(100,(v-lo)/((hi-lo)||1)*100));
+    function bar(base,p25,p50,p75){
+      const vals=[p25,p50,p75,base].filter(v=>v!=null&&isFinite(v)); if(!vals.length)return '<span class="muted">—</span>';
+      let lo=Math.min(...vals),hi=Math.max(...vals);const pad=((hi-lo)*0.15)||10;lo-=pad;hi+=pad;
+      const col=base==null?'#888':(p25!=null&&base<p25?'#2e9e5b':(p75!=null&&base>p75?'#e06b5e':'#2a5db0'));
+      let b='<div style="position:relative;height:26px;background:#f1f1f1;border-radius:6px">';
+      if(p25!=null&&p75!=null)b+=`<div style="position:absolute;left:${pos(lo,hi,p25)}%;width:${pos(lo,hi,p75)-pos(lo,hi,p25)}%;top:0;bottom:0;background:#dce8f5;border-radius:4px"></div>`;
+      if(p50!=null)b+=`<div style="position:absolute;left:${pos(lo,hi,p50)}%;top:0;bottom:0;width:2px;background:#2a5db0"></div>`;
+      if(base!=null)b+=`<div style="position:absolute;left:${pos(lo,hi,base)}%;top:50%;transform:translate(-50%,-50%);width:15px;height:15px;border-radius:50%;background:${col};border:2px solid #fff;box-shadow:0 0 0 1px #aaa"></div>`;
+      b+='</div>';return b;
+    }
+    async function draw(){
+      let rows=[];
+      try{ const {data}=await sb.from('prix_marche').select('*').eq('tenant_id',state.tenant.id).eq('source','airroi').not('bien_id','is',null).order('date_releve',{ascending:false}).limit(200); rows=data||[]; }catch(e){}
+      const parBien={}; rows.forEach(r=>{ if(!parBien[r.bien_id])parBien[r.bien_id]=r; });
+      let html='';
+      biens.forEach(b=>{
+        const r=parBien[b.id]; const base=num(b.prix_nuit_base);
+        if(!r){ html+=`<div style="padding:10px 0;border-bottom:1px solid #eee"><strong>${esc(b.nom)}</strong> <span class="muted" style="font-size:12px">— pas encore analysé</span></div>`; return; }
+        const p25=num(r.prix_p25),p50=num(r.prix_median),p75=num(r.prix_p75);
+        const dev=(r.donnees_brutes&&r.donnees_brutes.devise)||'MAD';
+        const position=base==null?'':(p25!=null&&base<p25?'sous le marché':(p75!=null&&base>p75?'au-dessus du marché':'dans le marché'));
+        const badgeCol=base==null?'#888':(p25!=null&&base<p25?'#2e9e5b':(p75!=null&&base>p75?'#e06b5e':'#2a5db0'));
+        html+=`<div style="padding:12px 0;border-bottom:1px solid #eee">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px">
+            <strong>${esc(b.nom)}</strong>
+            <span style="font-size:12px">Ton prix <strong>${base!=null?Math.round(base):'—'} ${dev}</strong>${position?` · <span style="color:${badgeCol};font-weight:bold">${position}</span>`:''}</span>
+          </div>
+          ${bar(base,p25,p50,p75)}
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:#777;margin-top:4px">
+            <span>P25 : ${p25!=null?Math.round(p25):'—'}</span>
+            <span>médiane : ${p50!=null?Math.round(p50):'—'} ${dev}</span>
+            <span>P75 : ${p75!=null?Math.round(p75):'—'}</span>
+          </div>
+          <div style="font-size:10px;color:#aaa;margin-top:2px">${r.nb_annonces||0} annonces · ${r.date_releve||''}</div>
+        </div>`;
+      });
+      grid.innerHTML = biens.length? html : '<div class="muted">Aucun bien.</div>';
+    }
+    draw();
+    const btn=document.getElementById('mbScan');
+    if(btn) btn.onclick=async()=>{
+      const cout=(biens.length*PERQ*COUT).toFixed(2);
+      if(!confirm(`Lancer l'analyse de marché autour de ${biens.length} bien(s) ?\nEnviron ${biens.length*PERQ} relevés, coût estimé ~${cout} $ sur tes crédits AirROI.`))return;
+      btn.disabled=true; const old=btn.textContent; btn.textContent='Analyse en cours…';
+      try{
+        const r=await fetch(SUPABASE_URL+'/functions/v1/prix-marche-scan',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({tenant_id:state.tenant.id,source_id:'airroi',cible:'biens',dry_run:false})});
+        const j=await r.json();
+        if(j.error){ toast('Erreur : '+j.error); } else { const ok=(j.results||[]).filter(x=>x.ok).length; toast(`Analyse terminée (${ok} bien(s))`); }
+      }catch(e){ toast('Erreur réseau'); }
+      btn.disabled=false; btn.textContent=old; draw();
+    };
   })();
   /* Enregistrer réglages tarif */
   $("#tdSave").onclick=async()=>{
