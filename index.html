@@ -5759,8 +5759,8 @@ async function renderTarifDynBien(){
       +'<option value="booking" disabled>Booking hôtel — à venir</option>'
       +'</select> '
       +'<button class="btn g sm" id="scan_'+b.id+'">'+(bdPending?'↻ Récupérer Bright Data':'🔍 Relever les tarifs du marché')+'</button> '
-      +'<span id="cout_'+b.id+'" class="muted" style="font-size:11px">'+(bdPending?'relevé Bright Data en cours — récupère dans ~1 min':'coût affiché avant lancement')+'</span>'
-      +'<div style="font-size:11px;color:#555;margin-top:4px">Relevé Bright Data du <input type="date" id="dd_'+b.id+'" value="'+_start.toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 3px"> au <input type="date" id="df_'+b.id+'" value="'+new Date(_start.getTime()+(N-1)*864e5).toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 3px"> <span style="color:#999">(AirROI = photo ~90 j, ignore les dates)</span></div>';
+      +' · <span style="font-size:11px;color:#555" title="Dates utilisées pour Bright Data. AirROI = photo ~90 j, ignore les dates.">BD du <input type="date" id="dd_'+b.id+'" value="'+_start.toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"> au <input type="date" id="df_'+b.id+'" value="'+new Date(_start.getTime()+(N-1)*864e5).toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"></span>'
+      +' <span id="cout_'+b.id+'" class="muted" style="font-size:11px">'+(bdPending?'relevé Bright Data en cours — récupère dans ~1 min':'')+'</span>';
     adjEl.style.display='flex';
     adjEl.innerHTML='<button class="btn g sm" id="selall_'+b.id+'">Tout sélectionner (libres)</button>'
       +'<button class="btn g sm" id="fromota_'+b.id+'">↩ depuis OTA</button>'
