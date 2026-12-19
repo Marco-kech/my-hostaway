@@ -5736,7 +5736,7 @@ async function renderTarifDynBien(){
       let pr=null; try{ const res=calcDynPrice(base,{...c,actif:true},{occupJ14:occRatio,jourSem:d.getDay(),joursAvant:(window._tdbOffset||0)+i,prixMarche:pMed,coefSaison,coefEvent:1,noWeekend,isOrphan:false}); pr=res&&res.prix; }catch(e){} prop[i]=(pr!=null)?Math.round(pr):null; });
     const lbl=(t)=>'<td style="padding:4px 8px;font-size:11px;position:sticky;left:0;background:#fff;white-space:nowrap;z-index:1">'+t+'</td>';
     const cell=(s,ex)=>'<td style="padding:3px 4px;text-align:center;font-size:11px;'+(ex||'')+'">'+s+'</td>';
-    const bdPending=(window._bdSnap&&window._bdSnap[b.id])||null;
+    const bdPending=(window._bdSnap&&window._bdSnap[b.id])||(function(){try{return localStorage.getItem('bdSnap_'+b.id)}catch(e){return null}})()||null;
     const head='<th style="text-align:left;padding:2px 6px;position:sticky;left:0;background:#fff;z-index:1"><button class="btn g sm" id="scan_'+b.id+'" title="Relever les tarifs du marché" style="font-size:10px;padding:2px 6px;white-space:nowrap">'+(bdPending?'↻ Récupérer':'🔍 Relever marché')+'</button></th>'+days.map(d=>{const we=(d.getDay()===0||d.getDay()===6);return '<th style="padding:3px 5px;font-size:10px;color:'+(we?'#b8860b':'#999')+';font-weight:normal;min-width:42px">'+d.getDate()+'<br>'+MOISc[d.getMonth()]+'</th>';}).join('');
     const rowOcc='<tr>'+lbl('Occupation')+days.map(d=>{const o=occ(b.id,d);return '<td style="padding:1px;text-align:center"><div style="height:16px;background:'+(o?'#e06b5e':'#7fc99a')+';border:1px solid #fff" title="'+(o?'occupé':'libre')+'"></div></td>';}).join('')+'</tr>';
     const rowOTA='<tr>'+lbl('Tarif OTA')+days.map((d,i)=>cell(otaMad[i]!=null?otaMad[i]:'—','color:#2a5db0')).join('')+'</tr>';
@@ -5781,7 +5781,7 @@ async function renderTarifDynBien(){
     const sb1=document.getElementById('scan_'+b.id); if(sb1) sb1.onclick=async()=>{
       const src=(document.getElementById('src_'+b.id)||{}).value||'airroi';
       if(src==='booking'){ toast('Booking hôtel : à venir'); return; }
-      const snap=(window._bdSnap&&window._bdSnap[b.id])||null;
+      const snap=(window._bdSnap&&window._bdSnap[b.id])||(function(){try{return localStorage.getItem('bdSnap_'+b.id)}catch(e){return null}})()||null;
       let msg;
       if(src==='airroi') msg='Lancer le relevé AirROI (rayon autour du bien) pour « '+b.nom+' » ?\\nCoût estimé ~0,15 $ (crédits AirROI).';
       else if(snap) msg='Récupérer le relevé Bright Data en cours pour « '+b.nom+' » ?';
@@ -5790,8 +5790,9 @@ async function renderTarifDynBien(){
       let dd=null,df=null; if(src==='brightdata'&&!snap){ dd=(document.getElementById('dd_'+b.id)||{}).value||null; df=(document.getElementById('df_'+b.id)||{}).value||null; if(dd&&df&&df<dd){ toast('La date de fin doit être après la date de début'); sb1.disabled=false; return; } }
       sb1.disabled=true; sb1.textContent=snap?'Récupération…':'Relevé en cours…';
       const r=await _tdbScanBien(b.id, src, snap, dd, df);
-      if(r.ok&&r.j&&r.j.pending){ window._bdSnap=window._bdSnap||{}; window._bdSnap[b.id]=r.j.snapshot_id; toast('Bright Data lancé — reclique « Récupérer » dans ~1 min'); renderTarifDynBien(); return; }
+      if(r.ok&&r.j&&r.j.pending){ window._bdSnap=window._bdSnap||{}; window._bdSnap[b.id]=r.j.snapshot_id; try{localStorage.setItem('bdSnap_'+b.id,r.j.snapshot_id)}catch(e){} toast('Relevé Bright Data en cours (~10-12 min) — reclique « Récupérer » un peu plus tard'); renderTarifDynBien(); return; }
       if(window._bdSnap&&window._bdSnap[b.id]) delete window._bdSnap[b.id];
+      try{localStorage.removeItem('bdSnap_'+b.id)}catch(e){}
       let note=''; if(r.ok&&r.j&&r.j.source==='brightdata'&&r.j.results){ const u=(r.j.results[0]||{}).prix_utilises||0; note=u?(' ('+u+' annonces)'):' (0 prix lu — format à ajuster)'; }
       toast(r.ok?('Relevé marché mis à jour'+note):'Relevé : '+(r.error||'échec')); renderTarifDynBien(); };
     const sa=document.getElementById('selall_'+b.id); if(sa) sa.onclick=()=>{ freeIdx.forEach(i=>{const x=chk(i); if(x)x.checked=true;}); };
