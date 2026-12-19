@@ -1389,7 +1389,8 @@ const RUBRIQUES=[
     ["u","Utilisateurs",{userslist:1}],
     ["g","Groupes & droits",{groupes:1}],
     ["inter","Intervenants",{m:"intervenants"}],
-    ["meneq","Femmes de ménage",{menageequipe:1}]]},
+    ["meneq","Femmes de ménage",{menageequipe:1}],
+    ["etl","États des lieux ménage",{etatslieux:1}]]},
   {k:"site",label:"Moteur de réservation",icon:"◫",subs:[
     ["design","Design",{sitedesign:1}],
     ["ann","Annonces publiées",{siteannonces:1}],
@@ -2133,6 +2134,7 @@ function goRub(rk,sk){
   if(t.agendataches)return renderAgendaTaches();
   if(t.autotaches)return renderTachesAuto();
   if(t.menageequipe)return renderMenageEquipe();
+  if(t.etatslieux)return renderEtatsLieux();
   if(t.tachesarch)return renderTachesArch();
   if(t.iaconfig)return renderIaConfig();
   if(t.beds24cfg)return renderBeds24Config();
@@ -3418,6 +3420,51 @@ async function renderMenageEquipe(){
     if(error){toast('Erreur : '+error.message);return;} toast('Gain enregistré');
   });
   document.querySelectorAll('[data-copylien]').forEach(b=>b.onclick=()=>{const t=b.getAttribute('data-copylien');navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('Lien copié'),()=>toast('Copie impossible'));});
+}
+async function renderEtatsLieux(){
+  $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  let rows=[],intervs=[];
+  try{
+    if(!state.opts.bien) await loadOpts('bien');
+    const [re,ri]=await Promise.all([
+      sb.from('etat_lieux').select('*').eq('tenant_id',state.tenant.id).order('maj',{ascending:false}).limit(60),
+      sb.from('intervenant').select('id,nom').eq('tenant_id',state.tenant.id)
+    ]);
+    rows=re.data||[]; intervs=ri.data||[];
+  }catch(e){ $("#content").innerHTML='<div class="panel"><div class="empty">Erreur : '+esc(e.message||'')+'</div></div>'; return; }
+  const inm={}; intervs.forEach(i=>inm[i.id]=i.nom);
+  window._elPhotos=[];
+  const thumb=url=>{const i=window._elPhotos.length;window._elPhotos.push(url);return '<img class="elth" data-ph="'+i+'" src="'+url+'" style="width:70px;height:70px;object-fit:cover;border-radius:7px;border:1px solid var(--bd);cursor:pointer">';};
+  const row=a=>'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:3px">'+a.join('')+'</div>';
+  const bPb='background:#fdecea;color:#b23b2e;border-radius:999px;font-size:11px;padding:2px 8px;font-weight:bold';
+  const bOk='background:#eaf6ee;color:#1f7a44;border-radius:999px;font-size:11px;padding:2px 8px;font-weight:bold';
+  const fmtJ=j=>{if(!j)return '';const p=String(j).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];};
+  let html='<div class="panel"><div class="phead"><h3>États des lieux ménage</h3><span class="sp"></span><span class="muted">'+rows.length+' récent(s)</span></div>'
+    +'<p class="muted" style="font-size:12px;padding:2px 14px 0;margin:0">Remontées des femmes de ménage : RAS / problèmes signalés et photos (problème + après ménage), par bien et par date. Clique une photo pour l\'agrandir.</p>';
+  if(!rows.length){html+='<div class="empty">Aucun état des lieux pour le moment.</div></div>';$("#content").innerHTML=html;return;}
+  html+='<div style="padding:10px 14px">';
+  rows.forEach(r=>{
+    const pieces=Array.isArray(r.pieces)?r.pieces:[];
+    const probs=pieces.filter(p=>p.statut==='probleme');
+    html+='<div style="border:1px solid var(--bd);border-radius:10px;margin-bottom:12px;overflow:hidden">'
+      +'<div style="background:#f6f4ec;padding:9px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>'+esc(refName('bien',r.bien_id))+'</b><span class="muted">'+fmtJ(r.jour)+'</span><span class="muted">'+esc(inm[r.intervenant_id]||'—')+'</span>'+(probs.length?'<span style="'+bPb+'">⚠ '+probs.length+' problème(s)</span>':'<span style="'+bOk+'">RAS partout</span>')+'</div>'
+      +'<div style="padding:8px 12px">';
+    if(!pieces.length)html+='<span class="muted">Aucune pièce renseignée.</span>';
+    pieces.forEach(p=>{
+      const isp=p.statut==='probleme';
+      const pp=Array.isArray(p.photos_probleme)?p.photos_probleme:[];
+      const pa=Array.isArray(p.photos_apres)?p.photos_apres:[];
+      html+='<div style="padding:7px 0;border-bottom:1px solid var(--bd)"><b>'+esc(p.piece||'')+'</b> '+(isp?'<span style="'+bPb+'">Problème</span>':'<span style="'+bOk+'">RAS</span>')
+        +(p.note?'<div class="muted" style="font-size:12.5px;margin-top:3px">'+esc(p.note)+'</div>':'')
+        +(pp.length?'<div style="margin-top:5px"><span class="muted" style="font-size:11px">Photos problème :</span>'+row(pp.map(thumb))+'</div>':'')
+        +(pa.length?'<div style="margin-top:5px"><span class="muted" style="font-size:11px">Après ménage :</span>'+row(pa.map(thumb))+'</div>':'')
+        +'</div>';
+    });
+    html+='</div></div>';
+  });
+  html+='</div></div>';
+  $("#content").innerHTML=html;
+  document.querySelectorAll('.elth').forEach(img=>img.onclick=()=>{const u=window._elPhotos[+img.dataset.ph];ouvrir('<div style="text-align:center"><img src="'+u+'" style="max-width:100%;max-height:80vh;border-radius:8px"><div style="margin-top:10px"><button class="btn o" onclick="fermer()">Fermer</button></div></div>');});
 }
 async function ouvrirAffectationMenage(intervenantId){
   let interv=(state.cache&&state.cache.intervenants||[]).find(x=>x.id===intervenantId);
