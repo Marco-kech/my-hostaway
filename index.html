@@ -1255,6 +1255,7 @@ const RUBRIQUES=[
   {k:"calendrier",label:"Calendrier",icon:"▤",subs:[
     ["mult","Multiple",{cm:1}],["mois","Mensuel",{c:1}],["an","Annuel",{ca:1}]]},
   {k:"inbox",label:"Boîte de réception",icon:"✉",subs:[
+    ["vue","Vue (2 zones)",{brz:1}],
     ["conv","Conversations",{inbox:1}],
     ["ia","Réponses IA",{iaconfig:1}],
     ["kb","Base de connaissances",{m:"connaissances"}],
@@ -2174,8 +2175,9 @@ function goRub(rk,sk){
   if(t.paramcompte)return renderParamCompte();
   if(t.paramlangues)return renderParamLangues();
   if(t.checklists){$("#topAdd").hidden=false;$("#topAdd").textContent="+ Nouveau modèle";$("#topAdd").onclick=()=>checklistForm(null);return renderChecklists();}
+  if(t.brz)return renderBoiteReception();
   if(t.inbox)return renderInbox();
-  if(t.msgbien)return renderMessagesBien();
+  if(t.msgbien){state.msgBienTarget='#content';return renderMessagesBien();}
   if(t.docmodeles)return renderDocModeles();
   if(t.depfiltre)return renderDepenses(t.depfiltre);
   if(t.ordreannonces)return renderOrdreAnnonces();
@@ -11892,12 +11894,39 @@ function openMsgRecForm(rules,idx,cfg){
   };
 }
 
+/* ---------- BOÎTE DE RÉCEPTION — vue 2 zones (présentation maquette v8) ---------- */
+async function renderBoiteReception(){
+  try{
+    const tabs=[['conv','Conversations'],['ia','Réponses IA'],['mod','Modèles de message'],['camp','Campagnes re-engagement'],['env','Gérer les envois'],['esc','Règles & escalades']];
+    const z1=tabs.map(([k,l])=>`<button class="btn o sm" onclick="goRub('inbox','${k}')" style="margin:2px">${l}</button>`).join('');
+    $("#content").innerHTML=`
+      <div class="panel">
+        <div class="phead"><h3>📬 Boîte de réception — général</h3></div>
+        <p class="phnote">Communication voyageurs & propriétaires, tous biens confondus. Clique une rubrique pour l'ouvrir.</p>
+        <div style="padding:0 16px 14px">${z1}</div>
+      </div>
+      <div class="panel">
+        <div class="phead"><h3>🏠 Messages du bien</h3></div>
+        <p class="phnote">Choisis un bien et les modèles qu'il utilise (canal, mode). Le texte se remplit avec les infos de la fiche du bien.</p>
+        <div id="brzZone2" style="padding:0 6px 10px"></div>
+      </div>
+      <div class="panel">
+        <div class="phead"><h3>🧹 Ménage & entretien</h3></div>
+        <p class="phnote">Les messages au ménage/à l'entretien se gèrent dans les <b>Tâches automatiques</b> (champ « Message à l'intervenant »), pas ici — pour éviter les doublons.</p>
+        <div style="padding:0 16px 14px"><button class="btn o sm" onclick="goRub('taches','auto')">Ouvrir les Tâches automatiques</button></div>
+      </div>`;
+    renderMessagesBien('#brzZone2');
+  }catch(e){ $("#content").innerHTML='<div class="panel"><div class="empty">Erreur : '+esc(e.message||'inconnue')+'</div></div>'; }
+}
+
 /* ---------- MESSAGES PAR BIEN (sélection de modèles par bien) ---------- */
-async function renderMessagesBien(){
-  $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+async function renderMessagesBien(target){
+  if(target!==undefined) state.msgBienTarget=target;
+  const tgt=state.msgBienTarget||'#content';
+  $(tgt).innerHTML=`<div class="center"><span class="spin"></span></div>`;
   try{ if(!state.opts.bien) await loadOpts('bien'); }catch(e){}
   const biens=(state.opts.bien||[]);
-  if(!biens.length){ $("#content").innerHTML='<div class="panel"><div class="empty">Aucun bien pour l\'instant. Crée d\'abord un bien.</div></div>'; return; }
+  if(!biens.length){ $(tgt).innerHTML='<div class="panel"><div class="empty">Aucun bien pour l\'instant. Crée d\'abord un bien.</div></div>'; return; }
   if(!state.msgBienId || !biens.some(b=>b.id===state.msgBienId)) state.msgBienId=biens[0].id;
   const bienId=state.msgBienId;
   let mods=[],links=[],fiche={};
@@ -11908,7 +11937,7 @@ async function renderMessagesBien(){
       sb.from('bien').select('nom,adresse,parametres').eq('id',bienId).maybeSingle()
     ]);
     mods=rm.data||[]; links=rl.data||[]; fiche=(rb&&rb.data)||{};
-  }catch(e){ $("#content").innerHTML='<div class="panel"><div class="empty">Erreur de chargement : '+esc(e.message||'inconnue')+'</div></div>'; return; }
+  }catch(e){ $(tgt).innerHTML='<div class="panel"><div class="empty">Erreur de chargement : '+esc(e.message||'inconnue')+'</div></div>'; return; }
   const linkByMod={}; links.forEach(l=>linkByMod[l.modele_id]=l);
   const p=fiche.parametres||{};
   const E=v=>esc(String(v==null?'':v));
@@ -11949,7 +11978,7 @@ async function renderMessagesBien(){
     html+='</table></div>';
   });
   html+='</div>';
-  $("#content").innerHTML=html;
+  $(tgt).innerHTML=html;
   document.getElementById('mbBien').onchange=e=>{state.msgBienId=e.target.value;renderMessagesBien();};
   const upsert=async(modId,patch)=>{
     const ex=linkByMod[modId];
