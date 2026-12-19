@@ -57,7 +57,8 @@ async function rpc(fn,args){
 const JOURS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
 const MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
 function dparse(s){if(!s)return null;const p=String(s).slice(0,10).split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
-function dlabel(s){const d=dparse(s);if(!d)return '—';return JOURS[d.getDay()]+' '+d.getDate()+' '+MOIS[d.getMonth()];}
+function dlabelD(d){if(!d)return '—';return JOURS[d.getDay()]+' '+d.getDate()+' '+MOIS[d.getMonth()];}
+function dlabel(s){return dlabelD(dparse(s));}
 function hhmm(t){if(!t)return null;return String(t).slice(0,5);}
 function lundi(d){const x=new Date(d);const j=(x.getDay()+6)%7;x.setDate(x.getDate()-j);x.setHours(0,0,0,0);return x;}
 function erreur(msg){document.getElementById('app').innerHTML='<div class="err"><div class="big">🔒</div><h2>Accès indisponible</h2><p>'+esc(msg)+'</p></div>';}
@@ -76,7 +77,7 @@ function render(D){
   const arrSet=new Set(sj.filter(s=>s.arrivee).map(s=>s.bien_id+'|'+String(s.arrivee).slice(0,10)));
 
   let h='<div class="card"><div class="sem">'
-    +'<div><div class="semn">'+menSemaine+'</div><div class="semx">ménage'+(menSemaine>1?'s':'')+' cette semaine<br>('+dlabel(ws.toISOString())+' → '+dlabel(we.toISOString())+')</div></div>'
+    +'<div><div class="semn">'+menSemaine+'</div><div class="semx">ménage'+(menSemaine>1?'s':'')+' cette semaine<br>('+dlabelD(ws)+' → '+dlabelD(we)+')</div></div>'
     +(gain!=null?'<div class="gain"><div class="semx">Gain estimé</div><b>'+money(gain)+'</b></div>':'')
     +'</div></div>';
 
