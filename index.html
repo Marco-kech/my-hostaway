@@ -5761,7 +5761,11 @@ async function renderTarifDynBien(){
       +'</select>'
       +posHtml
       +'<span style="font-size:11px;color:#555" title="Dates utilisées pour Bright Data. AirROI = photo ~90 j, ignore les dates.">du <input type="date" id="dd_'+b.id+'" value="'+_start.toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"> au <input type="date" id="df_'+b.id+'" value="'+new Date(_start.getTime()+(N-1)*864e5).toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"></span>'
+      +'<span style="font-size:11px;color:#777;white-space:nowrap">coût est. <strong id="estim_'+b.id+'">—</strong></span>'
       +'<span id="cout_'+b.id+'" class="muted" style="font-size:11px">'+(bdPending?'relevé Bright Data en cours — récupère dans ~1 min':'')+'</span>';
+    const _estimTxt=(s)=>s==='brightdata'?'≈ 50 relevés (gratuits)':(s==='airroi'?'≈ 0,15 $':'—');
+    const esSrc=document.getElementById('src_'+b.id), esSpan=document.getElementById('estim_'+b.id);
+    if(esSrc&&esSpan){ esSpan.textContent=_estimTxt(esSrc.value); esSrc.addEventListener('change',()=>{ esSpan.textContent=_estimTxt(esSrc.value); }); }
     adjEl.style.display='flex';
     adjEl.innerHTML='<button class="btn g sm" id="selall_'+b.id+'">Tout sélectionner (libres)</button>'
       +'<button class="btn g sm" id="fromota_'+b.id+'">↩ depuis OTA</button>'
