@@ -5666,15 +5666,17 @@ async function renderTarifDynBien(){
   const taux=(conv&&conv.devise&&conv.devise!=='MAD'&&Number(conv.taux)>0)?Number(conv.taux):1;
   const devOTA=(conv&&conv.devise)||'MAD';
   if(window._tdbOffset==null) window._tdbOffset=0;
-  const N=30;
+  const N=(window._tdbN&&[14,30,60,90].indexOf(window._tdbN)>=0)?window._tdbN:30;
   const MOISc=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'];
   const _start=new Date(); _start.setHours(0,0,0,0); _start.setDate(_start.getDate()+(window._tdbOffset||0));
   const _end=new Date(_start.getTime()+(N-1)*864e5);
   const _lbl=_start.getDate()+' '+MOISc[_start.getMonth()]+' → '+_end.getDate()+' '+MOISc[_end.getMonth()];
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>🎛️ Tarification dynamique par bien</h3><span class="sp"></span>
-    <button class="btn g sm" id="tdbPrev" ${(window._tdbOffset||0)<=0?'disabled':''}>◀ 30 j</button>
+    <button class="btn g sm" id="tdbPrev" ${(window._tdbOffset||0)<=0?'disabled':''}>◀ ${N} j</button>
     <span style="font-size:12px;margin:0 8px">${_lbl}</span>
-    <button class="btn g sm" id="tdbNext">30 j ▶</button>
+    <button class="btn g sm" id="tdbNext">${N} j ▶</button>
+    <span style="font-size:12px;margin-left:10px">Période :</span>
+    <select id="tdbN" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px">${[14,30,60,90].map(n=>`<option value="${n}" ${n===N?'selected':''}>${n} jours</option>`).join('')}</select>
     <button class="btn g sm" id="tdbRefresh" style="margin-left:8px">↻</button></div>
     <p style="padding:0 16px;color:#666;font-size:13px">Ton tableau de bord des tarifs. Par bien, sur 30 jours (défile avec ◀/▶) : occupation (🟩 libre / 🟥 occupé), tarifs en ligne (OTA), marché, last-minute proposé, écart, et une ligne <strong>éditable</strong> à pousser vers les OTA. Prix en <strong>MAD</strong>${taux!==1?` (OTA reconverti depuis ${esc(devOTA)}, taux ${taux})`:''}.</p>
     <div id="tdbWrap" style="padding:0 16px 16px"><div class="muted">Chargement…</div></div></div>`;
@@ -5682,6 +5684,7 @@ async function renderTarifDynBien(){
   const rb=document.getElementById('tdbRefresh'); if(rb) rb.onclick=()=>renderTarifDynBien();
   const pv=document.getElementById('tdbPrev'); if(pv) pv.onclick=()=>{ window._tdbOffset=Math.max(0,(window._tdbOffset||0)-N); renderTarifDynBien(); };
   const nx=document.getElementById('tdbNext'); if(nx) nx.onclick=()=>{ window._tdbOffset=(window._tdbOffset||0)+N; renderTarifDynBien(); };
+  const ns=document.getElementById('tdbN'); if(ns) ns.onchange=()=>{ window._tdbN=Number(ns.value)||30; window._tdbOffset=0; renderTarifDynBien(); };
   if(!biens.length){wrap.innerHTML='<div class="muted">Aucun bien.</div>';return;}
   const cfg2=await reglGet("tarif_dyn")||{};
   const cjRows=await fetchAllCoefJour("typologie,date,coef"); const cjMap={}; (cjRows||[]).forEach(r=>{(cjMap[r.typologie]=cjMap[r.typologie]||{})[r.date]=Number(r.coef);});
@@ -5727,7 +5730,13 @@ async function renderTarifDynBien(){
     gEl.innerHTML='<table style="border-collapse:collapse;font-size:11px"><thead><tr>'+head+'</tr></thead><tbody>'+rowOcc+rowOTA+rowProp+rowEc+rowSel+rowNew+'</tbody></table>';
     const mInfo=(pMed!=null)?('Marché ~'+Math.round(pMed)+' MAD (P25 '+(mr.prix_p25!=null?Math.round(mr.prix_p25):'—')+' / P75 '+(mr.prix_p75!=null?Math.round(mr.prix_p75):'—')+')'):'Marché : pas encore relevé';
     stEl.innerHTML='Base '+(base!=null?Math.round(base):'—')+' MAD · '+mInfo+(otaErr?' · <span style="color:#e06b5e">OTA : '+esc(otaErr)+'</span>':'');
-    toolsEl.innerHTML='<button class="btn g sm" id="scan_'+b.id+'">🔍 Relever les tarifs du marché (AirROI)</button>';
+    toolsEl.innerHTML='<span style="font-size:12px">Source :</span> '
+      +'<select id="src_'+b.id+'" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px">'
+      +'<option value="airroi">AirROI (Airbnb) — ~0,15 $</option>'
+      +'<option value="brightdata" disabled>Bright Data / Booking — bientôt (hôtel)</option>'
+      +'</select> '
+      +'<button class="btn g sm" id="scan_'+b.id+'">🔍 Relever les tarifs du marché</button> '
+      +'<span id="cout_'+b.id+'" class="muted" style="font-size:11px">coût estimé ~0,15 $ avant lancement</span>';
     adjEl.style.display='flex';
     adjEl.innerHTML='<button class="btn g sm" id="selall_'+b.id+'">Tout sélectionner (libres)</button>'
       +'<button class="btn g sm" id="fromota_'+b.id+'">↩ depuis OTA</button>'
@@ -5740,7 +5749,7 @@ async function renderTarifDynBien(){
     const inp=i=>document.getElementById('nt_'+b.id+'_'+i);
     const chk=i=>document.getElementById('sel_'+b.id+'_'+i);
     const selected=()=>freeIdx.filter(i=>{const x=chk(i);return x&&x.checked;});
-    const sb1=document.getElementById('scan_'+b.id); if(sb1) sb1.onclick=async()=>{ sb1.disabled=true; const o=sb1.textContent; sb1.textContent='Relevé en cours…'; const r=await _tdbScanBien(b.id); toast(r.ok?'Relevé marché mis à jour':'Relevé : '+(r.error||'échec')); renderTarifDynBien(); };
+    const sb1=document.getElementById('scan_'+b.id); if(sb1) sb1.onclick=async()=>{ const src=(document.getElementById('src_'+b.id)||{}).value||'airroi'; if(src!=='airroi'){ toast('Bright Data / Booking : bientôt (pour l\'hôtel)'); return; } if(!confirm('Lancer le relevé marché pour « '+b.nom+' » via AirROI ?\\nCoût estimé ~0,15 $ (crédits AirROI).'))return; sb1.disabled=true; sb1.textContent='Relevé en cours…'; const r=await _tdbScanBien(b.id); toast(r.ok?'Relevé marché mis à jour':'Relevé : '+(r.error||'échec')); renderTarifDynBien(); };
     const sa=document.getElementById('selall_'+b.id); if(sa) sa.onclick=()=>{ freeIdx.forEach(i=>{const x=chk(i); if(x)x.checked=true;}); };
     const fo=document.getElementById('fromota_'+b.id); if(fo) fo.onclick=()=>{ const tg=selected().length?selected():freeIdx; tg.forEach(i=>{ if(otaMad[i]!=null&&inp(i))inp(i).value=otaMad[i]; }); };
     const fl=document.getElementById('fromlm_'+b.id); if(fl) fl.onclick=()=>{ const tg=selected().length?selected():freeIdx; tg.forEach(i=>{ if(prop[i]!=null&&inp(i))inp(i).value=prop[i]; }); };
