@@ -5713,7 +5713,7 @@ async function renderTarifDynBien(){
   wrap.innerHTML=biens.map(b=>`<div data-card="${b.id}" style="border:1px solid #e5e5e5;border-radius:10px;margin-bottom:14px;padding:12px 14px">
      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
        <strong>${esc(b.nom)} <span data-badge style="font-size:11px;font-weight:normal"></span></strong><span class="muted" data-st style="font-size:12px">Lecture des tarifs OTA…</span></div>
-     <div data-tools style="margin-top:6px;font-size:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px"></div>
+     <div data-tools style="margin-top:6px;font-size:12px;display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap"></div>
      <div data-grid style="overflow-x:auto;margin-top:8px"><div class="muted" style="font-size:12px">…</div></div>
      <div data-adj style="margin-top:8px;font-size:12px;display:none;flex-wrap:wrap;gap:6px;align-items:center"></div>
      <div data-push style="margin-top:8px;display:none"></div>
@@ -5751,13 +5751,13 @@ async function renderTarifDynBien(){
     stEl.innerHTML='Base '+(base!=null?Math.round(base):'—')+' MAD · '+mInfo+(otaErr?' · <span style="color:#e06b5e">OTA : '+esc(otaErr)+'</span>':'');
     const p25b=mr&&mr.prix_p25!=null?Number(mr.prix_p25):null, p75b=mr&&mr.prix_p75!=null?Number(mr.prix_p75):null;
     let posTxt=null; if(base!=null&&p25b!=null&&p75b!=null) posTxt=base<p25b?'sous le marché':(base>p75b?'au-dessus du marché':'dans le marché');
-    const posHtml=(pMed!=null)?('<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#666" title="Position de ton prix de base dans la fourchette du marché (P25–médiane–P75)">'+_tdbBar(base,p25b,pMed,p75b,150)+(posTxt?'<strong>'+posTxt+'</strong>':'')+'</span>'):'';
+    const posHtml=(pMed!=null)?('<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#666" title="Position de ton prix de base dans la fourchette du marché (P25–médiane–P75)">'+_tdbBar(base,p25b,pMed,p75b,120)+(posTxt?'<strong>'+posTxt+'</strong>':'')+'</span>'):'';
     const bdPending=(window._bdSnap&&window._bdSnap[b.id])||null;
     toolsEl.innerHTML='<span style="font-size:12px">Source :</span>'
       +'<select id="src_'+b.id+'" style="font-size:12px;padding:2px 4px;border:1px solid #ccc;border-radius:4px">'
-      +'<option value="airroi"'+(bdPending?'':' selected')+'>AirROI (Airbnb, rayon) — ~0,15 $</option>'
-      +'<option value="brightdata"'+(bdPending?' selected':'')+'>Bright Data (Airbnb par zone) — relevés gratuits</option>'
-      +'<option value="booking" disabled>Booking hôtel — à venir</option>'
+      +'<option value="airroi"'+(bdPending?'':' selected')+'>AirROI (rayon)</option>'
+      +'<option value="brightdata"'+(bdPending?' selected':'')+'>Bright Data</option>'
+      +'<option value="booking" disabled>Booking (à venir)</option>'
       +'</select>'
       +posHtml
       +'<span style="font-size:11px;color:#555" title="Dates utilisées pour Bright Data. AirROI = photo ~90 j, ignore les dates.">du <input type="date" id="dd_'+b.id+'" value="'+_start.toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"> au <input type="date" id="df_'+b.id+'" value="'+new Date(_start.getTime()+(N-1)*864e5).toISOString().slice(0,10)+'" style="font-size:11px;padding:1px 2px"></span>'
