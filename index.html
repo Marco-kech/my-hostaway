@@ -11896,27 +11896,50 @@ function openMsgRecForm(rules,idx,cfg){
 
 /* ---------- BOÎTE DE RÉCEPTION — vue 2 zones (présentation maquette v8) ---------- */
 async function renderBoiteReception(){
-  try{
-    const tabs=[['conv','Conversations'],['ia','Réponses IA'],['mod','Modèles de message'],['camp','Campagnes re-engagement'],['env','Gérer les envois'],['esc','Règles & escalades']];
-    const z1=tabs.map(([k,l])=>`<button class="btn o sm" onclick="goRub('inbox','${k}')" style="margin:2px">${l}</button>`).join('');
-    $("#content").innerHTML=`
-      <div class="panel">
-        <div class="phead"><h3>📬 Boîte de réception — général</h3></div>
-        <p class="phnote">Communication voyageurs & propriétaires, tous biens confondus. Clique une rubrique pour l'ouvrir.</p>
-        <div style="padding:0 16px 14px">${z1}</div>
-      </div>
-      <div class="panel">
-        <div class="phead"><h3>🏠 Messages du bien</h3></div>
-        <p class="phnote">Choisis un bien et les modèles qu'il utilise (canal, mode). Le texte se remplit avec les infos de la fiche du bien.</p>
-        <div id="brzZone2" style="padding:0 6px 10px"></div>
-      </div>
-      <div class="panel">
-        <div class="phead"><h3>🧹 Ménage & entretien</h3></div>
-        <p class="phnote">Les messages au ménage/à l'entretien se gèrent dans les <b>Tâches automatiques</b> (champ « Message à l'intervenant »), pas ici — pour éviter les doublons.</p>
-        <div style="padding:0 16px 14px"><button class="btn o sm" onclick="goRub('taches','auto')">Ouvrir les Tâches automatiques</button></div>
-      </div>`;
-    renderMessagesBien('#brzZone2');
-  }catch(e){ $("#content").innerHTML='<div class="panel"><div class="empty">Erreur : '+esc(e.message||'inconnue')+'</div></div>'; }
+ try{
+  if(!document.getElementById('brzCss')){const st=document.createElement('style');st.id='brzCss';st.textContent=`#brzRoot{--v:#14352A;--or:#C9A227;--cr:#FBFAF6;--bd:#e5e1d8;--g:#6b7280;--bl:#2f6fb0}
+#brzRoot .z{background:#fff;border:1px solid var(--bd);border-radius:12px;margin-bottom:18px;overflow:hidden}
+#brzRoot .zt{display:flex;align-items:center;gap:10px;background:var(--v);color:#fff;padding:11px 15px}
+#brzRoot .zt h3{margin:0;font-size:17px;font-weight:600;font-family:Georgia,serif}
+#brzRoot .zt .tag{margin-left:auto;font-size:11px;background:rgba(255,255,255,.15);padding:3px 9px;border-radius:999px}
+#brzRoot .tl{display:flex;gap:2px;background:#f3efe6;padding:0 8px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+#brzRoot .tl button{background:none;border:0;color:#5c6b63;padding:10px 12px;cursor:pointer;font-size:12.5px;border-bottom:3px solid transparent;font-family:inherit}
+#brzRoot .tl button.on{color:var(--v);border-bottom-color:var(--or);font-weight:bold}
+#brzRoot .bd{padding:14px 15px}
+#brzRoot .rowm{border:1px solid var(--bd);border-radius:9px;padding:9px 11px;margin-bottom:8px}
+#brzRoot .rowm .t{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#brzRoot .nm{font-weight:bold;color:var(--v)}
+#brzRoot .mt{color:var(--g);font-size:11.5px;margin-top:2px}
+#brzRoot .pl{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:bold}
+#brzRoot .pl.voy{background:#e8f1ec;color:#17683f}#brzRoot .pl.prop{background:#f3e9cf;color:#7a5a12}
+#brzRoot .note{background:var(--cr);border:1px dashed var(--or);border-radius:9px;padding:8px 11px;font-size:12.5px;color:#5a4a1f}
+#brzRoot .b{border:0;border-radius:8px;padding:7px 13px;font-size:12.5px;cursor:pointer;font-weight:bold}
+#brzRoot .b.s{background:#fff;border:1px solid var(--bd);color:var(--v)}`;document.head.appendChild(st);}
+  let mods=[];try{const {data}=await sb.from('modele_message').select('nom,destinataire,evenement').order('nom');mods=data||[];}catch(e){}
+  const dl=d=>d==='proprietaire'?'Propriétaire':d==='interne'?'Interne':'Voyageur';
+  const modList=mods.length?mods.map(m=>`<div class="rowm"><div class="t"><span class="nm">${esc(m.nom)}</span><span class="pl ${m.destinataire==='proprietaire'?'prop':'voy'}">${dl(m.destinataire)}</span></div><div class="mt">${esc(m.evenement||'')}</div></div>`).join(''):'<div class="mt">Aucun modèle pour l\'instant.</div>';
+  const z1def={
+    conv:['Conversations voyageurs en cours (Airbnb, Booking, direct).','Ouvrir la messagerie','conv'],
+    ia:['Réglage des réponses automatiques par IA.','Configurer','ia'],
+    mod:[modList,'Gérer les modèles','mod'],
+    camp:['Campagnes de re-engagement d\'anciens voyageurs.','Ouvrir les campagnes','camp'],
+    env:['File d\'attente des messages préparés (brouillons, programmés, erreurs).','Ouvrir','env'],
+    esc:['Règles d\'escalade (alertes, avis négatifs).','Ouvrir','esc']
+  };
+  const z1tabs=[['conv','Conversations'],['ia','Réponses IA'],['mod','Modèles'],['camp','Campagnes'],['env','Gérer les envois'],['esc','Règles & escalades']];
+  const tabbar=z1tabs.map(([k,l],i)=>`<button class="${i===0?'on':''}" data-z1="${k}" onclick="_brzZ1('${k}')">${l}</button>`).join('');
+  const bodies=Object.entries(z1def).map(([k,arr],i)=>`<div data-z1b="${k}" style="${i===0?'':'display:none'}">${k==='mod'?arr[0]:`<div class="note">${arr[0]}</div>`}<div style="margin-top:9px"><button class="b s" onclick="goRub('inbox','${arr[2]}')">${arr[1]} →</button></div></div>`).join('');
+  $("#content").innerHTML=`<div id="brzRoot">
+    <div class="z"><div class="zt"><h3>📬 Boîte de réception</h3><span class="tag">général · tous biens</span></div>
+      <div class="tl">${tabbar}</div><div class="bd">${bodies}</div></div>
+    <div class="z"><div class="zt"><h3>🏠 Messages du bien</h3><span class="tag">par bien · canal · mode</span></div>
+      <div id="brzZone2" class="bd"></div></div>
+    <div class="z"><div class="zt"><h3>🧹 Ménage & entretien</h3><span class="tag">via les Tâches</span></div>
+      <div class="bd"><div class="note">Les messages au ménage/à l'entretien se règlent dans les <b>Tâches automatiques</b> (champ « Message à l'intervenant »), pour éviter les doublons.</div><div style="margin-top:9px"><button class="b s" onclick="goRub('taches','auto')">Ouvrir les Tâches automatiques →</button></div></div></div>
+  </div>`;
+  window._brzZ1=(k)=>{document.querySelectorAll('#brzRoot [data-z1]').forEach(b=>b.classList.toggle('on',b.dataset.z1===k));document.querySelectorAll('#brzRoot [data-z1b]').forEach(d=>d.style.display=d.dataset.z1b===k?'':'none');};
+  renderMessagesBien('#brzZone2');
+ }catch(e){ $("#content").innerHTML='<div class="panel"><div class="empty">Erreur : '+esc(e.message||'inconnue')+'</div></div>'; }
 }
 
 /* ---------- MESSAGES PAR BIEN (sélection de modèles par bien) ---------- */
