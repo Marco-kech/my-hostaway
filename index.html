@@ -3381,9 +3381,12 @@ async function renderMenageEquipe(){
   }catch(e){ $("#content").innerHTML=`<div class="panel"><div class="empty">Erreur : ${esc(e.message||'inconnue')}</div></div>`; return; }
   const nbBiens=id=>links.filter(l=>l.intervenant_id===id&&l.actif!==false).length;
   const base=location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'');
-  const roleLabel=t=>t==='chef_service'?'👱‍♀️ Chef de service':'🧹 Femme de ménage';
+  const roleLabel=t=>t==='chef_service'?'👱‍♀️ Chef d\'équipe':'🧹 Femme de ménage';
+  const chefs=gens.filter(g=>g.type==='chef_service');
+  const chefNom=id=>{const c=chefs.find(x=>x.id===id);return c?c.nom:null;};
   const card=g=>{
     const lien=base+'menage.html?i='+(g.acces_jeton||'');
+    const chefSel=g.type==='menage'?`<div><label class="muted" style="font-size:12px">Chef d'équipe</label><br><select data-chef="${g.id}" style="min-width:150px"><option value="">— aucune —</option>${chefs.map(c=>`<option value="${c.id}" ${g.chef_id===c.id?'selected':''}>${esc(c.nom)}</option>`).join('')}</select></div>`:'';
     return `<div class="panel" style="padding:14px;margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
         <div><b style="font-size:15px">${esc(g.nom||'—')}</b> <span class="pill ${g.type==='chef_service'?'gold':'blue'}" style="font-size:11px">${roleLabel(g.type)}</span>
@@ -3395,6 +3398,7 @@ async function renderMenageEquipe(){
       <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-top:10px">
         <div><span class="muted" style="font-size:12px">Biens attribués</span><br><b>${nbBiens(g.id)}</b> <button class="btn o sm" data-menbiens="${g.id}" style="margin-left:6px">🏠 Gérer</button></div>
         <div><label class="muted" style="font-size:12px">Gain par ménage (MAD)</label><br><input type="number" data-gain="${g.id}" value="${g.montant_menage!=null?g.montant_menage:''}" placeholder="ex. 120" style="width:120px"></div>
+        ${chefSel}
       </div>
       <div style="margin-top:10px">
         <span class="muted" style="font-size:12px">Lien personnel (son espace sur son téléphone, sans mot de passe)</span>
@@ -3409,7 +3413,7 @@ async function renderMenageEquipe(){
   $("#content").innerHTML=`<div class="phead" style="padding:4px 2px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <h3 style="margin:0">🧹 Femmes de ménage</h3><span class="sp"></span>
       <button class="btn g sm" id="meAdd">+ Ajouter une personne</button></div>
-    <p class="muted" style="font-size:12.5px;margin:0 0 12px">Fiches de l'équipe ménage : coordonnées, <b>lien personnel</b>, <b>biens attribués</b> et <b>gain par ménage</b>. Le chef de service voit tous les biens ; chaque femme de ménage ne verra que les siens.</p>
+    <p class="muted" style="font-size:12.5px;margin:0 0 12px">Fiches de l'équipe ménage : coordonnées, <b>lien personnel</b>, <b>biens attribués</b>, <b>gain par ménage</b> et <b>chef d'équipe</b>. Chaque femme de ménage est rattachée à une chef d'équipe ; la chef voit toute son équipe et leurs plannings, chaque femme de ménage ne voit que ses biens.</p>
     ${gens.length?gens.map(card).join(''):'<div class="panel"><div class="empty">Aucune femme de ménage ni chef de service pour l\'instant. Clique « + Ajouter une personne » (choisis le rôle « ménage » ou « chef_service »).</div></div>'}`;
   const addB=document.getElementById('meAdd'); if(addB)addB.onclick=()=>openForm('intervenants');
   document.querySelectorAll('[data-ed-interv]').forEach(b=>b.onclick=()=>openForm('intervenants',gens.find(x=>x.id===b.dataset.edInterv)));
@@ -3418,6 +3422,11 @@ async function renderMenageEquipe(){
     const v=inp.value===''?null:Number(inp.value);
     const {error}=await sb.from('intervenant').update({montant_menage:v}).eq('id',inp.getAttribute('data-gain'));
     if(error){toast('Erreur : '+error.message);return;} toast('Gain enregistré');
+  });
+  document.querySelectorAll('[data-chef]').forEach(sel=>sel.onchange=async()=>{
+    const v=sel.value||null;
+    const {error}=await sb.from('intervenant').update({chef_id:v}).eq('id',sel.getAttribute('data-chef'));
+    if(error){toast('Erreur : '+error.message);return;} toast('Chef d\'équipe enregistrée');
   });
   document.querySelectorAll('[data-copylien]').forEach(b=>b.onclick=()=>{const t=b.getAttribute('data-copylien');navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('Lien copié'),()=>toast('Copie impossible'));});
 }

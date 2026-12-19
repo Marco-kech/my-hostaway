@@ -189,7 +189,7 @@ function drawDay(){
   if(!it.dep.length&&!it.arr.length){h+='<div class="empty" style="padding:12px">Rien de prévu ce jour-là.</div>';}
   else{
     it.dep.forEach(s=>{const hc=hhmm(s.heure_checkout);const turn=it.arr.some(a=>a.bien_id===s.bien_id);
-      h+='<div class="di"><div class="ic">🧹</div><div><b>Ménage — '+esc(s.bien||'')+'</b><div class="semx">Départ'+(hc?' à '+hc:'')+(s.voyageur?' · '+esc(s.voyageur):'')+(turn?' · ⚡ arrivée le jour même':'')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(bienById(s.bien_id))+'<button class="mbtn" data-menage="'+s.bien_id+'">🧽 Faire le ménage</button></div></div></div>';});
+      h+='<div class="di"><div class="ic">🧹</div><div><b>Ménage — '+esc(s.bien||'')+'</b><div class="semx">Départ'+(hc?' à '+hc:'')+(s.voyageur?' · '+esc(s.voyageur):'')+(turn?' · ⚡ arrivée le jour même':'')+'</div>'+((DATA.role==='chef_service'&&s.responsable)?'<div class="semx">Responsable : '+esc(s.responsable)+'</div>':'')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(bienById(s.bien_id))+'<button class="mbtn" data-menage="'+s.bien_id+'">🧽 Faire le ménage</button></div></div></div>';});
     it.arr.forEach(s=>{const hi=hhmm(s.heure_checkin);
       h+='<div class="di"><div class="ic">🛬</div><div><b>Arrivée — '+esc(s.bien||'')+'</b><div class="semx">'+(hi?'à '+hi:'heure à confirmer')+(s.nb_personnes?' · '+s.nb_personnes+' pers.':'')+(s.voyageur?' · '+esc(s.voyageur):'')+'</div></div></div>';});
   }
@@ -225,6 +225,15 @@ function render(D){
   if(!biens.length){h+='<div class="card empty">Aucun bien ne t\'a encore été attribué. Le responsable va s\'en occuper.</div>';}
   else{h+='<div class="card">'+biens.map(b=>'<div class="bienc"><b>'+esc(b.nom)+'</b>'+(b.adresse?'<div class="adr">'+esc(b.adresse)+'</div>':'')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(b)+'<button class="mbtn" data-menage="'+b.id+'">🧽 Faire le ménage</button></div></div>').join('')+'</div>';}
 
+  // Équipe (chef) ou rattachement (femme de ménage)
+  if(D.role==='chef_service'){
+    const eq=D.equipe||[];
+    h+='<h2>👥 Mon équipe ('+eq.length+')</h2>';
+    h+='<div class="card">'+(eq.length?eq.map((m,idx)=>'<div style="padding:7px 0'+(idx<eq.length-1?';border-bottom:1px solid var(--bd)':'')+'">🧹 '+esc(m.nom)+'</div>').join(''):'<div class="empty" style="padding:12px">Aucune femme de ménage rattachée pour l\'instant.</div>')+'</div>';
+  } else if(D.chef){
+    h+='<div class="card" style="padding:10px 12px"><span class="semx">Chef d\'équipe : <b>'+esc(D.chef)+'</b></span></div>';
+  }
+
   // Ménages à venir (par départ)
   const aVenir=departs.filter(s=>{const d=dparse(s.depart);return d>=new Date(today.getFullYear(),today.getMonth(),today.getDate()-1);})
                       .sort((a,b)=>String(a.depart).localeCompare(String(b.depart)));
@@ -239,6 +248,7 @@ function render(D){
         +'<div class="row">'
         +'<div class="pz"><div class="lbl">Check-out</div><div class="val">'+(hc||'à confirmer')+'</div></div>'
         +(s.voyageur?'<div class="pz"><div class="lbl">Voyageur sortant</div><div class="val">'+esc(s.voyageur)+'</div></div>':'')
+        +((D.role==='chef_service'&&s.responsable)?'<div class="pz"><div class="lbl">Responsable</div><div class="val">'+esc(s.responsable)+'</div></div>':'')
         +'</div>'
         +(turnover?'<div class="badge">⚡ Arrivée le jour même — ménage à faire entre les deux</div>':'<div class="badge ok">Pas d\'arrivée le jour même</div>')
         +'</div>';
