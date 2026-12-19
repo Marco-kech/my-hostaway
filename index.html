@@ -1388,7 +1388,8 @@ const RUBRIQUES=[
   {k:"users",label:"Utilisateurs & groupes",icon:"☺",subs:[
     ["u","Utilisateurs",{userslist:1}],
     ["g","Groupes & droits",{groupes:1}],
-    ["inter","Intervenants",{m:"intervenants"}]]},
+    ["inter","Intervenants",{m:"intervenants"}],
+    ["meneq","Femmes de ménage",{menageequipe:1}]]},
   {k:"site",label:"Moteur de réservation",icon:"◫",subs:[
     ["design","Design",{sitedesign:1}],
     ["ann","Annonces publiées",{siteannonces:1}],
@@ -2131,6 +2132,7 @@ function goRub(rk,sk){
   if(t.kanban){$("#topAdd").hidden=false;$("#topAdd").textContent="+ Nouvelle tâche";$("#topAdd").onclick=()=>openForm('taches');return renderTaches();}
   if(t.agendataches)return renderAgendaTaches();
   if(t.autotaches)return renderTachesAuto();
+  if(t.menageequipe)return renderMenageEquipe();
   if(t.tachesarch)return renderTachesArch();
   if(t.iaconfig)return renderIaConfig();
   if(t.beds24cfg)return renderBeds24Config();
@@ -3365,6 +3367,58 @@ function jaReadValues(divId,fieldKey){
   });
 }
 
+async function renderMenageEquipe(){
+  $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  let gens=[],links=[];
+  try{
+    const [ri,rl]=await Promise.all([
+      sb.from('intervenant').select('*').eq('tenant_id',state.tenant.id).in('type',['menage','chef_service']).order('type').order('nom'),
+      sb.from('menage_bien').select('intervenant_id,bien_id,actif').eq('tenant_id',state.tenant.id)
+    ]);
+    gens=ri.data||[]; links=rl.data||[];
+  }catch(e){ $("#content").innerHTML=`<div class="panel"><div class="empty">Erreur : ${esc(e.message||'inconnue')}</div></div>`; return; }
+  const nbBiens=id=>links.filter(l=>l.intervenant_id===id&&l.actif!==false).length;
+  const base=location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'');
+  const roleLabel=t=>t==='chef_service'?'👱‍♀️ Chef de service':'🧹 Femme de ménage';
+  const card=g=>{
+    const lien=base+'menage.html?i='+(g.acces_jeton||'');
+    return `<div class="panel" style="padding:14px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div><b style="font-size:15px">${esc(g.nom||'—')}</b> <span class="pill ${g.type==='chef_service'?'gold':'blue'}" style="font-size:11px">${roleLabel(g.type)}</span>
+          ${g.actif===false?'<span class="pill gray" style="font-size:11px">inactif</span>':''}
+          <div class="muted" style="font-size:12.5px;margin-top:4px">${g.tel?('📞 '+esc(g.tel)+'  '):''}${g.whatsapp?('🟢 '+esc(g.whatsapp)+'  '):''}${g.email?('✉ '+esc(g.email)):''}</div>
+        </div>
+        <button class="btn o sm" data-ed-interv="${g.id}">✏️ Fiche</button>
+      </div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-top:10px">
+        <div><span class="muted" style="font-size:12px">Biens attribués</span><br><b>${nbBiens(g.id)}</b> <button class="btn o sm" data-menbiens="${g.id}" style="margin-left:6px">🏠 Gérer</button></div>
+        <div><label class="muted" style="font-size:12px">Gain par ménage (MAD)</label><br><input type="number" data-gain="${g.id}" value="${g.montant_menage!=null?g.montant_menage:''}" placeholder="ex. 120" style="width:120px"></div>
+      </div>
+      <div style="margin-top:10px">
+        <span class="muted" style="font-size:12px">Lien personnel (son espace sur son téléphone, sans mot de passe)</span>
+        <div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap">
+          <input type="text" readonly value="${esc(lien)}" style="flex:1;min-width:220px;font-size:12px" data-lien="${g.id}">
+          <button class="btn o sm" data-copylien="${esc(lien)}">📋 Copier</button>
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-top:3px">L'espace qu'ouvre ce lien (planning, photos, signalements) arrive à l'étape suivante.</div>
+      </div>
+    </div>`;
+  };
+  $("#content").innerHTML=`<div class="phead" style="padding:4px 2px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <h3 style="margin:0">🧹 Femmes de ménage</h3><span class="sp"></span>
+      <button class="btn g sm" id="meAdd">+ Ajouter une personne</button></div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 12px">Fiches de l'équipe ménage : coordonnées, <b>lien personnel</b>, <b>biens attribués</b> et <b>gain par ménage</b>. Le chef de service voit tous les biens ; chaque femme de ménage ne verra que les siens.</p>
+    ${gens.length?gens.map(card).join(''):'<div class="panel"><div class="empty">Aucune femme de ménage ni chef de service pour l\'instant. Clique « + Ajouter une personne » (choisis le rôle « ménage » ou « chef_service »).</div></div>'}`;
+  const addB=document.getElementById('meAdd'); if(addB)addB.onclick=()=>openForm('intervenants');
+  document.querySelectorAll('[data-ed-interv]').forEach(b=>b.onclick=()=>openForm('intervenants',gens.find(x=>x.id===b.dataset.edInterv)));
+  document.querySelectorAll('[data-menbiens]').forEach(b=>b.onclick=()=>ouvrirAffectationMenage(b.dataset.menbiens));
+  document.querySelectorAll('[data-gain]').forEach(inp=>inp.onchange=async()=>{
+    const v=inp.value===''?null:Number(inp.value);
+    const {error}=await sb.from('intervenant').update({montant_menage:v}).eq('id',inp.getAttribute('data-gain'));
+    if(error){toast('Erreur : '+error.message);return;} toast('Gain enregistré');
+  });
+  document.querySelectorAll('[data-copylien]').forEach(b=>b.onclick=()=>{const t=b.getAttribute('data-copylien');navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('Lien copié'),()=>toast('Copie impossible'));});
+}
 async function ouvrirAffectationMenage(intervenantId){
   const interv=(state.cache&&state.cache.intervenants||[]).find(x=>x.id===intervenantId);
   const nom=interv?interv.nom:'cette personne';
