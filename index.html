@@ -3132,7 +3132,7 @@ function paintList(k){
       ${(m.table==='message'&&(r.canal==='email'||r.canal==='whatsapp'))?`<button class="btn g sm" data-send="${r.id}">${r.canal==='whatsapp'?'📱 Envoyer':'Envoyer'}</button>`:''}
       ${m.table==='reservation'?`${(r.statut==='demande'||r.statut==='en_attente')?`<button class="btn g sm resa-accept" data-accept="${r.id}" title="Valider la réservation">✅ Accepter</button><button class="btn d sm resa-refuse" data-refuse="${r.id}" title="Refuser la demande">❌ Refuser</button>`:`${r.statut==='confirmee'?`<span class="pill green" style="font-size:11px">✅ Confirmée</span>`:''}`}<button class="btn o sm" data-voir="${r.id}" title="Fiche complète">👁</button><button class="btn o sm" data-contrat="${r.id}" title="Contrat PDF">📄</button>`:''}
       ${m.table==='voyageur'?`<button class="btn o sm" data-voirvoy="${r.id}" title="Fiche voyageur">👁</button>`:''}
-      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">🌐 Beds24${(r.parametres&&r.parametres.beds24_verif)?(r.parametres.beds24_verif.ok?' 🟢':' 🔴'):''}</button>`:''}
+      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">1 · 🌐 Beds24${(r.parametres&&r.parametres.beds24_verif)?(r.parametres.beds24_verif.ok?' 🟢':' 🔴'):''}</button><button class="btn sm" data-otafin="${r.id}" title="Finaliser les plateformes : photos, réglages manuels, envoi du contenu (actif quand Beds24 est au vert)" style="background:${(r.parametres&&r.parametres.beds24_verif&&r.parametres.beds24_verif.ok)?'#C9A227':'#d9d9d9'};color:#14352A;border-color:transparent">2 · 🚀 Plateformes</button>${otaCochesHtml(r)}`:''}
       ${m.table==='partenaire'?`<button class="btn o sm" data-voirpart="${r.id}" title="Fiche partenaire">👁</button>`:''}
       ${m.table==='proprietaire'?`<button class="btn o sm" data-voirprop="${r.id}" title="Fiche propriétaire">👁</button>`:''}
       ${(m.table==='intervenant'&&(r.type==='menage'||r.type==='chef_service'))?`<button class="btn o sm" data-menbiens="${r.id}" title="Biens attribués à cette personne">🏠 Biens</button>`:''}
@@ -3192,6 +3192,7 @@ function paintList(k){
   document.querySelectorAll("[data-voirvoy]").forEach(b=>b.onclick=()=>ficheVoyageur(b.dataset.voirvoy));
   document.querySelectorAll("[data-voirbien]").forEach(b=>b.onclick=()=>ficheBien(b.dataset.voirbien));
   document.querySelectorAll("[data-b24maj]").forEach(b=>b.onclick=()=>onBeds24Maj(b.dataset.b24maj));
+  document.querySelectorAll("[data-otafin]").forEach(b=>b.onclick=()=>onPlateformes(b.dataset.otafin));
   document.querySelectorAll("[data-voirpart]").forEach(b=>b.onclick=()=>fichePartenaire(b.dataset.voirpart));
   document.querySelectorAll("[data-voirprop]").forEach(b=>b.onclick=()=>ficheProprietaire(b.dataset.voirprop));
   document.querySelectorAll("[data-menbiens]").forEach(b=>b.onclick=()=>ouvrirAffectationMenage(b.dataset.menbiens));
@@ -3975,35 +3976,85 @@ async function onBeds24Maj(bienId){
       <div class="f"><button class="btn o" onclick="fermer()">Fermer</button></div>`);
     return;
   }
-  toast('🟢 Beds24 chargé et vérifié');
+  toast('🟢 Beds24 chargé et vérifié — tu peux lancer « 🚀 Plateformes »');
+  const interdits=scanAirbnbInterdits(b);
+  if(interdits.length){
+    ouvrir(`<div class="h"><h3>🟢 Beds24 chargé — ${esc(b.nom)}</h3><button class="x" onclick="fermer()">×</button></div>
+      <div class="b"><div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">Contenu envoyé, prix du calendrier tarifaire relus dans Beds24 (${V.prix} DH, ${V.jours_ok}/${V.jours} jours).</div>
+      <div class="callout" style="border-left:3px solid #c0392b;background:#fdecea;padding:8px 12px;font-size:12.5px;line-height:1.6"><b>⚠️ Attention plateformes</b> — Airbnb/Booking refusent les liens et coordonnées dans les textes. À retirer avant de finaliser :<ul style="margin:6px 0 0 16px;padding:0">`+interdits.map(i=>`<li><b>${esc(i.champ)}</b> : ${esc(i.type)} (« ${esc(i.extrait)} »)</li>`).join('')+`</ul></div></div>
+      <div class="f"><button class="btn o" onclick="fermer()">Fermer</button></div>`);
+  }
+}
+
+/* ---------- ÉTAPE 2 : « 🚀 Plateformes » — ce que Beds24 ne fait pas tout seul (skill Claude finaliser-ota-beds24-dpm) ----------
+   Beds24 pousse seul prix et dispos vers les plateformes. Le skill, lui, travaille uniquement dans Beds24 (navigateur) :
+   photos, réglages manuels, envoi du contenu vers chaque plateforme. Il ne touche jamais aux prix ni aux dispos. */
+const OTA_COCHES=[['beds24','B24','Beds24'],['booking','Bk','Booking'],['airbnb','Ab','Airbnb'],['vrbo','Vr','VRBO'],['site','Site','Site internet']];
+function otaCochesHtml(r){
+  const P=(r&&r.parametres)||{}; const E=P.ota_etat||{};
+  const etat={beds24:P.beds24_verif?{etat:P.beds24_verif.ok?'ok':'echec',detail:(P.beds24_verif.erreurs||[]).join(' ; ')}:null,
+    booking:E.booking,airbnb:E.airbnb,vrbo:E.vrbo,site:{etat:r.afficher_site?'ok':'a_ouvrir',detail:r.afficher_site?'Publié sur le site':'Pas publié sur le site (Moteur de réservation › Annonces publiées)'}};
+  return '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle">'+OTA_COCHES.map(([k,ab,nom])=>{
+    const e=etat[k]; const st=e&&e.etat; const col=st==='ok'?'#2a7d2a':(st==='a_ouvrir'?'#e67e22':(st==='echec'?'#c0392b':'#b8bcc2'));
+    const lib=st==='ok'?'fait et vérifié':(st==='a_ouvrir'?'à ouvrir':(st==='echec'?'échec':'pas encore fait'));
+    return `<span title="${esc(nom+' : '+lib+((e&&e.detail)?' — '+e.detail:''))}" style="font-size:9px;font-weight:700;color:#fff;background:${col};border-radius:8px;padding:1px 5px;line-height:14px">${ab}${st==='ok'?' ✓':''}</span>`;}).join('')+'</span>';
+}
+/* Appelée par le skill (console de la page My Hostaway) pour poser les coches après vérification :
+   dpmPoserCoches('<id du bien>', {booking:{etat:'ok',detail:'…'}, airbnb:{etat:'a_ouvrir',detail:'…'}, vrbo:{etat:'echec',detail:'…'}}) */
+window.dpmPoserCoches=async function(bienId,obj){
+  const {data:b,error}=await sb.from('bien').select('parametres').eq('id',bienId).single();
+  if(error||!b) return {ok:false,error:(error&&error.message)||'bien introuvable'};
+  const P={...(b.parametres||{})}; const E={...(P.ota_etat||{})}; const le=new Date().toISOString();
+  ['booking','airbnb','vrbo'].forEach(k=>{ const v=obj&&obj[k]; if(!v)return; const etat=['ok','a_ouvrir','echec'].indexOf(v.etat)>=0?v.etat:'echec'; E[k]={etat,detail:String(v.detail||'').slice(0,300),le}; });
+  P.ota_etat=E;
+  const up=await sb.from('bien').update({parametres:P}).eq('id',bienId);
+  if(up.error) return {ok:false,error:up.error.message};
+  invalidate('bien'); try{ goRub(state.rub,state.sub); }catch(e){}
+  return {ok:true,ota_etat:E};
+};
+async function onPlateformes(bienId){
+  const {data:b}=await sb.from('bien').select('*').eq('id',bienId).single();
+  if(!b) return;
+  const P=b.parametres||{}; const V=P.beds24_verif;
+  if(!V||!V.ok){ toast('🔴 Lance d\'abord « 🌐 Beds24 » : l\'étape plateformes n\'est ouverte que si Beds24 est au vert.'); return; }
   const propId=P.beds24_prop_id, roomId=P.beds24_room_id;
   const {data:photos}=await sb.from('bien_photo').select('url,pousser,ordre').eq('bien_id',bienId).order('ordre',{ascending:true});
   const retenues=(photos||[]).filter(p=>p.pousser!==false);
-  const interdits=scanAirbnbInterdits(b);
-  const warnHtml=interdits.length?`<div class="callout" style="border-left:3px solid #c0392b;background:#fdecea;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px"><b>⚠️ Attention OTA</b> — Airbnb/Booking refusent les liens et coordonnées dans les textes. À retirer avant publication :<ul style="margin:6px 0 0 16px;padding:0">`+interdits.map(i=>`<li><b>${esc(i.champ)}</b> : ${esc(i.type)} (« ${esc(i.extrait)} »)</li>`).join('')+`</ul></div>`:'';
   const lignes=[];
+  if(b.nb_sdb) lignes.push('- Salles de bain : '+b.nb_sdb);
   const aj=Array.isArray(P.arrivees_jours)?P.arrivees_jours:[]; if(aj.length&&aj.length<7)lignes.push("- Jours d'arrivée autorisés : "+aj.join(', '));
   const dj=Array.isArray(P.departs_jours)?P.departs_jours:[]; if(dj.length&&dj.length<7)lignes.push('- Jours de départ autorisés : '+dj.join(', '));
   const mc=P.majoration_canaux||{}; ['airbnb','booking','vrbo'].forEach(c=>{if(mc[c])lignes.push('- Majoration '+c+' : '+mc[c]+' %');});
-  if(!retenues.length && !lignes.length && !interdits.length){ toast('✅ Beds24 à jour. Aucune photo ni réglage manuel à poser.'); return; }
-  let n=0; const parts=[`Claude, finalise la mise à jour Beds24 pour le bien « ${b.nom} »${propId?' (propriété '+propId+(roomId?', chambre '+roomId:'')+')':''}. Le contenu (texte, prix, équipements, lits) vient d'être poussé par l'app.`];
-  if(retenues.length){ n++; parts.push(`\n${n}) Charge les photos retenues dans la GALERIE PRINCIPALE Beds24 (Moteur de réservation › Images) et donne-leur une POSITION 1, 2, 3… dans cet ordre — surtout PAS « Images externes » (en « non utilisé » / externe elles ne partent pas vers les OTA). skill photos-beds24-dpm :\n`+retenues.map((p,i)=>'position '+(i+1)+' : '+p.url).join('\n')); }
-  if(lignes.length){ n++; parts.push(`\n${n}) Règle dans l'interface Beds24 (skill regler-beds24-ui-dpm) :\n`+lignes.join('\n')); }
-  const msg=parts.join('\n');
-  ouvrir(`<div class="h"><h3>🌐 Mise à jour Beds24 — ${esc(b.nom)}</h3><button class="x" onclick="fermer()">×</button></div>
+  const build=()=>{
+    const cP=document.getElementById('plPhotos'), cR=document.getElementById('plRegl'), cC=document.getElementById('plCont');
+    const parts=[`Claude, finalise les plateformes pour le bien « ${b.nom} » (My Hostaway id ${b.id} · Beds24 propriété ${propId||'?'}, chambre ${roomId||'?'}) avec le skill finaliser-ota-beds24-dpm. Beds24 est au vert (prix et dispos déjà partis) : ne touche ni aux prix ni aux dispos.`];
+    let n=0;
+    if(cP&&cP.checked&&retenues.length){ n++; parts.push(`\n${n}) PHOTOS — mets ces ${retenues.length} photos dans Beds24, dans cet ordre exact, en remplaçant la liste existante :\n`+retenues.map((p,i)=>'position '+(i+1)+' : '+p.url).join('\n')); }
+    if(cR&&cR.checked&&lignes.length){ n++; parts.push(`\n${n}) RÉGLAGES MANUELS à poser dans Beds24 :\n`+lignes.join('\n')); }
+    if(cC&&cC.checked){ n++; parts.push(`\n${n}) ENVOI DU CONTENU vers chaque plateforme reliée (Airbnb, Booking, VRBO), puis vérification et coches dans My Hostaway.`); }
+    if(!n) parts.push('\n(Rien de coché.)');
+    document.getElementById('plMsg').value=parts.join('\n');
+  };
+  ouvrir(`<div class="h"><h3>🚀 Plateformes — ${esc(b.nom)}</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b">
-      <div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">🟢 Beds24 chargé et vérifié : contenu envoyé, prix du calendrier tarifaire relus dans Beds24 (${V.prix} DH, ${V.jours_ok}/${V.jours} jours).</div>
-      ${warnHtml}
-      <div class="callout" style="border-left:3px solid #C9A227;background:#fffdf5;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px">Il reste ${retenues.length?'les photos':''}${retenues.length&&lignes.length?' et ':''}${lignes.length?'les réglages manuels':''}, qui passent par le navigateur. Clique <b>« Ouvrir Claude + copier »</b>, Claude les pose dans Beds24 (ta session).</div>
-      <textarea id="bmMsg" rows="9" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()">${esc(msg)}</textarea>
+      <div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">🟢 Beds24 est au vert : prix et dispos partent tout seuls vers les plateformes. Cette étape complète ce que Beds24 ne fait pas seul.</div>
+      <div style="font-size:13px;line-height:2;margin:0 0 8px">
+        <label style="display:block"><input type="checkbox" id="plPhotos" ${retenues.length?'checked':'disabled'} style="width:auto"> Photos (${retenues.length} retenue·s)</label>
+        <label style="display:block"><input type="checkbox" id="plRegl" ${lignes.length?'checked':'disabled'} style="width:auto"> Réglages manuels (${lignes.length||'aucun'})</label>
+        <label style="display:block"><input type="checkbox" id="plCont" checked style="width:auto"> Envoi du contenu vers Airbnb, Booking, VRBO + vérification</label>
+      </div>
+      <textarea id="plMsg" rows="9" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()"></textarea>
+      <div class="muted" style="font-size:11px;margin-top:6px">Clique « Ouvrir Claude + copier », colle et valide. Garde ta session Beds24 et My Hostaway ouvertes : Claude pose les coches ici à la fin.</div>
     </div>
     <div class="f"><button class="btn o" onclick="fermer()">Fermer</button>
-      <button class="btn o" id="bmCopy">📋 Copier</button>
-      <button class="btn" id="bmSend">🚀 Ouvrir Claude + copier</button></div>`);
-  const _cp=async()=>{const t=document.getElementById('bmMsg');try{await navigator.clipboard.writeText(t.value);return true;}catch(e){t.select();try{document.execCommand&&document.execCommand('copy');}catch(_){}return false;}};
-  const bc=document.getElementById('bmCopy'); if(bc)bc.onclick=async()=>{const ok=await _cp();toast(ok?'Message copié — colle-le à Claude':'Message sélectionné — Cmd/Ctrl+C');};
-  const bs=document.getElementById('bmSend'); if(bs)bs.onclick=()=>{
-    const t=document.getElementById('bmMsg').value;
+      <button class="btn o" id="plCopy">📋 Copier</button>
+      <button class="btn" id="plSend">🚀 Ouvrir Claude + copier</button></div>`);
+  ['plPhotos','plRegl','plCont'].forEach(id=>{const e=document.getElementById(id); if(e)e.onchange=build;});
+  build();
+  const _cp=async()=>{const t=document.getElementById('plMsg');try{await navigator.clipboard.writeText(t.value);return true;}catch(e){t.select();try{document.execCommand&&document.execCommand('copy');}catch(_){}return false;}};
+  document.getElementById('plCopy').onclick=async()=>{const ok=await _cp();toast(ok?'Message copié — colle-le à Claude':'Message sélectionné — Cmd/Ctrl+C');};
+  document.getElementById('plSend').onclick=()=>{
+    const t=document.getElementById('plMsg').value;
     try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t); }catch(e){}
     const enc=encodeURIComponent(t);
     window.open(enc.length<=6000?('https://claude.ai/new?q='+enc):'https://claude.ai/new','_blank','noopener');
