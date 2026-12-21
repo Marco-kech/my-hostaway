@@ -5696,8 +5696,9 @@ async function pushPrixDynamiquesAll(logFn){
    et prix last-minute proposé (calcDynPrice). Affichage ; l'édition/poussée par jour arrive ensuite. */
 function _tdbExpandCal(calArr){
   const m={};
-  (calArr||[]).forEach(e=>{ if(!e||!e.from)return; const d0=new Date(e.from+'T00:00:00'); const d1=new Date((e.to||e.from)+'T00:00:00');
-    for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){ m[d.toISOString().slice(0,10)]= (e.price1!=null?e.price1:e.price); } });
+  /* Dates traitées en UTC : en heure locale (Paris, UTC+1) toISOString décalait chaque plage d'un jour en arrière. */
+  (calArr||[]).forEach(e=>{ if(!e||!e.from)return; const d0=new Date(e.from+'T00:00:00Z'); const d1=new Date((e.to||e.from)+'T00:00:00Z');
+    for(let d=new Date(d0); d<=d1; d.setUTCDate(d.getUTCDate()+1)){ m[d.toISOString().slice(0,10)]= (e.price1!=null?e.price1:e.price); } });
   return m;
 }
 async function _tdbLireOTA(externe_id){
