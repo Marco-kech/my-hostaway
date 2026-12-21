@@ -791,11 +791,13 @@ async function route(session){
   state.user=session.user; await boot();
 }
 async function boot(){
-  const {data:membres,error}=await sb.from("membre").select("tenant_id,role").eq("user_id",state.user.id).eq("statut","actif").limit(1);
+  const {data:membres,error}=await sb.from("membre").select("id,tenant_id,role,rubriques_visibles").eq("user_id",state.user.id).eq("statut","actif").limit(1);
   if(error){ show("auth"); toast("Erreur: "+error.message); return; }
   if(!membres||!membres.length){ show("onboard"); return; }
   const {data:ten}=await sb.from("tenant").select("*").eq("id",membres[0].tenant_id).single();
   state.tenant=ten; state.role=membres[0].role;
+  state.moi={id:membres[0].id,role:membres[0].role,rubriques_visibles:membres[0].rubriques_visibles};
+  try{ const {data:dr}=await sb.from('droit_acces').select('bien_id,module,creer,lire,modifier,supprimer').eq('tenant_id',ten.id).eq('membre_id',membres[0].id).eq('actif',true); state.mesDroits=dr||[]; }catch(e){ state.mesDroits=[]; }
   $("#tenantName").textContent=ten?ten.nom:"—";
   $("#userEmail").textContent=state.user.email;
   show("app"); buildNav(); goRub(state.rub||"apercu"); lancerDepensesAuto().then(lancerRelevesAuto).then(majPropreteAuto).then(chargerNotifs).then(initTemplatesMsg).then(initDevises);
@@ -1419,7 +1421,7 @@ const RUBRIQUES=[
 
 /* ---------- NAV ---------- */
 function buildNav(){
-  const html=RUBRIQUES.map(r=>`<button data-rk="${r.k}" class="${r.k===state.rub?'on':''}"><span class="ic">${r.icon}</span>${r.label}</button>`).join("");
+  const html=RUBRIQUES.filter(rubVisible).map(r=>`<button data-rk="${r.k}" class="${r.k===state.rub?'on':''}"><span class="ic">${r.icon}</span>${r.label}</button>`).join("");
   $("#nav").innerHTML=html; $("#mobnav").innerHTML=html;
   document.querySelectorAll("[data-rk]").forEach(b=>b.addEventListener("click",()=>goRub(b.dataset.rk)));
 }
@@ -10803,6 +10805,14 @@ function checklistDel(id){
 
 /* ---------- GROUPES / DROITS ---------- */
 const DA_MODULES=[["biens","Biens / Annonces"],["reservations","Réservations"],["calendrier","Calendrier"],["finances","Finances"],["taches","Tâches"],["messagerie","Messagerie"],["prestations","Prestations"],["paiements","Paiements"],["rapports","Rapports"],["parametres","Paramètres"]];
+/* === Application des droits par bien (droit_acces) === */
+const ROLES_ADMIN=["proprietaire_compte","administrateur","gestionnaire"];
+const RUB_MODULE={calendrier:"calendrier",inbox:"messagerie",resa:"reservations",annonces:"biens",taches:"taches",avis:"reservations",rapports:"rapports",depenses:"finances",paiements:"paiements",releves:"finances",qualite:"biens",tarif:"finances",gcanaux:"parametres",partenaires:"prestations",conciergerie:"prestations",voyageurs:"reservations",branch:"parametres",users:"parametres",site:"parametres",params:"parametres"};
+/* Rôle « limité » = ni admin ni gestionnaire. Les admins ne sont JAMAIS filtrés (sécurité anti-verrouillage). */
+function roleLimite(){ return !!(state.moi && !ROLES_ADMIN.includes(state.moi.role)); }
+function peutModule(mod,action){ if(!roleLimite())return true; return (state.mesDroits||[]).some(d=>d.module===mod && d[action||"lire"]); }
+function biensAutorises(mod){ if(!roleLimite())return null; return new Set((state.mesDroits||[]).filter(d=>(!mod||d.module===mod)&&d.lire).map(d=>d.bien_id)); }
+function rubVisible(r){ if(!roleLimite())return true; if(r.k==="apercu")return true; const mod=RUB_MODULE[r.k]; return mod?peutModule(mod,"lire"):false; }
 async function renderGroupes(){
   const areas=["Annonces","Réservations","Calendrier","Finances","Tâches","Messagerie","Utilisateurs"];
   const C="Complet",L="Lecture",N="—";
