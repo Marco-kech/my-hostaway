@@ -11227,6 +11227,9 @@ async function renderCalTarif(){
   const sel=state.calTarifBien||"";
   const biens=state.opts.bien||[];
   const {data:tarifs}=await sb.from("tarif").select("*").order("debut");
+  /* Grille de coefficients par typologie (base 100) — même source que l'envoi dynamique vers les OTA */
+  const cjRows=await fetchAllCoefJour("typologie,date,coef");
+  const cjMap={}; (cjRows||[]).forEach(r=>{(cjMap[r.typologie]=cjMap[r.typologie]||{})[r.date]=Number(r.coef);});
   const biOpts=biens.map(b=>`<option value="${b.id}" ${b.id===sel?"selected":""}>${esc(b.nom)}</option>`).join("");
   const now=new Date();const months=[];
   for(let i=0;i<6;i++){const d=new Date(now.getFullYear(),now.getMonth()+i,1);months.push(d);}
@@ -11236,26 +11239,44 @@ async function renderCalTarif(){
     const jours=new Date(y,mo+1,0).getDate();
     const first=m.getDay()||7; // 1=Lun
     const tarifsBien=(tarifs||[]).filter(t=>t.bien_id===bid);
+    const bien=biens.find(b=>b.id===bid);
+    const base=bien?Number(bien.prix_nuit_base||0):0;
+    const typo=(bien&&bien.parametres&&bien.parametres.typologie_tarifaire)||"";
+    const grille=typo?cjMap[typo]:null;   /* grille de coefficients de cette typologie, ou null */
     let cells='';
     for(let d=1;d<first;d++)cells+='<span></span>';
     for(let d=1;d<=jours;d++){
       const iso=`${y}-${String(mo+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
       const t=tarifsBien.find(t=>t.debut<=iso&&t.fin>=iso);
-      const prix=t?Number(t.prix_nuit):null;
-      const bien=biens.find(b=>b.id===bid);
-      const base=bien?Number(bien.prix_nuit_base||0):0;
-      const bg=t?'background:rgba(201,162,39,.2)':'';
-      const title=t?`${t.nom}: ${prix} MAD/nuit`:(base?`Tarif de base: ${base} MAD/nuit`:'Pas de tarif');
-      cells+=`<span style="font-size:10px;${bg}" title="${esc(title)}"><b>${d}</b>${prix?`<br><span style="font-size:9px;color:var(--gold)">${prix}</span>`:''}</span>`;
+      /* Priorité : tarif saisonnier saisi à la main > grille par typologie > prix de base */
+      let prix=null,src=null,coefTxt='';
+      if(t){prix=Number(t.prix_nuit);src='tarif';}
+      else if(grille&&grille[iso]!=null&&base){const cf=grille[iso];prix=Math.round(base*cf/100);src='grille';coefTxt=' · coef '+cf;}
+      else if(base){prix=base;src='base';}
+      const bg=src==='tarif'?'background:rgba(201,162,39,.2)':(src==='grille'?'background:rgba(42,93,176,.14)':'');
+      const col=src==='tarif'?'var(--gold)':(src==='grille'?'#2a5db0':'#888');
+      const title=src==='tarif'?`${t.nom} : ${prix} MAD/nuit`:(src==='grille'?`Saison${coefTxt} : ${prix} MAD/nuit`:(base?`Tarif de base : ${base} MAD/nuit`:'Pas de tarif'));
+      cells+=`<span style="font-size:10px;${bg}" title="${esc(title)}"><b>${d}</b>${prix!=null?`<br><span style="font-size:9px;color:${col}">${prix}</span>`:''}</span>`;
     }
     return `<div class="calm"><div class="mo"><h4>${MOISFR[mo]} ${y}</h4><div class="mini">${['L','M','M','J','V','S','D'].map(d=>'<span style="font-weight:700">'+d+'</span>').join('')}${cells}</div></div></div>`;
   }
   const bid=sel;
+  const TYPO_LABELS={riad_entier:"Riad loué en entier",villa_marrakech:"Villa piscine dans Marrakech",villa_hors_marrakech:"Villa piscine hors Marrakech",maison_hotes_hotel:"Maison d'hôtes / hôtel",appartement:"Appartement"};
+  let statut='';
+  if(bid){
+    const b=biens.find(x=>x.id===bid);
+    const typo=(b&&b.parametres&&b.parametres.typologie_tarifaire)||"";
+    const base=b?Number(b.prix_nuit_base||0):0;
+    const nGrille=typo&&cjMap[typo]?Object.keys(cjMap[typo]).length:0;
+    if(!typo) statut=`<div class="phnote" style="margin-bottom:12px;background:#f6eccf;border-left:4px solid #C9A227">Ce bien n'a pas de <b>typologie tarifaire</b> renseignée (fiche du bien, onglet « Tarifs & conditions »). Le calendrier reste au prix de base. Renseignez-la pour appliquer automatiquement la grille de coefficients par typologie.</div>`;
+    else if(!nGrille) statut=`<div class="phnote" style="margin-bottom:12px;background:#f6eccf;border-left:4px solid #C9A227">Typologie « ${esc(TYPO_LABELS[typo]||typo)} » : <b>aucune grille chargée</b> pour cette typologie. Importez le fichier annuel dans Tarification → « Grille de coefficients ».</div>`;
+    else statut=`<div class="phnote" style="margin-bottom:12px;background:#eaf1fb;border-left:4px solid #2a5db0">Typologie « ${esc(TYPO_LABELS[typo]||typo)} » — grille appliquée (${nGrille} jours chargés)${base?`, prix de base ${base} MAD`:''}. Chaque jour = prix de base × coefficient du jour ÷ 100.</div>`;
+  }
   const calendriers=bid?months.map(m=>calMois(m,bid)).join(''):'<p class="muted" style="padding:16px">Sélectionnez un bien pour afficher le calendrier tarifaire.</p>';
   $("#content").innerHTML=`<div style="display:flex;gap:12px;align-items:center;margin-bottom:16px">
     <select id="ctBien" style="min-width:200px"><option value="">— Choisir un bien —</option>${biOpts}</select>
-    <span class="muted">Les zones dorées correspondent à un tarif saisonnier. Sinon c'est le tarif de base du bien.</span>
-  </div>${calendriers}`;
+    <span class="muted"><span style="color:var(--gold)">●</span> tarif saisonnier manuel · <span style="color:#2a5db0">●</span> grille par typologie (saison) · <span style="color:#888">●</span> prix de base</span>
+  </div>${statut}${calendriers}`;
   $("#ctBien").onchange=e=>{state.calTarifBien=e.target.value;renderCalTarif();};
 }
 
