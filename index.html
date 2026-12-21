@@ -1393,8 +1393,7 @@ const RUBRIQUES=[
     ["market","Marketplace",{marketplace:1}]]},
   {k:"users",label:"Utilisateurs & groupes",icon:"☺",subs:[
     ["u","Utilisateurs",{userslist:1}],
-    ["g","Groupes & droits",{groupes:1}],
-    ["parbien","Droits par bien",{droitsbien:1}]]},
+    ["g","Groupes & droits",{groupes:1}]]},
   {k:"site",label:"Moteur de réservation",icon:"◫",subs:[
     ["design","Design",{sitedesign:1}],
     ["ann","Annonces publiées",{siteannonces:1}],
@@ -10832,19 +10831,11 @@ async function renderGroupes(){
   };
   const cell=v=>{ if(v===C)return '<span class="pill green">Complet</span>'; if(v===L)return '<span class="pill blue">Lecture</span>'; if(v===N)return '<span class="muted">—</span>'; return '<span class="pill gold">'+esc(v)+'</span>'; };
   const rows=Object.keys(M).map(r=>`<tr><td style="font-weight:700;white-space:nowrap">${esc(ROLE_LABELS[r]||r)}</td>${M[r].map(v=>`<td style="text-align:center">${cell(v)}</td>`).join("")}</tr>`).join("");
-  let membres=[]; try{ const {data}=await sb.from('membre').select('id,nom,email,role,statut,titre').eq('tenant_id',state.tenant.id).order('nom'); membres=data||[]; }catch(e){}
-  state.cache=state.cache||{}; state.cache.membres_da=membres;
-  const daRows=membres.map(m=>`<tr><td><b>${esc(m.nom||m.email||'—')}</b>${m.titre?'<br><span class="muted" style="font-size:11px">'+esc(m.titre)+'</span>':''}</td><td>${esc(ROLE_LABELS[m.role]||m.role||'—')}</td><td>${pill(m.statut||'actif')}</td><td><button class="btn o sm" data-dabtn="${m.id}">🏠 Exception</button></td></tr>`).join("");
   $("#content").innerHTML=`
     <div class="panel"><div class="phead"><h3>Groupes & droits d'accès</h3><span class="sp"></span><span class="muted">${Object.keys(M).length} rôles standards</span></div>
-      <p class="phnote" style="padding:0 14px;margin:0">Modèle de référence (lecture seule) : droits de chaque rôle standard par module.</p>
+      <p class="phnote" style="padding:0 14px;margin:0">Modèle de référence : droits de chaque rôle standard par module. La configuration « par bien » (ce que chaque personne voit dans son appli) sera branchée après la construction des pages par typologie.</p>
       <div style="overflow:auto"><table><thead><tr><th>Rôle</th>${areas.map(a=>`<th style="text-align:center">${a}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
-    </div>
-    <div class="panel"><div class="phead"><h3>Exceptions par personne (optionnel)</h3><span class="sp"></span><span class="muted">${membres.length} utilisateur(s)</span></div>
-      <p class="phnote" style="padding:0 14px;margin:0">Les droits se règlent surtout par <b>rôle et par bien</b> dans l'onglet <b>« Droits par bien »</b>. Ici, en plus, tu peux ouvrir une <b>exception pour une personne précise</b> (Créer / Lire / Modifier / Supprimer, bien par bien).</p>
-      ${membres.length?`<div style="overflow:auto"><table><thead><tr><th>Utilisateur</th><th>Rôle</th><th>Statut</th><th></th></tr></thead><tbody>${daRows}</tbody></table></div>`:'<div class="empty" style="padding:14px">Aucun utilisateur. Invite d\'abord un collaborateur dans « Utilisateurs ».</div>'}
     </div>`;
-  document.querySelectorAll('[data-dabtn]').forEach(b=>b.onclick=()=>ouvrirDroitsBien(b.dataset.dabtn));
 }
 async function ouvrirDroitsBien(membreId){
   let membre=(state.cache&&state.cache.membres_da||[]).find(x=>x.id===membreId);
