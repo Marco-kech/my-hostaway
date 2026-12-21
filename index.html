@@ -3077,6 +3077,8 @@ async function renderList(k){
   if(error&&/cree_le/.test(error.message||"")){({data,error}=await sb.from(m.table).select("*"));}
   if(error){$("#content").innerHTML=`<div class="panel"><div class="empty">Erreur : ${esc(error.message)}</div></div>`;return;}
   state.cache=state.cache||{}; state.cache[k]=(k==='biens'&&data)?orderBiensHierarchy(data):(data||[]);
+  /* Droits par bien : un rôle limité ne voit que les données de ses biens autorisés (admins non filtrés) */
+  if(roleLimite()){ const allowed=biensAutorises(null); if(allowed){ state.cache[k]=(state.cache[k]||[]).filter(r=>{ const bid=(k==='biens')?r.id:r.bien_id; return (bid===undefined||bid===null)?true:allowed.has(bid); }); } }
   /* LOT 1.2 — Charger les étiquettes pour les biens */
   if(k==='biens'&&state.cache[k]?.length){
     try{
@@ -10856,11 +10858,12 @@ async function ouvrirDroitsBien(membreId){
       <p class="phnote">Choisis un bien, puis coche les droits module par module. « Enregistrer » ne vaut que pour le bien affiché — répète pour chaque bien. Aucun droit coché sur un bien = aucun accès à ce bien.</p>
       <div class="field"><label>Bien</label><select id="daBien" style="min-width:220px">${bienOpts}</select></div>
       <div id="daGrid" style="margin-top:10px"></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn o" onclick="fermer()">Fermer</button><button class="btn" id="daSave">Enregistrer ce bien</button></div>
+      <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px;flex-wrap:wrap"><button class="btn o sm" id="daPreview">👁 Prévisualiser en tant que lui</button><div style="display:flex;gap:8px"><button class="btn o" onclick="fermer()">Fermer</button><button class="btn" id="daSave">Enregistrer ce bien</button></div></div>
     </div>`);
   const bienSel=document.getElementById('daBien');
   bienSel.onchange=()=>{ state._da.bienId=bienSel.value; daRenderGrid(); };
   document.getElementById('daSave').onclick=daSave;
+  const pvBtn=document.getElementById('daPreview'); if(pvBtn)pvBtn.onclick=()=>previsualiserMembre(state._da.membreId);
   await daRenderGrid();
 }
 async function daRenderGrid(){
@@ -10889,6 +10892,27 @@ async function daSave(){
   if(typeof logAction==='function')try{logAction('modification','droit_acces',membreId,'Droits par bien mis à jour');}catch(e){}
 }
 async function aDroit(membreId,bienId,module,action){ try{ const {data}=await sb.from('droit_acces').select(action).eq('tenant_id',state.tenant.id).eq('membre_id',membreId).eq('bien_id',bienId).eq('module',module).maybeSingle(); return !!(data&&data[action]); }catch(e){ return false; } }
+/* Prévisualiser l'app telle que la verrait ce membre avec ses droits par bien (sans créer de compte, réversible) */
+async function previsualiserMembre(membreId){
+  if(!state._adminStash) state._adminStash={moi:state.moi,role:state.role,mesDroits:state.mesDroits,rub:state.rub};
+  const membre=(state.cache&&state.cache.membres_da||[]).find(x=>x.id===membreId);
+  const nom=membre?(membre.nom||membre.email||'ce propriétaire'):'ce propriétaire';
+  let dr=[]; try{ const {data}=await sb.from('droit_acces').select('bien_id,module,creer,lire,modifier,supprimer').eq('tenant_id',state.tenant.id).eq('membre_id',membreId).eq('actif',true); dr=data||[]; }catch(e){}
+  state.mesDroits=dr; state.moi={id:membreId,role:'proprietaire_bien',rubriques_visibles:null}; state.role='proprietaire_bien';
+  if(typeof fermer==='function')fermer();
+  let b=document.getElementById('apercuBanner');
+  if(!b){ b=document.createElement('div'); b.id='apercuBanner'; b.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#14352A;color:#FBFAF6;padding:10px 16px;display:flex;align-items:center;gap:12px;justify-content:center;font-size:14px;box-shadow:0 -2px 12px rgba(0,0,0,.25)'; document.body.appendChild(b); }
+  b.innerHTML='👁 Prévisualisation en tant que <b style="margin:0 4px">'+esc(nom)+'</b> — droits par bien appliqués. <button class="btn" id="apercuQuit" style="margin-left:10px">Quitter la prévisualisation</button>';
+  document.getElementById('apercuQuit').onclick=quitterApercu;
+  if(!dr.length) toast('Aucun droit enregistré pour cette personne : son espace serait vide. Coche des droits et enregistre d\'abord.');
+  buildNav(); goRub('apercu');
+}
+function quitterApercu(){
+  const s=state._adminStash;
+  const bn=document.getElementById('apercuBanner'); if(bn)bn.remove();
+  if(s){ state.moi=s.moi; state.role=s.role; state.mesDroits=s.mesDroits; state._adminStash=null; buildNav(); goRub(s.rub||'users'); }
+  else { location.reload(); }
+}
 
 
 /* ---------- PROPRETÉ AUTO ---------- */
