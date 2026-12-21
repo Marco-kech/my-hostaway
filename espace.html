@@ -93,11 +93,11 @@ function creneauxOptions(h){
 function toggleDemande(id){const el=document.getElementById('dem_'+id);if(el)el.style.display=el.style.display==='none'?'block':'none';}
 async function demander(id){
   const g=k=>{const el=document.getElementById(k+'_'+id);return el?el.value:'';};
-  const date=g('dd'),heure=g('dh'),qte=g('dq')||'1';
+  const date=g('dd'),heure=g('dh'),qte=g('dq')||'1',note=g('dn')||'';
   if(!date){toast('Choisissez une date',true);return;}
   const btn=document.getElementById('db_'+id);if(btn){btn.disabled=true;btn.textContent='…';}
   try{
-    const r=await rpc('espace_demander',{p_token:TOKEN,p_prestation_id:id,p_date:date,p_heure:heure,p_quantite:parseInt(qte,10)||1});
+    const r=await rpc('espace_demander',{p_token:TOKEN,p_prestation_id:id,p_date:date,p_heure:heure,p_quantite:parseInt(qte,10)||1,p_note:note});
     if(r&&r.error){toast(r.error,true);}
     else{toast(r&&r.a_valider?'Demande envoyée — en attente de validation':'Demande confirmée ✓');
       fetch(SB_URL+'/functions/v1/envoyer-whatsapp',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}}).catch(()=>{});
@@ -370,48 +370,247 @@ function pStatsHTML(biens,sejours,demandes){
     '<div class="card"><h3>Réservations par plateforme</h3>'+platTbl+'</div>';
 }
 
+/* i18n repris tel quel de l'app d'origine */
+const TR = {
+  'Français': {
+    ferme_jour: 'Fermé ce jour — choisissez une autre date.', depart_h: 'Heure de départ', choisir_heure: 'Choisir une heure', horaires: 'Horaires', duree: 'Durée',
+    nav_monbien: 'Mon bien', nav_catalogue: 'Catalogue', nav_demandes: 'Mes demandes',
+    bonjour: 'Bienvenue', sejour: 'Votre séjour', arrivee: 'Arrivée', depart: 'Départ', voyageurs: 'voyageur(s)',
+    wifi: 'Wifi', reseau: 'Réseau', code: 'Code', acces: 'Accès', portail: 'Code portail', boite: 'Boîte à clés',
+    checkin: 'Arrivée à partir de', checkout: 'Départ avant', contact: 'Contact sur place', instructions: 'Instructions d\'arrivée',
+    regles: 'Règles de la maison', itineraire: 'Itinéraire', adresse: 'Adresse', appeler: 'Appeler', whatsapp: 'WhatsApp',
+    catalogue_titre: 'Catalogue', catalogue_sous: 'Services et expériences à réserver pendant votre séjour.',
+    tab_surplace: 'Sur place', tab_exterieur: 'À l\'extérieur',
+    toutes: 'Toutes', commander: 'Commander', par: 'par', details: 'Détails',
+    paiement_note: 'Ajouté à votre note de séjour', paiement_ligne: 'Paiement en ligne',
+    cmd_titre: 'Commander', date: 'Date', heure: 'Heure', qte: 'Quantité', note: 'Précisions (optionnel)', total: 'Total',
+    confirmer: 'Confirmer la commande', annuler: 'Annuler', fermer: 'Fermer',
+    succes_attente: 'Demande envoyée — en attente de confirmation.', succes_confirme: 'Réservation confirmée !',
+    demandes_titre: 'Mes demandes', demandes_sous: 'Vos réservations de services pendant le séjour.', demandes_vide: 'Aucune demande pour le moment.',
+    note_total: 'Total sur votre note', ligne_avenir: 'Paiement en ligne : disponible prochainement.', annuler_demande: 'Annuler',
+    payer: 'Payer en ligne', payer_caution: 'Payer la caution', paiement_ok: 'Paiement effectué !', paiement_ko: 'Paiement échoué ou annulé.', deja_paye: 'Payé',
+    st_attente: 'En attente', st_confirme: 'Confirmé', st_refuse: 'Refusé', st_fait: 'Réalisé', st_venu: 'Venu', st_annule: 'Annulé',
+    chargement: 'Chargement…', erreur: 'Erreur', lien_invalide: 'Ce lien de séjour n\'est pas valide.', preavis: 'Préavis',
+  },
+  'English': {
+    ferme_jour: 'Closed on this day — please pick another date.', depart_h: 'Departure time', choisir_heure: 'Choose a time', horaires: 'Opening hours', duree: 'Duration',
+    nav_monbien: 'My stay', nav_catalogue: 'Services', nav_demandes: 'My requests',
+    bonjour: 'Welcome', sejour: 'Your stay', arrivee: 'Check-in', depart: 'Check-out', voyageurs: 'guest(s)',
+    wifi: 'Wifi', reseau: 'Network', code: 'Password', acces: 'Access', portail: 'Gate code', boite: 'Key box',
+    checkin: 'Check-in from', checkout: 'Check-out before', contact: 'On-site contact', instructions: 'Arrival instructions',
+    regles: 'House rules', itineraire: 'Directions', adresse: 'Address', appeler: 'Call', whatsapp: 'WhatsApp',
+    catalogue_titre: 'Services', catalogue_sous: 'Services and experiences to book during your stay.',
+    tab_surplace: 'On-site', tab_exterieur: 'Off-site',
+    toutes: 'All', commander: 'Book', par: 'per', details: 'Details',
+    paiement_note: 'Added to your stay bill', paiement_ligne: 'Online payment',
+    cmd_titre: 'Book', date: 'Date', heure: 'Time', qte: 'Quantity', note: 'Details (optional)', total: 'Total',
+    confirmer: 'Confirm booking', annuler: 'Cancel', fermer: 'Close',
+    succes_attente: 'Request sent — awaiting confirmation.', succes_confirme: 'Booking confirmed!',
+    demandes_titre: 'My requests', demandes_sous: 'Your service bookings during the stay.', demandes_vide: 'No requests yet.',
+    note_total: 'Total on your bill', ligne_avenir: 'Online payment: coming soon.', annuler_demande: 'Cancel',
+    payer: 'Pay online', payer_caution: 'Pay deposit', paiement_ok: 'Payment successful!', paiement_ko: 'Payment failed or cancelled.', deja_paye: 'Paid',
+    st_attente: 'Pending', st_confirme: 'Confirmed', st_refuse: 'Declined', st_fait: 'Done', st_venu: 'Attended', st_annule: 'Cancelled',
+    chargement: 'Loading…', erreur: 'Error', lien_invalide: 'This stay link is not valid.', preavis: 'Notice',
+  },
+  'Español': {
+    ferme_jour: 'Cerrado este día — elija otra fecha.', depart_h: 'Hora de salida', choisir_heure: 'Elegir una hora', horaires: 'Horario', duree: 'Duración',
+    nav_monbien: 'Mi estancia', nav_catalogue: 'Servicios', nav_demandes: 'Mis solicitudes',
+    bonjour: 'Bienvenido', sejour: 'Su estancia', arrivee: 'Llegada', depart: 'Salida', voyageurs: 'huésped(es)',
+    wifi: 'Wifi', reseau: 'Red', code: 'Contraseña', acces: 'Acceso', portail: 'Código del portal', boite: 'Caja de llaves',
+    checkin: 'Llegada a partir de', checkout: 'Salida antes de', contact: 'Contacto en el lugar', instructions: 'Instrucciones de llegada',
+    regles: 'Normas de la casa', itineraire: 'Cómo llegar', adresse: 'Dirección', appeler: 'Llamar', whatsapp: 'WhatsApp',
+    catalogue_titre: 'Servicios', catalogue_sous: 'Servicios y experiencias para reservar durante su estancia.',
+    tab_surplace: 'En el lugar', tab_exterieur: 'En el exterior',
+    toutes: 'Todos', commander: 'Reservar', par: 'por', details: 'Detalles',
+    paiement_note: 'Añadido a su cuenta de estancia', paiement_ligne: 'Pago en línea',
+    cmd_titre: 'Reservar', date: 'Fecha', heure: 'Hora', qte: 'Cantidad', note: 'Detalles (opcional)', total: 'Total',
+    confirmer: 'Confirmar reserva', annuler: 'Cancelar', fermer: 'Cerrar',
+    succes_attente: 'Solicitud enviada — pendiente de confirmación.', succes_confirme: '¡Reserva confirmada!',
+    demandes_titre: 'Mis solicitudes', demandes_sous: 'Sus reservas de servicios durante la estancia.', demandes_vide: 'Todavía no hay solicitudes.',
+    note_total: 'Total en su cuenta', ligne_avenir: 'Pago en línea: próximamente.', annuler_demande: 'Cancelar',
+    payer: 'Pagar en línea', payer_caution: 'Pagar fianza', paiement_ok: '¡Pago realizado!', paiement_ko: 'Pago fallido o cancelado.', deja_paye: 'Pagado',
+    st_attente: 'Pendiente', st_confirme: 'Confirmada', st_refuse: 'Rechazada', st_fait: 'Realizada', st_venu: 'Asistió', st_annule: 'Cancelada',
+    chargement: 'Cargando…', erreur: 'Error', lien_invalide: 'Este enlace de estancia no es válido.', preavis: 'Antelación',
+  },
+  'Italiano': {
+    ferme_jour: 'Chiuso in questo giorno — scegli un\'altra data.', depart_h: 'Ora di partenza', choisir_heure: 'Scegli un orario', horaires: 'Orari', duree: 'Durata',
+    nav_monbien: 'Il mio soggiorno', nav_catalogue: 'Servizi', nav_demandes: 'Le mie richieste',
+    bonjour: 'Benvenuti', sejour: 'Il vostro soggiorno', arrivee: 'Arrivo', depart: 'Partenza', voyageurs: 'ospite/i',
+    wifi: 'Wifi', reseau: 'Rete', code: 'Password', acces: 'Accesso', portail: 'Codice cancello', boite: 'Cassetta chiavi',
+    checkin: 'Arrivo dalle', checkout: 'Partenza entro le', contact: 'Contatto in loco', instructions: 'Istruzioni di arrivo',
+    regles: 'Regole della casa', itineraire: 'Indicazioni', adresse: 'Indirizzo', appeler: 'Chiama', whatsapp: 'WhatsApp',
+    catalogue_titre: 'Servizi', catalogue_sous: 'Servizi ed esperienze da prenotare durante il soggiorno.',
+    tab_surplace: 'In loco', tab_exterieur: 'All\'esterno',
+    toutes: 'Tutti', commander: 'Prenota', par: 'per', details: 'Dettagli',
+    paiement_note: 'Aggiunto al conto del soggiorno', paiement_ligne: 'Pagamento online',
+    cmd_titre: 'Prenota', date: 'Data', heure: 'Ora', qte: 'Quantità', note: 'Dettagli (facoltativo)', total: 'Totale',
+    confirmer: 'Conferma prenotazione', annuler: 'Annulla', fermer: 'Chiudi',
+    succes_attente: 'Richiesta inviata — in attesa di conferma.', succes_confirme: 'Prenotazione confermata!',
+    demandes_titre: 'Le mie richieste', demandes_sous: 'Le vostre prenotazioni di servizi durante il soggiorno.', demandes_vide: 'Nessuna richiesta per ora.',
+    note_total: 'Totale sul conto', ligne_avenir: 'Pagamento online: presto disponibile.', annuler_demande: 'Annulla',
+    payer: 'Paga online', payer_caution: 'Paga cauzione', paiement_ok: 'Pagamento effettuato!', paiement_ko: 'Pagamento fallito o annullato.', deja_paye: 'Pagato',
+    st_attente: 'In attesa', st_confirme: 'Confermata', st_refuse: 'Rifiutata', st_fait: 'Effettuata', st_venu: 'Presente', st_annule: 'Annullata',
+    chargement: 'Caricamento…', erreur: 'Errore', lien_invalide: 'Questo link di soggiorno non è valido.', preavis: 'Preavviso',
+  },
+  'Deutsch': {
+    ferme_jour: 'An diesem Tag geschlossen — bitte anderes Datum wählen.', depart_h: 'Abfahrtszeit', choisir_heure: 'Uhrzeit wählen', horaires: 'Öffnungszeiten', duree: 'Dauer',
+    nav_monbien: 'Mein Aufenthalt', nav_catalogue: 'Services', nav_demandes: 'Meine Anfragen',
+    bonjour: 'Willkommen', sejour: 'Ihr Aufenthalt', arrivee: 'Anreise', depart: 'Abreise', voyageurs: 'Gast/Gäste',
+    wifi: 'WLAN', reseau: 'Netzwerk', code: 'Passwort', acces: 'Zugang', portail: 'Torcode', boite: 'Schlüsselbox',
+    checkin: 'Check-in ab', checkout: 'Check-out bis', contact: 'Kontakt vor Ort', instructions: 'Anreisehinweise',
+    regles: 'Hausregeln', itineraire: 'Wegbeschreibung', adresse: 'Adresse', appeler: 'Anrufen', whatsapp: 'WhatsApp',
+    catalogue_titre: 'Services', catalogue_sous: 'Services und Erlebnisse, die Sie während Ihres Aufenthalts buchen können.',
+    tab_surplace: 'Vor Ort', tab_exterieur: 'Extern',
+    toutes: 'Alle', commander: 'Buchen', par: 'pro', details: 'Details',
+    paiement_note: 'Auf Ihre Aufenthaltsrechnung gesetzt', paiement_ligne: 'Online-Zahlung',
+    cmd_titre: 'Buchen', date: 'Datum', heure: 'Uhrzeit', qte: 'Anzahl', note: 'Hinweise (optional)', total: 'Gesamt',
+    confirmer: 'Buchung bestätigen', annuler: 'Abbrechen', fermer: 'Schließen',
+    succes_attente: 'Anfrage gesendet — Bestätigung ausstehend.', succes_confirme: 'Buchung bestätigt!',
+    demandes_titre: 'Meine Anfragen', demandes_sous: 'Ihre Service-Buchungen während des Aufenthalts.', demandes_vide: 'Noch keine Anfragen.',
+    note_total: 'Summe auf Ihrer Rechnung', ligne_avenir: 'Online-Zahlung: demnächst verfügbar.', annuler_demande: 'Stornieren',
+    payer: 'Online bezahlen', payer_caution: 'Kaution zahlen', paiement_ok: 'Zahlung erfolgreich!', paiement_ko: 'Zahlung fehlgeschlagen oder abgebrochen.', deja_paye: 'Bezahlt',
+    st_attente: 'Ausstehend', st_confirme: 'Bestätigt', st_refuse: 'Abgelehnt', st_fait: 'Erledigt', st_venu: 'Erschienen', st_annule: 'Storniert',
+    chargement: 'Laden…', erreur: 'Fehler', lien_invalide: 'Dieser Aufenthaltslink ist ungültig.', preavis: 'Vorlauf',
+  },
+  'العربية': {
+    ferme_jour: 'مغلق في هذا اليوم — اختر تاريخًا آخر.', depart_h: 'وقت الانطلاق', choisir_heure: 'اختر وقتًا', horaires: 'أوقات العمل', duree: 'المدة',
+    nav_monbien: 'إقامتي', nav_catalogue: 'الخدمات', nav_demandes: 'طلباتي',
+    bonjour: 'مرحباً بكم', sejour: 'إقامتكم', arrivee: 'الوصول', depart: 'المغادرة', voyageurs: 'ضيف/ضيوف',
+    wifi: 'واي فاي', reseau: 'الشبكة', code: 'كلمة السر', acces: 'الدخول', portail: 'رمز البوابة', boite: 'صندوق المفاتيح',
+    checkin: 'الوصول ابتداءً من', checkout: 'المغادرة قبل', contact: 'جهة الاتصال في الموقع', instructions: 'تعليمات الوصول',
+    regles: 'قواعد المنزل', itineraire: 'الاتجاهات', adresse: 'العنوان', appeler: 'اتصال', whatsapp: 'واتساب',
+    catalogue_titre: 'الخدمات', catalogue_sous: 'خدمات وتجارب يمكن حجزها خلال إقامتكم.',
+    tab_surplace: 'في الموقع', tab_exterieur: 'في الخارج',
+    toutes: 'الكل', commander: 'حجز', par: 'لكل', details: 'التفاصيل',
+    paiement_note: 'يُضاف إلى فاتورة الإقامة', paiement_ligne: 'الدفع عبر الإنترنت',
+    cmd_titre: 'حجز', date: 'التاريخ', heure: 'الساعة', qte: 'الكمية', note: 'ملاحظات (اختياري)', total: 'المجموع',
+    confirmer: 'تأكيد الحجز', annuler: 'إلغاء', fermer: 'إغلاق',
+    succes_attente: 'تم إرسال الطلب — في انتظار التأكيد.', succes_confirme: 'تم تأكيد الحجز!',
+    demandes_titre: 'طلباتي', demandes_sous: 'حجوزات الخدمات خلال الإقامة.', demandes_vide: 'لا توجد طلبات بعد.',
+    note_total: 'المجموع على فاتورتكم', ligne_avenir: 'الدفع عبر الإنترنت: قريباً.', annuler_demande: 'إلغاء',
+    payer: 'الدفع عبر الإنترنت', payer_caution: 'دفع الضمان', paiement_ok: 'تم الدفع بنجاح!', paiement_ko: 'فشل الدفع أو تم إلغاؤه.', deja_paye: 'مدفوع',
+    st_attente: 'قيد الانتظار', st_confirme: 'مؤكد', st_refuse: 'مرفوض', st_fait: 'منجز', st_venu: 'حضر', st_annule: 'ملغى',
+    chargement: 'جارٍ التحميل…', erreur: 'خطأ', lien_invalide: 'رابط الإقامة هذا غير صالح.', preavis: 'مهلة',
+  },
+};
+
+/* ====== ESPACE VOYAGEUR — reconstruit à l'identique de la conciergerie d'origine (étape 1 : interface) ====== */
+let VLIEU='villa', VCAT='';
+function tr(l,k){return (TR[l]&&TR[l][k])||TR['Français'][k]||k;}
+const rtl=l=>l==='العربية';
+function bget(o,keys){const P=(o&&o.parametres)||{};for(const k of keys){if(o&&o[k]!=null&&o[k]!=='')return o[k];if(P&&P[k]!=null&&P[k]!=='')return P[k];}return '';}
+function prixLieu(r,lieu){const v=lieu==='ext'?(r.prix_ext!=null?r.prix_ext:(r.prix_exterieur!=null?r.prix_exterieur:r.prix)):(r.prix_villa!=null?r.prix_villa:(r.prix_logement!=null?r.prix_logement:r.prix));return v;}
+function infoRow(label,val){return val?('<div style="margin-bottom:8px"><div class="muted" style="font-size:12px">'+esc(label)+'</div><div style="font-weight:600">'+esc(val)+'</div></div>'):'';}
+const waLink=n=>'https://wa.me/'+String(n||'').replace(/\D/g,'');
+const mapsLink=a=>'https://www.google.com/maps?q='+encodeURIComponent(a||'');
+function segBtn(on,label,onclick){return '<button onclick="'+onclick+'" style="padding:7px 12px;border-radius:999px;border:1px solid var(--ligne);cursor:pointer;font-size:13px;margin:0 6px 6px 0;background:'+(on?'var(--vert)':'#fff')+';color:'+(on?'#fff':'var(--gris)')+';font-weight:'+(on?'700':'400')+'">'+label+'</button>';}
+const lnkBtn=(href,txt,tgt)=>'<a href="'+href+'"'+(tgt?' target="_blank" rel="noopener"':'')+' style="display:inline-block;background:#fff;border:1px solid var(--ligne);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--vert);text-decoration:none;margin:4px 6px 0 0">'+txt+'</a>';
+const orBtn=(id,onclick,txt)=>'<button '+(id?'id="'+id+'" ':'')+'onclick="'+onclick+'" style="margin-top:6px;background:var(--or);color:#3a2d00;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:700">'+txt+'</button>';
+const vertBtn=(id,onclick,txt)=>'<button '+(id?'id="'+id+'" ':'')+'onclick="'+onclick+'" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:6px 14px;cursor:pointer">'+txt+'</button>';
+const ghostBtn=(onclick,txt)=>'<button onclick="'+onclick+'" style="background:none;border:1px solid var(--ligne);border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--gris)">'+txt+'</button>';
+
+async function annulerVoy(id){
+  try{const r=await rpc('espace_annuler',{p_token:TOKEN,p_commande_id:id});
+    if(r&&r.error){toast(r.error,true);}else{toast(tr(langVoy(),'st_annule'));await reload();}
+  }catch(e){toast('Erreur ('+e.message+')',true);}
+}
+function payerVoy(id){toast(tr(langVoy(),'ligne_avenir'));}
+function langVoy(){return (DATA&&DATA.sejour&&DATA.sejour.langue)||(DATA&&DATA.langue)||'Français';}
+
 function renderVoy(d,app){
-  const b=d.bien||{};const s=d.sejour||{};
-  const onglets=['Mon bien','Catalogue','Mes demandes','Messages'];
+  const b=d.bien||{}, s=d.sejour||{};
+  const lang=s.langue||d.langue||'Français'; const L=k=>tr(lang,k); const dir=rtl(lang)?'rtl':'ltr';
+  const nom=s.voyageur_nom||s.nom||s.nom_voyageur||'';
+  const onglets=[L('nav_monbien'),L('nav_catalogue'),L('nav_demandes')];
+  const presentation=bget(b,['presentation','description']);
+  const wifiNom=bget(b,['wifi_nom','wifi_reseau']), wifiCode=bget(b,['wifi_code','wifi_mdp','wifi_password']);
+  const codePortail=bget(b,['code_portail','code_porte','code_acces']);
+  const codeBoite=bget(b,['code_boite','boite_cles']);
+  const checkin=bget(b,['checkin','heure_arrivee']), checkout=bget(b,['checkout','heure_depart']);
+  const adresse=bget(b,['adresse','address']);
+  const contactNom=bget(b,['contact_nom','gardien_nom','contact']);
+  const contactTel=bget(b,['contact_tel','gardien_tel','tel_contact']);
+  const instructions=bget(b,['instructions','instructions_arrivee']);
+  const regles=bget(b,['regles','reglement_interieur','regles_maison']);
+  const paiementMode=bget(b,['paiement_mode'])||'note';
+  const hArr=s.heure_arr||s.heure_arrivee||'', hDep=s.heure_dep||s.heure_depart||'';
+  const pers=s.pers||s.nb_personnes;
+  const badge='<span class="pill" style="background:'+(paiementMode==='ligne'?'#eaf2ff;color:#1b4b91':'#fff3cd;color:#7a5b00')+'">'+esc(paiementMode==='ligne'?L('paiement_ligne'):L('paiement_note'))+'</span>';
   let body='';
   if(TAB===0){
-    body='<div class="card"><h3>Mon séjour</h3><table><tbody>'+
-      [['Arrivée',s.arrivee],['Départ',s.depart],['Voyageurs',s.nb_personnes],['Heure d\'arrivée',b.heure_arrivee],['Heure de départ',b.heure_depart]]
-      .filter(x=>x[1]).map(x=>'<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>'+
-      '<div class="card"><h3>Infos logement</h3><table><tbody>'+
-      [['Logement',b.nom],['Adresse',b.adresse],['Wifi',b.wifi_nom],['Mot de passe Wifi',b.wifi_mdp],['Code porte',b.code_porte],['Instructions',b.instructions_arrivee]]
-      .filter(x=>x[1]).map(x=>'<tr><th>'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>';
+    body+='<div class="card"><h3>'+esc(L('sejour'))+' — '+esc(b.nom||'')+'</h3><div style="display:flex;gap:16px;flex-wrap:wrap">'
+      + infoRow(L('arrivee'), s.arrivee?(esc(s.arrivee)+(hArr?' · '+hArr:'')):'')
+      + infoRow(L('depart'), s.depart?(esc(s.depart)+(hDep?' · '+hDep:'')):'')
+      + infoRow(L('voyageurs'), pers?String(pers):'')
+      +'</div>'+(presentation?'<p class="muted" style="margin-top:10px;font-size:14px">'+esc(presentation)+'</p>':'')+'</div>';
+    body+='<div class="card"><h3>📶 '+esc(L('wifi'))+'</h3>'+infoRow(L('reseau'),wifiNom)+infoRow(L('code'),wifiCode)+'</div>';
+    const acc=infoRow(L('portail'),codePortail)+infoRow(L('boite'),codeBoite)+infoRow(L('checkin'),checkin)+infoRow(L('checkout'),checkout);
+    if(acc) body+='<div class="card"><h3>🔑 '+esc(L('acces'))+'</h3>'+acc+'</div>';
+    if(adresse) body+='<div class="card"><h3>📍 '+esc(L('itineraire'))+'</h3>'+infoRow(L('adresse'),adresse)+lnkBtn(mapsLink(adresse),'🗺️ '+esc(L('itineraire')),true)+'</div>';
+    if(contactNom||contactTel){let c='<div class="card"><h3>☎️ '+esc(L('contact'))+'</h3>'+infoRow(L('contact'),contactNom)+infoRow('Tél.',contactTel);
+      if(contactTel) c+='<div>'+lnkBtn('tel:'+esc(contactTel),'📞 '+esc(L('appeler')),false)+lnkBtn(waLink(contactTel),'💬 '+esc(L('whatsapp')),true)+'</div>';
+      body+=c+'</div>';}
+    if(instructions) body+='<div class="card"><h3>'+esc(L('instructions'))+'</h3><p style="margin:0;font-size:14px;white-space:pre-wrap">'+esc(instructions)+'</p></div>';
+    if(regles) body+='<div class="card"><h3>'+esc(L('regles'))+'</h3><p style="margin:0;font-size:14px;white-space:pre-wrap">'+esc(regles)+'</p></div>';
   } else if(TAB===1){
     const cat=d.catalogue||[];
+    const estSur=r=>(r.lieu_villa!=null?r.lieu_villa:(r.au_logement!=null?r.au_logement:(r.prix_logement!=null)));
+    const estExt=r=>(r.lieu_ext!=null?r.lieu_ext:(r.a_l_exterieur!=null?r.a_l_exterieur:(r.prix_exterieur!=null)));
+    const nbSur=cat.filter(estSur).length, nbExt=cat.filter(estExt).length;
+    const parLieu=cat.filter(r=>VLIEU==='villa'?estSur(r):estExt(r));
+    const cats=[...new Set(parLieu.map(r=>r.cat||r.categorie).filter(Boolean))];
+    const visibles=parLieu.filter(r=>!VCAT||(r.cat||r.categorie)===VCAT);
     const today=new Date().toISOString().slice(0,10);
-    const cartes=cat.map(r=>{
-      const p=(r.remise_pct>0&&r.prix_logement_promo!=null)?r.prix_logement_promo:(r.prix_logement!=null?r.prix_logement:r.prix_exterieur);
-      const prix=(p!=null?money(p):'')+(r.remise_pct>0?' <span style="color:var(--or);font-weight:700;font-size:12px">-'+r.remise_pct+'%</span>':'');
+    const lieuTabs='<div>'+segBtn(VLIEU==='villa','🏠 '+esc(L('tab_surplace'))+' ('+nbSur+')',"VLIEU='villa';VCAT='';render()")+segBtn(VLIEU==='ext','🌍 '+esc(L('tab_exterieur'))+' ('+nbExt+')',"VLIEU='ext';VCAT='';render()")+'</div>';
+    const catFilters='<div style="margin:8px 0">'+segBtn(!VCAT,esc(L('toutes')),"VCAT='';render()")+cats.map(c=>segBtn(VCAT===c,esc(c),"VCAT='"+String(c).replace(/'/g,'')+"';render()")).join('')+'</div>';
+    const cartes=visibles.map(r=>{
+      const base=prixLieu(r,VLIEU);
+      const promo=(r.remise_pct>0&&r.prix_logement_promo!=null)?r.prix_logement_promo:null;
+      const prixAff=(promo!=null?money(promo):(base!=null?money(base):''))+(r.unite?' <span class="muted">/ '+esc(r.unite)+'</span>':'')+(r.remise_pct>0?' <span style="color:var(--or);font-weight:700;font-size:12px">-'+r.remise_pct+'%</span>':'');
+      const ico=r.ico||r.icone||'✨'; const categ=r.cat||r.categorie;
       const cre=horResume(r.horaires)?'<div class="creneaux">🕒 '+esc(horResume(r.horaires))+(r.duree?' · '+dureeTxt(r.duree):'')+'</div>':'';
+      const pv=(r.preavis>0)?'<div class="muted" style="font-size:12px;margin-top:4px">'+esc(L('preavis'))+' : '+r.preavis+' h</div>':'';
       const opts=creneauxOptions(r.horaires);
-      const heureInput=opts.length?('<select id="dh_'+r.id+'" style="padding:6px"><option value="">Créneau…</option>'+opts.map(h=>'<option value="'+esc(h)+'">'+esc(h)+'</option>').join('')+'</select>'):('<input id="dh_'+r.id+'" type="time" style="padding:6px">');
-      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'+
-        '<div><b>'+esc(r.nom)+'</b>'+(r.categorie?'<div class="muted">'+esc(r.categorie)+'</div>':'')+cre+'</div>'+
-        '<div style="text-align:right;white-space:nowrap"><div style="font-weight:700">'+prix+'</div>'+
-        '<button class="btn" onclick="toggleDemande(\''+r.id+'\')" style="margin-top:6px;background:var(--or);color:#3a2d00;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:700">Demander</button></div></div>'+
-        '<div id="dem_'+r.id+'" style="display:none;margin-top:10px;border-top:1px solid var(--ligne);padding-top:10px">'+
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
-          '<label class="muted">Date <input id="dd_'+r.id+'" type="date" min="'+today+'" style="padding:6px"></label>'+
-          '<label class="muted">Heure '+heureInput+'</label>'+
-          '<label class="muted">Qté <input id="dq_'+r.id+'" type="number" min="1" value="1" style="width:60px;padding:6px"></label>'+
-          '<button class="btn" id="db_'+r.id+'" onclick="demander(\''+r.id+'\')" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:6px 14px;cursor:pointer">Envoyer la demande</button></div>'+
-          (opts.length?'<p class="muted" style="margin:6px 0 0;font-size:11px">Créneaux proposés par le partenaire.</p>':'')+
-        '</div></div>';
+      const heureInput=opts.length?('<select id="dh_'+r.id+'" style="padding:6px"><option value="">'+esc(L('choisir_heure'))+'</option>'+opts.map(h=>'<option value="'+esc(h)+'">'+esc(h)+'</option>').join('')+'</select>'):('<input id="dh_'+r.id+'" type="time" style="padding:6px">');
+      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'
+        +'<div><div style="font-size:26px">'+esc(ico)+'</div><b>'+esc(r.nom)+'</b>'+(categ?'<div class="muted">'+esc(categ)+'</div>':'')+(r.description?'<div class="muted" style="font-size:13px;margin-top:4px">'+esc(r.description)+'</div>':'')+cre+pv+'</div>'
+        +'<div style="text-align:right;white-space:nowrap"><div style="font-weight:700">'+prixAff+'</div>'+orBtn('',"toggleDemande('"+r.id+"')",esc(L('commander')))+'</div></div>'
+        +'<div id="dem_'+r.id+'" style="display:none;margin-top:10px;border-top:1px solid var(--ligne);padding-top:10px">'
+          +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+          +'<label class="muted">'+esc(L('date'))+' <input id="dd_'+r.id+'" type="date" min="'+(s.arrivee||today)+'"'+(s.depart?' max="'+s.depart+'"':'')+' style="padding:6px"></label>'
+          +'<label class="muted">'+esc(L('heure'))+' '+heureInput+'</label>'
+          +'<label class="muted">'+esc(L('qte'))+' <input id="dq_'+r.id+'" type="number" min="1" value="1" style="width:60px;padding:6px"></label></div>'
+          +'<label class="muted" style="display:block;margin-top:8px">'+esc(L('note'))+' <input id="dn_'+r.id+'" type="text" style="width:100%;padding:6px"></label>'
+          +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px">'+badge+vertBtn('db_'+r.id,"demander('"+r.id+"')",esc(L('confirmer')))+'</div>'
+        +'</div></div>';
     }).join('');
-    body='<p class="muted" style="margin:0 0 10px">Choisissez une prestation, une date et un créneau. Les créneaux viennent du planning du partenaire. Certaines demandes sont confirmées tout de suite, d\'autres passent en validation.</p>'+(cat.length?cartes:'<div class="card"><p class="muted">Aucune prestation proposée.</p></div>');
+    body='<p class="muted" style="margin:0 0 10px">'+esc(L('catalogue_sous'))+'</p>'+lieuTabs+catFilters+badge+'<div style="height:12px"></div>'+(visibles.length?cartes:'<div class="card"><p class="muted">—</p></div>');
   } else if(TAB===2){
-    const cols=[{t:'Date',k:'date'},{t:'Heure',k:'heure'},{t:'Prestation',k:'prestation'},{t:'Qté',k:'quantite'},{t:'Statut',html:r=>'<span class="pill">'+esc(statutLabel(r.statut))+'</span>'}];
-    body='<div class="card"><h3>Mes demandes</h3>'+tbl(cols,d.demandes||[],'Aucune demande pour le moment.')+'</div>';
-  } else if(TAB===3){
-    body='<div class="card"><h3>Messages</h3><p class="muted" style="margin:0 0 6px">Une question pendant votre séjour ? Votre concierge DPM vous répond.</p><p class="muted" style="font-size:12px">💬 La messagerie en temps réel arrive dans une prochaine version.</p></div>';
+    const dem=d.demandes||[]; const enLigne=paiementMode==='ligne';
+    const actives=dem.filter(x=>!['annule','refuse'].includes(x.statut));
+    const totalNote=actives.reduce((t,x)=>t+(Number(x.montant)||0),0);
+    const aPayer=actives.filter(x=>!x.paye&&(Number(x.montant)||0)>0).reduce((t,x)=>t+(Number(x.montant)||0),0);
+    const rows=dem.map(x=>{
+      const pn=(x.prestation&&x.prestation.nom)||x.prestation_nom||(typeof x.prestation==='string'?x.prestation:'')||'';
+      const pico=(x.prestation&&(x.prestation.ico||x.prestation.icone))||x.icone||'';
+      const q=x.quantite||x.qte||1;
+      const st='<span class="pill">'+esc(L('st_'+x.statut)||x.statut||'')+'</span>'+(x.paye?' <span class="pill" style="background:#e9f5ea;color:#2a7d2a">💳 '+esc(L('deja_paye'))+'</span>':'');
+      let act='';
+      if(enLigne&&!x.paye&&(Number(x.montant)||0)>0&&x.statut==='confirme') act+=vertBtn('',"payerVoy('"+x.id+"')",'💳 '+esc(L('payer')))+' ';
+      if(['attente','confirme'].includes(x.statut)) act+=ghostBtn("annulerVoy('"+x.id+"')",esc(L('annuler_demande')));
+      return '<tr><td>'+(pico?esc(pico)+' ':'')+esc(pn)+(x.note?'<div class="muted" style="font-size:12px">'+esc(x.note)+'</div>':'')+'</td>'
+        +'<td>'+esc(x.date||'')+(x.heure?' · '+esc(x.heure):'')+'</td>'
+        +'<td class="r">'+q+'</td><td class="r">'+(x.montant!=null?money(x.montant):'')+'</td>'
+        +'<td>'+st+'</td><td class="r">'+act+'</td></tr>';
+    }).join('');
+    body='<div class="card"><h3>'+esc(L('demandes_titre'))+'</h3>'
+      +(dem.length?('<table><thead><tr><th>'+esc(L('catalogue_titre'))+'</th><th>'+esc(L('date'))+'</th><th class="r">'+esc(L('qte'))+'</th><th class="r">'+esc(L('total'))+'</th><th></th><th></th></tr></thead><tbody>'+rows+'</tbody></table>')
+        :'<p class="muted">'+esc(L('demandes_vide'))+'</p>')+'</div>'
+      +'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div class="muted" style="font-size:12px">'+esc(enLigne?L('paiement_ligne'):L('note_total'))+'</div><b style="font-size:20px;color:var(--vert)">'+money(totalNote)+'</b></div>'+(enLigne&&aPayer>0?'<div class="muted" style="font-size:12px">'+esc(L('total'))+' : '+money(aPayer)+'</div>':'')+'</div></div>';
   }
-  app.innerHTML=head('',b.nom||'Voyageur')+'<div class="wrap"><h1>Mon espace séjour</h1>'+
-    '<div class="sub">'+esc(b.nom||'')+'</div>'+tabsBar(onglets)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
+  const header='<header><span class="logo">DPM</span><div style="font-size:13px">Conciergerie</div><div class="who">'+esc(L('bonjour'))+(nom?', '+esc(nom):'')+'</div></header>';
+  document.documentElement.dir=dir;
+  app.innerHTML=header+'<div class="wrap" dir="'+dir+'"><h1>'+esc(b.nom||'')+'</h1>'+tabsBar(onglets)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
 }
 
 (async function(){
