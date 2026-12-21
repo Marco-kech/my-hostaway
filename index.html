@@ -3965,6 +3965,7 @@ async function onBeds24Maj(bienId){
   const r=await majBeds24(bienId);
   if(!r.ok){ toast('⚠️ Beds24 : '+(r.error||'échec')); return; }
   invalidate('bien');
+  try{ goRub(state.rub,state.sub); }catch(e){} /* rafraîchit la liste : le voyant du bouton suit tout de suite le résultat */
   const b=r.bien, P=(b&&b.parametres)||{};
   const V=r.verif||{ok:false,erreurs:['Contrôle non effectué']};
   if(!V.ok){
