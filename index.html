@@ -1132,7 +1132,7 @@ const MODULES = {
     cols:[["prestation_id","Prestation",v=>v?refName("prestation",v):'—'],["titre","Titre"],["remise","Remise",v=>v!=null?v+' %':'—'],["fin","Expire le",v=>v?String(v).replace('T',' ').slice(0,16):'—'],["actif","Active",v=>v?pill("actif"):pill("inactif")]],
     fields:[["prestation_id","Prestation concernée",{ref:"prestation",req:1}],["titre","Titre",{}],["texte","Message aux voyageurs présents",{long:1}],["remise","Remise (%)",{type:"number",def:0}],["fin","Expire le (date et heure)",{type:"datetime-local"}],["date","Date (optionnel)",{type:"date"}],["heure","Heure (optionnel)",{type:"time"}],["actif","Active",{opts:["true","false"],def:"true"}]]},
   intervenants:{title:"Intervenants",add:"Ajouter un intervenant",table:"intervenant",
-    cols:[["nom","Nom"],["type","Rôle",v=>pill(v)],["tel","Téléphone"],["whatsapp","WhatsApp"],["actif","Actif",v=>v?pill("actif"):pill("inactif")]],
+    cols:[["nom","Nom"],["type","Rôle",v=>pill(v)],["tel","Téléphone"],["whatsapp","WhatsApp"],["actif","Actif",v=>v?pill("actif"):pill("inactif")],["acces_jeton","Espace",(v,r)=>{if(!v)return'<span class="muted">—</span>';const base=location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'');const page=(r.type==='menage'||r.type==='chef_service')?'menage.html':'intervenant.html';return'<a href="'+base+page+'?i='+esc(v)+'" target="_blank" rel="noopener">Ouvrir</a>';}]],
     fields:[["nom","Nom",{req:1}],["type","Rôle",{opts:["menage","chef_service","chauffeur","petit_dejeuner","maintenance","accueil","autre"],def:"menage"}],
       ["tel","Téléphone",{}],["whatsapp","WhatsApp",{}],["email","E-mail",{}],["notes","Notes",{long:1}]]},
   taches:{title:"Tâches",add:"Nouvelle tâche",table:"tache",
@@ -1155,7 +1155,7 @@ const MODULES = {
       ["cout","Coût",{type:"number"}],["description","Description",{long:1}],
       ["__smsg","Message à l'intervenant (optionnel — envoyé quand la tâche se déclenche)",{section:1}],
       ["message_texte","Message (balises {bien}, {code_porte}, {heure_depart}, {wifi}… remplies depuis la fiche bien)",{long:1}],
-      ["message_destinataire","Envoyer à",{opts:["","intervenant","superviseur","les_deux"],def:""}],
+      ["message_destinataire","Envoyer à",{opts:[["","— personne —"],["menage","Femme de ménage"],["intervenant","Intervenant travaux"],["superviseur","Superviseur"],["tous","Tous les affectés"]],def:""}],
       ["message_canal","Canal du message",{multi:1,opts:["whatsapp","app","email"]}]]},
   messagerie:{title:"Conversations",add:"Nouveau message",table:"message",
     cols:[["reservation_id","Réservation",v=>refName("reservation",v)],["canal","Canal",v=>pill(v)],["sens","Sens",v=>pill(v)],["corps","Message",v=>esc((v||"").slice(0,60))],["statut","Statut",v=>pill(v)]],
@@ -3413,7 +3413,7 @@ async function renderMenageEquipe(){
           <input type="text" readonly value="${esc(lien)}" style="flex:1;min-width:220px;font-size:12px" data-lien="${g.id}">
           <button class="btn o sm" data-copylien="${esc(lien)}">📋 Copier</button>
         </div>
-        <div class="muted" style="font-size:11.5px;margin-top:3px">L'espace qu'ouvre ce lien (planning, photos, signalements) arrive à l'étape suivante.</div>
+        <div class="muted" style="font-size:11.5px;margin-top:3px">Ce lien ouvre son espace mobile (calendrier, biens, <b>tâches affectées</b>, état des lieux, signalements) — lien permanent, à partager par WhatsApp.</div>
       </div>
     </div>`;
   };
@@ -10742,8 +10742,45 @@ async function renderTachesAuto(){
     const {error:e}=await sb.from("tache").insert(all);
     gb.disabled=false;
     if(e){$("#genOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}
-    toast(all.length+" tâche(s) générée(s)"); renderTachesAuto();
+    toast(all.length+" tâche(s) générée(s)");
+    try{ await envoyerNotifsTachesAuto(all, rules); }catch(err){ console.warn('notif taches', err); }
+    renderTachesAuto();
   };
+}
+
+// Notifie (WhatsApp) les personnes affectées aux tâches qui viennent d'être générées
+async function envoyerNotifsTachesAuto(tasks, rules){
+  const byRule={}; (rules||[]).forEach(r=>byRule[r.id]=r);
+  const want=(dest,role)=>dest==='tous'||dest==='les_deux'||dest===role;
+  const ids=new Set();
+  (tasks||[]).forEach(t=>{ const r=byRule[t.tache_auto_id]; if(!r||!r.message_texte||!r.message_destinataire||!(r.message_canal||[]).includes('whatsapp'))return;
+    if(want(r.message_destinataire,'menage')&&t.menage_id)ids.add(t.menage_id);
+    if(want(r.message_destinataire,'intervenant')&&t.intervenant_id)ids.add(t.intervenant_id);
+    if(want(r.message_destinataire,'superviseur')&&t.superviseur_id)ids.add(t.superviseur_id);
+  });
+  if(!ids.size)return;
+  const {data:people}=await sb.from('intervenant').select('id,nom,whatsapp,tel,acces_jeton,type').in('id',[...ids]);
+  const pById={}; (people||[]).forEach(p=>pById[p.id]=p);
+  const base=location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'');
+  const bienNom=id=>{const b=(state.opts.bien||[]).find(x=>x.id===id);return b?(b.nom||''):'';};
+  let sent=0, fail=0;
+  for(const t of (tasks||[])){
+    const r=byRule[t.tache_auto_id]; if(!r||!r.message_texte||!r.message_destinataire||!(r.message_canal||[]).includes('whatsapp'))continue;
+    const targets=[];
+    if(want(r.message_destinataire,'menage')&&t.menage_id)targets.push(t.menage_id);
+    if(want(r.message_destinataire,'intervenant')&&t.intervenant_id)targets.push(t.intervenant_id);
+    if(want(r.message_destinataire,'superviseur')&&t.superviseur_id)targets.push(t.superviseur_id);
+    for(const pid of targets){
+      const p=pById[pid]; if(!p)continue;
+      const phone=p.whatsapp||p.tel; if(!phone)continue;
+      let msg=(r.message_texte||'').replace(/\{bien\}/g, bienNom(t.bien_id));
+      const page=(p.type==='menage'||p.type==='chef_service')?'menage.html':'intervenant.html';
+      if(p.acces_jeton) msg+='\n\n👉 Ton espace : '+base+page+'?i='+p.acces_jeton;
+      try{ await envoyerWhatsApp(phone, msg, {nom:p.nom||'Intervenant'}); sent++; }catch(err){ fail++; }
+    }
+  }
+  if(sent) toast(sent+' notification(s) WhatsApp envoyée(s)'+(fail?(' · '+fail+' échec(s)'):''));
+  else if(fail) toast('Notifications : '+fail+' échec(s) — vérifie la config WhatsApp');
 }
 
 /* ---------- MODELES DE CHECKLIST (table modele_checklist) ---------- */

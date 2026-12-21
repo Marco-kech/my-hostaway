@@ -272,6 +272,18 @@ function render(D){
   if(!biens.length){h+='<div class="card empty">Aucun bien ne t\'a encore été attribué. Le responsable va s\'en occuper.</div>';}
   else{h+='<div class="card">'+biens.map(b=>'<div class="bienc"><b>'+esc(b.nom)+'</b>'+(b.adresse?'<div class="adr">'+esc(b.adresse)+'</div>':'')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(b)+'<button class="mbtn" data-menage="'+b.id+'">🧽 Faire le ménage</button></div></div>').join('')+'</div>';}
 
+  // Tâches affectées
+  const taches=D.taches||[];
+  h+='<h2>✅ '+(D.role==='chef_service'?'Tâches de l\'équipe':'Mes tâches')+' ('+taches.length+')</h2>';
+  if(!taches.length){h+='<div class="card empty">Aucune tâche affectée pour le moment.</div>';}
+  else{h+='<div class="card">'+taches.map(t=>{
+    const dd=t.date?dlabel(t.date):'';const hr=hhmm(t.heure);
+    return '<div class="bienc"><b>'+esc(t.titre||t.type||'Tâche')+'</b>'+(t.bien?' <span class="semx">· '+esc(t.bien)+'</span>':'')
+      +'<div class="semx">'+(dd||'date à définir')+(hr?' · '+hr:'')+' · '+esc(({a_faire:'À faire',accepte:'Accepté',en_cours:'En cours',fait:'Fait'})[t.statut]||t.statut||'')+((D.role==='chef_service'&&t.qui)?' · 🧹 '+esc(t.qui):'')+'</div>'
+      +(t.description?'<div class="semx" style="margin-top:3px">'+esc(t.description)+'</div>':'')
+      +'</div>';
+  }).join('')+'</div>';}
+
   // Équipe (chef) ou rattachement (femme de ménage)
   if(D.role==='chef_service'){
     const eq=D.equipe||[];
