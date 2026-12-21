@@ -797,7 +797,7 @@ async function boot(){
   const {data:ten}=await sb.from("tenant").select("*").eq("id",membres[0].tenant_id).single();
   state.tenant=ten; state.role=membres[0].role;
   state.moi={id:membres[0].id,role:membres[0].role,rubriques_visibles:membres[0].rubriques_visibles};
-  try{ const {data:dr}=await sb.from('droit_acces').select('bien_id,module,creer,lire,modifier,supprimer').eq('tenant_id',ten.id).eq('membre_id',membres[0].id).eq('actif',true); state.mesDroits=dr||[]; }catch(e){ state.mesDroits=[]; }
+  try{ const {data:dr}=await sb.from('droit_acces').select('role,membre_id,bien_id,module,creer,lire,modifier,supprimer').eq('tenant_id',ten.id).eq('actif',true).or('membre_id.eq.'+membres[0].id+',role.eq.'+membres[0].role); state.mesDroits=dr||[]; }catch(e){ state.mesDroits=[]; }
   $("#tenantName").textContent=ten?ten.nom:"—";
   $("#userEmail").textContent=state.user.email;
   show("app"); buildNav(); goRub(state.rub||"apercu"); lancerDepensesAuto().then(lancerRelevesAuto).then(majPropreteAuto).then(chargerNotifs).then(initTemplatesMsg).then(initDevises);
@@ -1393,7 +1393,8 @@ const RUBRIQUES=[
     ["market","Marketplace",{marketplace:1}]]},
   {k:"users",label:"Utilisateurs & groupes",icon:"☺",subs:[
     ["u","Utilisateurs",{userslist:1}],
-    ["g","Groupes & droits",{groupes:1}]]},
+    ["g","Groupes & droits",{groupes:1}],
+    ["parbien","Droits par bien",{droitsbien:1}]]},
   {k:"site",label:"Moteur de réservation",icon:"◫",subs:[
     ["design","Design",{sitedesign:1}],
     ["ann","Annonces publiées",{siteannonces:1}],
@@ -2133,6 +2134,7 @@ function goRub(rk,sk){
   if(t.ca)return renderCalAnnuel();
   if(t.fi)return renderFinances();
   if(t.groupes)return renderGroupes();
+  if(t.droitsbien)return renderDroitsParBien();
   if(t.kanban){$("#topAdd").hidden=false;$("#topAdd").textContent="+ Nouvelle tâche";$("#topAdd").onclick=()=>openForm('taches');return renderTaches();}
   if(t.agendataches)return renderAgendaTaches();
   if(t.autotaches)return renderTachesAuto();
@@ -10832,14 +10834,14 @@ async function renderGroupes(){
   const rows=Object.keys(M).map(r=>`<tr><td style="font-weight:700;white-space:nowrap">${esc(ROLE_LABELS[r]||r)}</td>${M[r].map(v=>`<td style="text-align:center">${cell(v)}</td>`).join("")}</tr>`).join("");
   let membres=[]; try{ const {data}=await sb.from('membre').select('id,nom,email,role,statut,titre').eq('tenant_id',state.tenant.id).order('nom'); membres=data||[]; }catch(e){}
   state.cache=state.cache||{}; state.cache.membres_da=membres;
-  const daRows=membres.map(m=>`<tr><td><b>${esc(m.nom||m.email||'—')}</b>${m.titre?'<br><span class="muted" style="font-size:11px">'+esc(m.titre)+'</span>':''}</td><td>${esc(ROLE_LABELS[m.role]||m.role||'—')}</td><td>${pill(m.statut||'actif')}</td><td><button class="btn o sm" data-dabtn="${m.id}">🏠 Droits par bien</button></td></tr>`).join("");
+  const daRows=membres.map(m=>`<tr><td><b>${esc(m.nom||m.email||'—')}</b>${m.titre?'<br><span class="muted" style="font-size:11px">'+esc(m.titre)+'</span>':''}</td><td>${esc(ROLE_LABELS[m.role]||m.role||'—')}</td><td>${pill(m.statut||'actif')}</td><td><button class="btn o sm" data-dabtn="${m.id}">🏠 Exception</button></td></tr>`).join("");
   $("#content").innerHTML=`
     <div class="panel"><div class="phead"><h3>Groupes & droits d'accès</h3><span class="sp"></span><span class="muted">${Object.keys(M).length} rôles standards</span></div>
       <p class="phnote" style="padding:0 14px;margin:0">Modèle de référence (lecture seule) : droits de chaque rôle standard par module.</p>
       <div style="overflow:auto"><table><thead><tr><th>Rôle</th>${areas.map(a=>`<th style="text-align:center">${a}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     </div>
-    <div class="panel"><div class="phead"><h3>Droits personnalisés par bien</h3><span class="sp"></span><span class="muted">${membres.length} utilisateur(s)</span></div>
-      <p class="phnote" style="padding:0 14px;margin:0">Ouvre à la carte les droits <b>Créer / Lire / Modifier / Supprimer</b> d'un utilisateur, <b>module par module et bien par bien</b>. Idéal pour un propriétaire : lui ouvrir certains droits seulement sur ses biens.</p>
+    <div class="panel"><div class="phead"><h3>Exceptions par personne (optionnel)</h3><span class="sp"></span><span class="muted">${membres.length} utilisateur(s)</span></div>
+      <p class="phnote" style="padding:0 14px;margin:0">Les droits se règlent surtout par <b>rôle et par bien</b> dans l'onglet <b>« Droits par bien »</b>. Ici, en plus, tu peux ouvrir une <b>exception pour une personne précise</b> (Créer / Lire / Modifier / Supprimer, bien par bien).</p>
       ${membres.length?`<div style="overflow:auto"><table><thead><tr><th>Utilisateur</th><th>Rôle</th><th>Statut</th><th></th></tr></thead><tbody>${daRows}</tbody></table></div>`:'<div class="empty" style="padding:14px">Aucun utilisateur. Invite d\'abord un collaborateur dans « Utilisateurs ».</div>'}
     </div>`;
   document.querySelectorAll('[data-dabtn]').forEach(b=>b.onclick=()=>ouvrirDroitsBien(b.dataset.dabtn));
@@ -10897,8 +10899,9 @@ async function previsualiserMembre(membreId){
   if(!state._adminStash) state._adminStash={moi:state.moi,role:state.role,mesDroits:state.mesDroits,rub:state.rub};
   const membre=(state.cache&&state.cache.membres_da||[]).find(x=>x.id===membreId);
   const nom=membre?(membre.nom||membre.email||'ce propriétaire'):'ce propriétaire';
-  let dr=[]; try{ const {data}=await sb.from('droit_acces').select('bien_id,module,creer,lire,modifier,supprimer').eq('tenant_id',state.tenant.id).eq('membre_id',membreId).eq('actif',true); dr=data||[]; }catch(e){}
-  state.mesDroits=dr; state.moi={id:membreId,role:'proprietaire_bien',rubriques_visibles:null}; state.role='proprietaire_bien';
+  const roleM=(membre&&membre.role)?membre.role:'proprietaire_bien';
+  let dr=[]; try{ const {data}=await sb.from('droit_acces').select('role,membre_id,bien_id,module,creer,lire,modifier,supprimer').eq('tenant_id',state.tenant.id).eq('actif',true).or('membre_id.eq.'+membreId+',role.eq.'+roleM); dr=data||[]; }catch(e){}
+  state.mesDroits=dr; state.moi={id:membreId,role:roleM,rubriques_visibles:null}; state.role=roleM;
   if(typeof fermer==='function')fermer();
   let b=document.getElementById('apercuBanner');
   if(!b){ b=document.createElement('div'); b.id='apercuBanner'; b.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#14352A;color:#FBFAF6;padding:10px 16px;display:flex;align-items:center;gap:12px;justify-content:center;font-size:14px;box-shadow:0 -2px 12px rgba(0,0,0,.25)'; document.body.appendChild(b); }
@@ -10912,6 +10915,45 @@ function quitterApercu(){
   const bn=document.getElementById('apercuBanner'); if(bn)bn.remove();
   if(s){ state.moi=s.moi; state.role=s.role; state.mesDroits=s.mesDroits; state._adminStash=null; buildNav(); goRub(s.rub||'users'); }
   else { location.reload(); }
+}
+/* === Onglet « Droits par bien » : biens en bandeaux dépliables → rôle → grille modules × CRUD === */
+const DA_ROLES=[["proprietaire_bien","🏠 Propriétaire"],["agent_menage","🧹 Agent de ménage"],["chauffeur","🚗 Chauffeur"],["petit_dejeuner","🥐 Petit-déjeuner"],["partenaire","🤝 Partenaire"]];
+async function renderDroitsParBien(){
+  $("#content").innerHTML='<div class="center"><span class="spin"></span></div>';
+  let biens=[]; try{ const {data}=await sb.from('bien').select('id,nom').eq('tenant_id',state.tenant.id).order('nom'); biens=data||[]; }catch(e){}
+  state._dpb=state._dpb||{open:null,role:{}};
+  const banner=b=>{ const open=state._dpb.open===b.id; return `<div class="panel" style="margin:0 0 8px">
+      <div data-dpbbien="${b.id}" style="display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;background:#f6f4ec;border-radius:8px">
+        <span style="display:inline-block;transition:transform .15s;transform:rotate(${open?90:0}deg);color:#C9A227">▶</span>
+        <b style="color:#14352A">${esc(b.nom)}</b></div>
+      <div id="dpbpanel_${b.id}" style="${open?'padding:12px 14px':'display:none'}"></div></div>`; };
+  $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Droits par bien</h3><span class="sp"></span><span class="muted">${biens.length} bien(s)</span></div>
+      <p class="phnote" style="padding:0 14px;margin:0">Ouvre un bien (▶), choisis un <b>rôle</b>, puis coche les droits <b>Créer / Lire / Modifier / Supprimer</b> module par module. Ces droits valent pour <b>ce bien et ce rôle</b> et priment sur le modèle par défaut. Les rôles admin (propriétaire du compte, administrateur, gestionnaire) gardent toujours l'accès complet.</p></div>
+    <div>${biens.length?biens.map(banner).join(''):'<div class="panel"><div class="empty">Aucun bien.</div></div>'}</div>`;
+  document.querySelectorAll('[data-dpbbien]').forEach(el=>el.onclick=()=>{ const id=el.getAttribute('data-dpbbien'); state._dpb.open=(state._dpb.open===id)?null:id; renderDroitsParBien(); });
+  if(state._dpb.open) await dpbRenderPanel(state._dpb.open);
+}
+async function dpbRenderPanel(bienId){
+  const panel=document.getElementById('dpbpanel_'+bienId); if(!panel)return;
+  const role=state._dpb.role[bienId]||DA_ROLES[0][0]; state._dpb.role[bienId]=role;
+  panel.innerHTML='<div class="center"><span class="spin"></span></div>';
+  let rows=[]; try{ const {data}=await sb.from('droit_acces').select('module,creer,lire,modifier,supprimer').eq('tenant_id',state.tenant.id).eq('bien_id',bienId).eq('role',role); rows=data||[]; }catch(e){}
+  const by={}; rows.forEach(r=>by[r.module]=r);
+  const roleBtns=DA_ROLES.map(([k,l])=>`<button class="btn ${k===role?'':'o'} sm" data-dpbrole="${k}">${l}</button>`).join(' ');
+  const actions=[["creer","Créer"],["lire","Lire"],["modifier","Modifier"],["supprimer","Supprimer"]];
+  const head=`<tr><th style="text-align:left">Module</th>${actions.map(a=>`<th style="font-size:12px">${a[1]}</th>`).join('')}</tr>`;
+  const body=DA_MODULES.map(([k,l])=>{const d=by[k]||{};return `<tr data-mod="${k}"><td style="text-align:left">${l}</td>${actions.map(a=>`<td style="text-align:center"><input type="checkbox" data-a="${a[0]}" ${d[a[0]]?'checked':''} style="width:17px;height:17px"></td>`).join('')}</tr>`;}).join('');
+  panel.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center"><span class="muted" style="font-size:12px">Rôle :</span>${roleBtns}</div>
+    <div style="overflow:auto"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>
+    <p class="muted" style="font-size:11px;margin:8px 0 0">Enregistrement automatique à chaque coche.</p>`;
+  panel.querySelectorAll('[data-dpbrole]').forEach(b=>b.onclick=()=>{ state._dpb.role[bienId]=b.dataset.dpbrole; dpbRenderPanel(bienId); });
+  panel.querySelectorAll('tr[data-mod] input[data-a]').forEach(cb=>cb.onchange=()=>dpbSave(bienId,role,cb.closest('tr[data-mod]')));
+}
+async function dpbSave(bienId,role,tr){
+  const mod=tr.getAttribute('data-mod'); const g=a=>{const el=tr.querySelector('[data-a="'+a+'"]');return !!(el&&el.checked);};
+  const row={tenant_id:state.tenant.id,role:role,membre_id:null,bien_id:bienId,module:mod,creer:g('creer'),lire:g('lire'),modifier:g('modifier'),supprimer:g('supprimer'),actif:true};
+  const {error}=await sb.from('droit_acces').upsert(row,{onConflict:'tenant_id,role,bien_id,module'});
+  toast(error?('Erreur : '+error.message):'Droit enregistré');
 }
 
 
