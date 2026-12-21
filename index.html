@@ -10802,7 +10802,8 @@ function checklistDel(id){
 }
 
 /* ---------- GROUPES / DROITS ---------- */
-function renderGroupes(){
+const DA_MODULES=[["biens","Biens / Annonces"],["reservations","Réservations"],["calendrier","Calendrier"],["finances","Finances"],["taches","Tâches"],["messagerie","Messagerie"],["prestations","Prestations"],["paiements","Paiements"],["rapports","Rapports"],["parametres","Paramètres"]];
+async function renderGroupes(){
   const areas=["Annonces","Réservations","Calendrier","Finances","Tâches","Messagerie","Utilisateurs"];
   const C="Complet",L="Lecture",N="—";
   const M={
@@ -10817,12 +10818,67 @@ function renderGroupes(){
   };
   const cell=v=>{ if(v===C)return '<span class="pill green">Complet</span>'; if(v===L)return '<span class="pill blue">Lecture</span>'; if(v===N)return '<span class="muted">—</span>'; return '<span class="pill gold">'+esc(v)+'</span>'; };
   const rows=Object.keys(M).map(r=>`<tr><td style="font-weight:700;white-space:nowrap">${esc(ROLE_LABELS[r]||r)}</td>${M[r].map(v=>`<td style="text-align:center">${cell(v)}</td>`).join("")}</tr>`).join("");
+  let membres=[]; try{ const {data}=await sb.from('membre').select('id,nom,email,role,statut,titre').eq('tenant_id',state.tenant.id).order('nom'); membres=data||[]; }catch(e){}
+  state.cache=state.cache||{}; state.cache.membres_da=membres;
+  const daRows=membres.map(m=>`<tr><td><b>${esc(m.nom||m.email||'—')}</b>${m.titre?'<br><span class="muted" style="font-size:11px">'+esc(m.titre)+'</span>':''}</td><td>${esc(ROLE_LABELS[m.role]||m.role||'—')}</td><td>${pill(m.statut||'actif')}</td><td><button class="btn o sm" data-dabtn="${m.id}">🏠 Droits par bien</button></td></tr>`).join("");
   $("#content").innerHTML=`
-    <div class="panel"><div class="phead"><h3>Groupes & droits d'accès</h3><span class="sp"></span><span class="muted">${Object.keys(M).length} rôles</span></div>
+    <div class="panel"><div class="phead"><h3>Groupes & droits d'accès</h3><span class="sp"></span><span class="muted">${Object.keys(M).length} rôles standards</span></div>
+      <p class="phnote" style="padding:0 14px;margin:0">Modèle de référence (lecture seule) : droits de chaque rôle standard par module.</p>
       <div style="overflow:auto"><table><thead><tr><th>Rôle</th>${areas.map(a=>`<th style="text-align:center">${a}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     </div>
-    <div class="panel"><div style="padding:16px"><div class="phnote">Rôles standards DPM (modèle Hostaway : créer / lire / modifier / supprimer par module et par bien). Les <b>groupes personnalisés</b> — droits à la carte et attribution par bien — seront ajoutés plus tard.</div></div></div>`;
+    <div class="panel"><div class="phead"><h3>Droits personnalisés par bien</h3><span class="sp"></span><span class="muted">${membres.length} utilisateur(s)</span></div>
+      <p class="phnote" style="padding:0 14px;margin:0">Ouvre à la carte les droits <b>Créer / Lire / Modifier / Supprimer</b> d'un utilisateur, <b>module par module et bien par bien</b>. Idéal pour un propriétaire : lui ouvrir certains droits seulement sur ses biens.</p>
+      ${membres.length?`<div style="overflow:auto"><table><thead><tr><th>Utilisateur</th><th>Rôle</th><th>Statut</th><th></th></tr></thead><tbody>${daRows}</tbody></table></div>`:'<div class="empty" style="padding:14px">Aucun utilisateur. Invite d\'abord un collaborateur dans « Utilisateurs ».</div>'}
+    </div>`;
+  document.querySelectorAll('[data-dabtn]').forEach(b=>b.onclick=()=>ouvrirDroitsBien(b.dataset.dabtn));
 }
+async function ouvrirDroitsBien(membreId){
+  let membre=(state.cache&&state.cache.membres_da||[]).find(x=>x.id===membreId);
+  if(!membre){ try{ const {data}=await sb.from('membre').select('id,nom,email,role').eq('id',membreId).maybeSingle(); membre=data; }catch(e){} }
+  try{ if(!state.opts.bien) await loadOpts('bien'); }catch(e){}
+  const biens=state.opts.bien||[];
+  const nomMembre=membre?(membre.nom||membre.email||'—'):'—';
+  if(!biens.length){ ouvrir(`<div class="h"><h3>Droits par bien</h3><button class="x" onclick="fermer()">×</button></div><div class="b"><div class="empty">Aucun bien à configurer.</div></div>`); return; }
+  state._da={membreId:membreId, bienId:biens[0].id};
+  const bienOpts=biens.map(b=>`<option value="${b.id}">${esc(b.nom)}</option>`).join('');
+  ouvrir(`<div class="h"><h3>🏠 Droits par bien — ${esc(nomMembre)}</h3><button class="x" onclick="fermer()">×</button></div>
+    <div class="b">
+      <p class="phnote">Choisis un bien, puis coche les droits module par module. « Enregistrer » ne vaut que pour le bien affiché — répète pour chaque bien. Aucun droit coché sur un bien = aucun accès à ce bien.</p>
+      <div class="field"><label>Bien</label><select id="daBien" style="min-width:220px">${bienOpts}</select></div>
+      <div id="daGrid" style="margin-top:10px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn o" onclick="fermer()">Fermer</button><button class="btn" id="daSave">Enregistrer ce bien</button></div>
+    </div>`);
+  const bienSel=document.getElementById('daBien');
+  bienSel.onchange=()=>{ state._da.bienId=bienSel.value; daRenderGrid(); };
+  document.getElementById('daSave').onclick=daSave;
+  await daRenderGrid();
+}
+async function daRenderGrid(){
+  const g=document.getElementById('daGrid'); if(!g||!state._da)return;
+  const {membreId,bienId}=state._da;
+  g.innerHTML='<div class="center"><span class="spin"></span></div>';
+  let rows=[]; try{ const {data}=await sb.from('droit_acces').select('module,creer,lire,modifier,supprimer').eq('tenant_id',state.tenant.id).eq('membre_id',membreId).eq('bien_id',bienId); rows=data||[]; }catch(e){}
+  const by={}; rows.forEach(r=>by[r.module]=r);
+  const actions=[["creer","Créer"],["lire","Lire"],["modifier","Modifier"],["supprimer","Supprimer"]];
+  const head=`<tr><th style="text-align:left">Module</th>${actions.map(a=>`<th style="text-align:center;font-size:12px">${a[1]}</th>`).join("")}</tr>`;
+  const body=DA_MODULES.map(([k,l])=>{const d=by[k]||{};return `<tr data-mod="${k}"><td style="text-align:left">${l}</td>${actions.map(a=>`<td style="text-align:center"><input type="checkbox" data-a="${a[0]}" ${d[a[0]]?'checked':''} style="width:17px;height:17px"></td>`).join("")}</tr>`;}).join("");
+  g.innerHTML=`<div style="overflow:auto"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+}
+async function daSave(){
+  if(!state._da)return; const {membreId,bienId}=state._da;
+  const payload=[];
+  document.querySelectorAll('#daGrid tbody tr[data-mod]').forEach(tr=>{
+    const mod=tr.getAttribute('data-mod'); const g=a=>{const el=tr.querySelector('[data-a="'+a+'"]');return !!(el&&el.checked);};
+    payload.push({tenant_id:state.tenant.id,membre_id:membreId,bien_id:bienId,module:mod,creer:g('creer'),lire:g('lire'),modifier:g('modifier'),supprimer:g('supprimer'),actif:true});
+  });
+  const btn=document.getElementById('daSave'); if(btn){btn.disabled=true;btn.textContent='Enregistrement…';}
+  const {error}=await sb.from('droit_acces').upsert(payload,{onConflict:'tenant_id,membre_id,bien_id,module'});
+  if(btn){btn.disabled=false;btn.textContent='Enregistrer ce bien';}
+  if(error){toast('Erreur : '+error.message);return;}
+  toast('Droits enregistrés pour ce bien');
+  if(typeof logAction==='function')try{logAction('modification','droit_acces',membreId,'Droits par bien mis à jour');}catch(e){}
+}
+async function aDroit(membreId,bienId,module,action){ try{ const {data}=await sb.from('droit_acces').select(action).eq('tenant_id',state.tenant.id).eq('membre_id',membreId).eq('bien_id',bienId).eq('module',module).maybeSingle(); return !!(data&&data[action]); }catch(e){ return false; } }
 
 
 /* ---------- PROPRETÉ AUTO ---------- */
