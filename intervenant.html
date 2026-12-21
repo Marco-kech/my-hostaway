@@ -63,7 +63,14 @@ function dlabel(s){const d=dparse(s);if(!d)return '—';return JOURS[d.getDay()]
 function hhmm(t){if(!t)return null;return String(t).slice(0,5);}
 function erreur(msg){document.getElementById('app').innerHTML='<div class="err"><div class="big">🔒</div><h2>Accès indisponible</h2><p>'+esc(msg)+'</p></div>';}
 function toast(msg){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t);}t.textContent=msg;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.opacity='0';},2600);}
-let TOKEN=null, DATA=null;
+let TOKEN=null, DATA=null, DEMO=false;
+function demoInterv(){
+  const t=new Date(); const iso=n=>{const x=new Date(t);x.setDate(t.getDate()+n);return x.toISOString().slice(0,10);};
+  return {nom:'Aperçu',role:'maintenance',today:iso(0),taches:[
+    {id:'t1',titre:'Réparer robinet cuisine',type:'maintenance',bien:'Riad Jasmin',adresse:'Derb Sidi Bouloukat, Médina, Marrakech',lat:31.625,lng:-7.989,date:iso(1),heure:'09:00',echeance:iso(2),statut:'a_faire',cout:300,description:'Robinet qui fuit sous l\'évier. Prévoir joint.'},
+    {id:'t2',titre:'Changer ampoule patio',type:'maintenance',bien:'Appartement Guéliz',adresse:'Rue de la Liberté, Guéliz',date:iso(3),statut:'fait',cout:50,description:''}
+  ]};
+}
 function mapsLink(t){
   if(t.lat!=null&&t.lng!=null&&t.lat!==''&&t.lng!=='')return 'https://www.google.com/maps/dir/?api=1&destination='+t.lat+','+t.lng;
   if(t.adresse)return 'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(t.adresse);
@@ -102,6 +109,7 @@ function render(D){
   document.querySelectorAll('[data-fait]').forEach(b=>b.onclick=()=>marquerFait(b.dataset.fait,b));
 }
 async function marquerFait(id,btn){
+  if(DEMO){toast('Mode aperçu — action désactivée');return;}
   if(btn){btn.disabled=true;btn.textContent='…';}
   try{
     const res=await rpc('intervenant_tache_fait',{p_jeton:TOKEN,p_tache:id,p_statut:'fait'});
@@ -111,6 +119,8 @@ async function marquerFait(id,btn){
   }catch(e){toast('Échec — réessaie');if(btn){btn.disabled=false;btn.textContent='✓ Marquer fait';}}
 }
 (async function(){
+  const u=new URL(location.href); const demo=u.searchParams.get('demo');
+  if(demo){ DEMO=true; TOKEN='demo'; render(demoInterv()); return; }
   const t=jeton(); TOKEN=t;
   if(!t){erreur('Lien incomplet. Utilise le lien personnel qui t\'a été envoyé.');return;}
   try{

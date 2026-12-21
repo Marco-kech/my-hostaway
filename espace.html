@@ -613,7 +613,15 @@ function renderVoy(d,app){
   app.innerHTML=header+'<div class="wrap" dir="'+dir+'"><h1>'+esc(b.nom||'')+'</h1>'+tabsBar(onglets)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
 }
 
+function demoEspace(role){
+  const t=new Date(); const iso=n=>{const x=new Date(t);x.setDate(t.getDate()+n);return x.toISOString().slice(0,10);};
+  if(role==='proprietaire')return {role:'proprietaire',proprietaire:{nom:'Aperçu propriétaire'},biens:[{id:'b1',nom:'Riad Jasmin',commission_pct:20,menage_facture:200,menage_cout:120}],sejours:[{bien_id:'b1',voyageur_nom:'M. Dupont',arrivee:iso(-2),depart:iso(2),canal:'Airbnb',pers:2,encaisse:4000}],demandes:[]};
+  if(role==='voyageur')return {role:'voyageur',bien:{nom:'Riad Jasmin — Ch.1',adresse:'Médina, Marrakech',wifi_nom:'RiadJasmin',wifi_code:'bienvenue',checkin:'15:00',checkout:'11:00',presentation:'Bienvenue dans votre riad au cœur de la médina.'},sejour:{voyageur_nom:'Aperçu',langue:'Français',arrivee:iso(1),depart:iso(4),pers:2},prestations:[{id:'p1',nom:'Petit-déjeuner',categorie:'Restauration',prix_public_logement:80,au_logement:true}],demandes:[]};
+  return {role:'partenaire',voit_finances:true,fiche:{nom:'Aperçu partenaire',categorie:'Excursions',ville:'Marrakech',tel:'+212 600-000000',email:'partenaire@exemple.ma'},prestations:[{id:'p1',nom:'Excursion désert d\'Agafay',categorie:'Excursion',actif:true,au_logement:false,a_l_exterieur:true,prix_public_exterieur:800,net_partenaire:500}],reservations:[{id:'r1',date:iso(2),prestation:'Excursion désert d\'Agafay',icone:'🏜️',quantite:2,lieu:'exterieur',reversement:1000,statut:'attente'}]};
+}
 (async function(){
+  const u=new URL(location.href); const demo=u.searchParams.get('demo');
+  if(demo==='partenaire'||demo==='proprietaire'||demo==='voyageur'){ DATA=demoEspace(demo); render(); return; }
   const t=tok();TOKEN=t;
   if(!t){erreur('Aucun lien fourni.');return;}
   try{

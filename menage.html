@@ -121,7 +121,17 @@ function hhmm(t){if(!t)return null;return String(t).slice(0,5);}
 function lundi(d){const x=new Date(d);const j=(x.getDay()+6)%7;x.setDate(x.getDate()-j);x.setHours(0,0,0,0);return x;}
 function erreur(msg){document.getElementById('app').innerHTML='<div class="err"><div class="big">🔒</div><h2>Accès indisponible</h2><p>'+esc(msg)+'</p></div>';}
 
-let DATA=null, CAL_Y=0, CAL_M=0, SEL=null, ETAT=null, TOKEN=null, FRISE_MODE='bien';
+let DATA=null, CAL_Y=0, CAL_M=0, SEL=null, ETAT=null, TOKEN=null, FRISE_MODE='bien', DEMO=false;
+function demoMenage(role){
+  const t=new Date(); const iso=n=>{const x=new Date(t);x.setDate(t.getDate()+n);return x.toISOString().slice(0,10);};
+  const chef=role==='chef';
+  return {nom:chef?'Aperçu (chef d\'équipe)':'Aperçu',role:chef?'chef_service':'menage',today:iso(0),montant_menage:chef?null:150,chef:chef?null:'Khadija',
+    equipe:chef?[{id:'f1',nom:'Fatima'},{id:'f2',nom:'Samira'}]:[],
+    biens:[{id:'b1',nom:'Riad Jasmin — Ch.1',adresse:'Derb Sidi Bouloukat, Médina',lat:31.625,lng:-7.989},{id:'b2',nom:'Appartement Guéliz',adresse:'Rue de la Liberté, Guéliz'}],
+    sejours:[{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(-3),depart:iso(1),heure_checkout:'11:00',voyageur:'M. Dupont',responsable:chef?'Fatima':'Aperçu'},{bien_id:'b2',bien:'Appartement Guéliz',arrivee:iso(-1),depart:iso(2),heure_checkout:'10:00',voyageur:'Sophie L.',responsable:chef?'Samira':'Aperçu'}],
+    taches:[{id:'t1',titre:'Ménage départ',type:'menage',bien:'Riad Jasmin — Ch.1',date:iso(1),heure:'11:30',statut:'a_faire',qui:chef?'Fatima':null,description:'Changement draps + serviettes'},{id:'t2',titre:'Préparation arrivée',type:'checkin',bien:'Appartement Guéliz',date:iso(2),heure:'13:00',statut:'a_faire',qui:chef?'Samira':null,description:''}],
+    alertes:chef?[{bien:'Appartement Guéliz',jour:iso(-1),qui:'Samira',problemes:[{piece:'Salle de bain',note:'Robinet qui fuit'}]}]:[]};
+}
 function drawFrise(){
   const wrap=document.getElementById('friseWrap'); if(!wrap)return;
   const N=21, dayW=34;
@@ -157,6 +167,7 @@ function drawFrise(){
 function toast(msg){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t);}t.textContent=msg;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.opacity='0';},2600);}
 function fileToData(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const img=new Image();img.onerror=rej;img.onload=()=>{let w=img.width,h=img.height;const s=Math.min(1,1000/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.6));};img.src=fr.result;};fr.readAsDataURL(file);});}
 async function openEtat(bienId){
+  if(DEMO){toast('Mode aperçu — enregistrement désactivé');return;}
   const b=bienById(bienId); if(!b){toast('Bien introuvable');return;}
   document.getElementById('app').innerHTML='<div style="text-align:center;padding:40px"><span class="spin"></span></div>';
   let res; try{res=await rpc('menage_etat_get',{p_jeton:TOKEN,p_bien:bienId,p_jour:DATA.today});}catch(e){res={error:'Connexion impossible'};}
@@ -329,6 +340,8 @@ function render(D){
 }
 
 (async function(){
+  const u=new URL(location.href); const demo=u.searchParams.get('demo');
+  if(demo==='menage'||demo==='chef'){ DEMO=true; TOKEN='demo'; render(demoMenage(demo)); return; }
   const t=jeton(); TOKEN=t;
   if(!t){erreur('Lien incomplet. Utilise le lien personnel qui t\'a été envoyé.');return;}
   try{

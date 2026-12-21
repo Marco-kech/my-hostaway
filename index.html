@@ -7109,9 +7109,11 @@ async function renderTousLiens(){
     return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap${actif===false?';opacity:.5':''}"><input readonly value="${esc(url)}" style="font-size:12px;min-width:220px;flex:1" onclick="this.select()"><button class="btn o sm tlCop" data-u="${esc(url)}">📋 Copier</button><a class="btn o sm" href="${esc(url)}" target="_blank" rel="noopener">Ouvrir</a>${actif===false?' <span class="pill gray" style="font-size:10px">désactivé</span>':''}</div>`;
   };
   const roleLbl=t=>({menage:"🧹 Femme de ménage",chef_service:"👱‍♀️ Chef d'équipe / Qualité",chauffeur:"🚗 Chauffeur",petit_dejeuner:"🥐 Petit-déj",maintenance:"🔧 Maintenance",accueil:"🛎 Accueil",autre:"Autre"})[t]||t;
-  const section=(titre,note,rows,cols)=>`<div class="panel" style="margin-top:16px"><div class="phead"><h3>${titre}</h3></div>${note?`<p class="phnote">${note}</p>`:''}${rows?`<div style="overflow:auto"><table><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Rien pour l\'instant.</div>'}</div>`;
-  const men=inter.filter(i=>i.type==='menage'||i.type==='chef_service');
-  const menRows=men.map(i=>{const url=i.acces_jeton?dir+'menage.html?i='+i.acces_jeton:'';return `<tr><td><b>${esc(i.nom||'—')}</b></td><td>${roleLbl(i.type)}</td><td>${lienCell(url,i.actif)}</td></tr>`;}).join("");
+  const section=(titre,note,rows,cols,demoUrl)=>`<div class="panel" style="margin-top:16px"><div class="phead" style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">${titre}</h3><span style="flex:1"></span>${demoUrl?`<a class="btn o sm" href="${demoUrl}" target="_blank" rel="noopener" title="Voir l'application vierge de ce rôle">👁 Visuel</a>`:''}</div>${note?`<p class="phnote">${note}</p>`:''}${rows?`<div style="overflow:auto"><table><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Personne pour l\'instant — clique « 👁 Visuel » pour voir l\'écran à vide.</div>'}</div>`;
+  const fm=inter.filter(i=>i.type==='menage');
+  const fmRows=fm.map(i=>{const url=i.acces_jeton?dir+'menage.html?i='+i.acces_jeton:'';return `<tr><td><b>${esc(i.nom||'—')}</b></td><td>${lienCell(url,i.actif)}</td></tr>`;}).join("");
+  const chefs=inter.filter(i=>i.type==='chef_service');
+  const chefRows=chefs.map(i=>{const url=i.acces_jeton?dir+'menage.html?i='+i.acces_jeton:'';return `<tr><td><b>${esc(i.nom||'—')}</b></td><td>${lienCell(url,i.actif)}</td></tr>`;}).join("");
   const trav=inter.filter(i=>!(i.type==='menage'||i.type==='chef_service'));
   const travRows=trav.map(i=>{const url=i.acces_jeton?dir+'intervenant.html?i='+i.acces_jeton:'';return `<tr><td><b>${esc(i.nom||'—')}</b></td><td>${roleLbl(i.type)}</td><td>${lienCell(url,i.actif)}</td></tr>`;}).join("");
   const liensDe=(role,cid)=>liens.filter(l=>l.role===role&&l.cible_id===cid);
@@ -7120,12 +7122,13 @@ async function renderTousLiens(){
   const voyRows=resas.map(r=>{const url=r.acces_voyageur?sejourBase+r.acces_voyageur:'';return `<tr><td>${esc(nomDe(voys,r.voyageur_id))}</td><td>${esc(nomDe(biens,r.bien_id))}</td><td>${fdate(r.arrivee)} → ${fdate(r.depart)}</td><td>${lienCell(url,true)}</td></tr>`;}).join("");
   $("#content").innerHTML=`
     <div class="phead" style="padding:4px 2px 6px"><h3 style="margin:0">🔗 Tous les liens d'accès</h3></div>
-    <p class="muted" style="font-size:12.5px;margin:0 0 6px">Tous les liens personnels de l'application au même endroit, à envoyer par WhatsApp ou e-mail. Les liens ménage et intervenant sont <b>permanents</b> (ils ne changent jamais). Les liens voyageurs / partenaires / propriétaires se créent dans <b>Conciergerie › Liens d'accès séjour</b> et apparaissent ici une fois créés.</p>
-    ${section("🧹 Femmes de ménage & chef d'équipe","Lien permanent — ouvre l'espace ménage.",menRows,'<th>Nom</th><th>Rôle</th><th>Lien</th>')}
-    ${section("🔧 Intervenants travaux","Lien permanent — ouvre l'espace intervenant.",travRows,'<th>Nom</th><th>Rôle</th><th>Lien</th>')}
-    ${section("🤝 Partenaires","",ppRows(parts,'partenaire'),'<th>Partenaire</th><th>Lien</th>')}
-    ${section("🏠 Propriétaires","",ppRows(props,'proprietaire'),'<th>Propriétaire</th><th>Lien</th>')}
-    ${section("✈ Voyageurs (réservations en cours)","",voyRows,'<th>Voyageur</th><th>Bien</th><th>Séjour</th><th>Lien</th>')}
+    <p class="muted" style="font-size:12.5px;margin:0 0 6px">Tous les liens personnels de l'application au même endroit, à envoyer par WhatsApp ou e-mail. Le bouton <b>« 👁 Visuel »</b> à droite de chaque bandeau ouvre l'application <b>à vide</b> de ce rôle (pour voir à quoi elle ressemble, sans être rattaché à une personne). Les liens ménage et intervenant sont <b>permanents</b> ; les liens voyageurs / partenaires / propriétaires se créent dans <b>Conciergerie › Liens d'accès séjour</b> et apparaissent ici une fois créés.</p>
+    ${section("🧹 Femmes de ménage","Lien permanent — ouvre l'espace ménage.",fmRows,'<th>Nom</th><th>Lien</th>',dir+'menage.html?demo=menage')}
+    ${section("👱‍♀️ Chefs d'équipe / Responsables qualité","Lien permanent — vue sur toute son équipe.",chefRows,'<th>Nom</th><th>Lien</th>',dir+'menage.html?demo=chef')}
+    ${section("🔧 Intervenants travaux","Lien permanent — ouvre l'espace intervenant.",travRows,'<th>Nom</th><th>Rôle</th><th>Lien</th>',dir+'intervenant.html?demo=1')}
+    ${section("🤝 Partenaires","",ppRows(parts,'partenaire'),'<th>Partenaire</th><th>Lien</th>',dir+'espace.html?demo=partenaire')}
+    ${section("🏠 Propriétaires","",ppRows(props,'proprietaire'),'<th>Propriétaire</th><th>Lien</th>',dir+'espace.html?demo=proprietaire')}
+    ${section("✈ Voyageurs (réservations en cours)","Aperçu « Visuel » = vue voyageur ; le lien réel ouvre l'app séjour dédiée.",voyRows,'<th>Voyageur</th><th>Bien</th><th>Séjour</th><th>Lien</th>',dir+'espace.html?demo=voyageur')}
   `;
   document.querySelectorAll('.tlCop').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.u);toast('Lien copié');}catch(e){toast('Sélectionne le lien pour le copier');}});
 }
