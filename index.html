@@ -3132,7 +3132,7 @@ function paintList(k){
       ${(m.table==='message'&&(r.canal==='email'||r.canal==='whatsapp'))?`<button class="btn g sm" data-send="${r.id}">${r.canal==='whatsapp'?'📱 Envoyer':'Envoyer'}</button>`:''}
       ${m.table==='reservation'?`${(r.statut==='demande'||r.statut==='en_attente')?`<button class="btn g sm resa-accept" data-accept="${r.id}" title="Valider la réservation">✅ Accepter</button><button class="btn d sm resa-refuse" data-refuse="${r.id}" title="Refuser la demande">❌ Refuser</button>`:`${r.statut==='confirmee'?`<span class="pill green" style="font-size:11px">✅ Confirmée</span>`:''}`}<button class="btn o sm" data-voir="${r.id}" title="Fiche complète">👁</button><button class="btn o sm" data-contrat="${r.id}" title="Contrat PDF">📄</button>`:''}
       ${m.table==='voyageur'?`<button class="btn o sm" data-voirvoy="${r.id}" title="Fiche voyageur">👁</button>`:''}
-      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">🌐 Beds24</button>`:''}
+      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">🌐 Beds24${(r.parametres&&r.parametres.beds24_verif)?(r.parametres.beds24_verif.ok?' 🟢':' 🔴'):''}</button>`:''}
       ${m.table==='partenaire'?`<button class="btn o sm" data-voirpart="${r.id}" title="Fiche partenaire">👁</button>`:''}
       ${m.table==='proprietaire'?`<button class="btn o sm" data-voirprop="${r.id}" title="Fiche propriétaire">👁</button>`:''}
       ${(m.table==='intervenant'&&(r.type==='menage'||r.type==='chef_service'))?`<button class="btn o sm" data-menbiens="${r.id}" title="Biens attribués à cette personne">🏠 Biens</button>`:''}
@@ -3860,6 +3860,7 @@ async function majBeds24(bienId){
   if(!b) return {ok:false,error:'bien introuvable'};
   const P=b.parametres||{};
   const wasNewRoom=!P.beds24_room_id;
+  const verif={ok:false,le:new Date().toISOString(),erreurs:[]};
   const obj=buildBeds24FromBien(b,P);
   const r=await channelBridge('upsertRaw',obj);
   if(!r||r.ok===false) return {ok:false,error:(r&&r.error)||'échec de la synchro'};
@@ -3879,9 +3880,29 @@ async function majBeds24(bienId){
     if(Number(b.remise_hebdo_pct)>0)_entry.price2=Math.round(Number(b.prix_nuit_base)*(1-Number(b.remise_hebdo_pct)/100));
     if(Number(b.remise_mensuelle_pct)>0)_entry.price3=Math.round(Number(b.prix_nuit_base)*(1-Number(b.remise_mensuelle_pct)/100));
     if(wasNewRoom)_entry.numAvail=1;
-    try{await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId),calendar:[_entry]}])});}catch(e){}
+    let rc=null;
+    try{rc=await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId),calendar:[_entry]}])});}catch(e){rc={ok:false,error:String(e)};}
+    if(!rc||rc.ok===false) verif.erreurs.push("Envoi des prix refusé par Beds24 : "+((rc&&rc.error)||'erreur inconnue'));
+  } else if(!roomId){ verif.erreurs.push("Chambre Beds24 introuvable après l'envoi"); }
+  else { verif.erreurs.push("Prix par nuit de base vide dans la fiche : aucun prix envoyé"); }
+  /* Relecture de contrôle : ce que Beds24 a réellement en calendrier sur 30 jours */
+  if(roomId && !verif.erreurs.length){
+    try{
+      const _a=new Date(); _a.setDate(_a.getDate()+1); const _z=new Date(); _z.setDate(_z.getDate()+30); const _f=x=>x.toISOString().slice(0,10);
+      const cr=await channelBridge('getCalRaw',{roomId:String(roomId),startDate:_f(_a),endDate:_f(_z)});
+      const data=cr&&cr.ok&&cr.data&&cr.data.data; const cal=(data&&data[0]&&data[0].calendar)||null;
+      if(!cal){ verif.erreurs.push("Relecture du calendrier Beds24 impossible"); }
+      else{
+        const m=_tdbExpandCal(cal); const attendu=Number(b.prix_nuit_base); let bons=0,total=0;
+        for(let d=new Date(_a); d<=_z; d.setDate(d.getDate()+1)){ total++; if(Number(m[_f(d)])===attendu) bons++; }
+        verif.jours_ok=bons; verif.jours=total; verif.prix=attendu;
+        if(bons<total) verif.erreurs.push("Prix relu dans Beds24 différent du prix envoyé sur "+(total-bons)+" jour(s) sur "+total);
+      }
+    }catch(e){ verif.erreurs.push("Relecture du calendrier Beds24 impossible : "+String(e)); }
   }
-  return {ok:true,propId,roomId,bien:b};
+  verif.ok=!verif.erreurs.length;
+  try{ const pV={...(b.parametres||{}),beds24_verif:verif}; await sb.from('bien').update({parametres:pV}).eq('id',bienId); b.parametres=pV; }catch(e){}
+  return {ok:true,propId,roomId,bien:b,verif};
 }
 /* Contrôle anti-rejet OTA : Airbnb/Booking refusent liens et coordonnées dans les textes.
    Renvoie les occurrences interdites (champ, type, extrait) pour alerter AVANT l'envoi. */
@@ -3910,9 +3931,17 @@ async function onBeds24Maj(bienId){
   toast('📡 Envoi du contenu vers Beds24…');
   const r=await majBeds24(bienId);
   if(!r.ok){ toast('⚠️ Beds24 : '+(r.error||'échec')); return; }
-  toast('📡 Contenu Beds24 à jour');
   invalidate('bien');
   const b=r.bien, P=(b&&b.parametres)||{};
+  const V=r.verif||{ok:false,erreurs:['Contrôle non effectué']};
+  if(!V.ok){
+    toast('🔴 Beds24 : contrôle en échec');
+    ouvrir(`<div class="h"><h3>🔴 Beds24 — ${esc(b.nom)}</h3><button class="x" onclick="fermer()">×</button></div>
+      <div class="b"><div class="callout" style="border-left:3px solid #c0392b;background:#fdecea;padding:8px 12px;font-size:12.5px;line-height:1.6">Le contenu est parti, mais le contrôle après envoi a échoué. L'étape « plateformes » est bloquée tant que ce n'est pas corrigé :<ul style="margin:6px 0 0 16px;padding:0">`+V.erreurs.map(e=>`<li>${esc(e)}</li>`).join('')+`</ul></div></div>
+      <div class="f"><button class="btn o" onclick="fermer()">Fermer</button></div>`);
+    return;
+  }
+  toast('🟢 Beds24 chargé et vérifié');
   const propId=P.beds24_prop_id, roomId=P.beds24_room_id;
   const {data:photos}=await sb.from('bien_photo').select('url,pousser,ordre').eq('bien_id',bienId).order('ordre',{ascending:true});
   const retenues=(photos||[]).filter(p=>p.pousser!==false);
@@ -3929,7 +3958,7 @@ async function onBeds24Maj(bienId){
   const msg=parts.join('\n');
   ouvrir(`<div class="h"><h3>🌐 Mise à jour Beds24 — ${esc(b.nom)}</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b">
-      <div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">✅ Le contenu (texte, prix, équipements, lits) a été envoyé à Beds24.</div>
+      <div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">🟢 Beds24 chargé et vérifié : contenu envoyé, prix relu dans Beds24 (${V.prix} DH sur ${V.jours_ok}/${V.jours} jours).</div>
       ${warnHtml}
       <div class="callout" style="border-left:3px solid #C9A227;background:#fffdf5;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px">Il reste ${retenues.length?'les photos':''}${retenues.length&&lignes.length?' et ':''}${lignes.length?'les réglages manuels':''}, qui passent par le navigateur. Clique <b>« Ouvrir Claude + copier »</b>, Claude les pose dans Beds24 (ta session).</div>
       <textarea id="bmMsg" rows="9" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()">${esc(msg)}</textarea>
@@ -5618,7 +5647,7 @@ async function pushPrixDynamiquesAll(logFn){
       let coefSaison=1, noWeekend=false;
       if(grille){const cf=grille[dISO]; if(cf!=null){coefSaison=cf/100; noWeekend=true;}} /* coef du jour : contient saison+week-end+événements */
       const res=calcDynPrice(b.prix_nuit_base,{...c,actif:true},{occupJ14:occ,jourSem:js,joursAvant:i,prixMarche:null,coefSaison,coefEvent:1,noWeekend,isOrphan:false});
-      cal.push({from:dISO,to:dISO,price1:res.prix});  /* prix en dirham ; le pont (pushCal) convertit en EUR */
+      cal.push({from:dISO,to:dISO,price1:res.prix});  /* prix en dirham ; Beds24 convertit par OTA (multiplicateur du mapping) */
     }
     const r=await channelBridge("pushCal",{body:JSON.stringify([{roomId:Number(roomId),calendar:cal}])});
     if(r.ok){log("✅ "+b.nom+" — "+horizon+" jours poussés"+(grille?" (grille "+typo+")":""),true);pushed++;}
@@ -5674,8 +5703,8 @@ async function renderTarifDynBien(){
   await loadOpts("bien");
   const biens=state.opts.bien||[];
   const conv=await getConvOTA();
-  const taux=(conv&&conv.devise&&conv.devise!=='MAD'&&Number(conv.taux)>0)?Number(conv.taux):1;
-  const devOTA=(conv&&conv.devise)||'MAD';
+  const taux=1; /* Beds24 est tenu en dirham : rien à reconvertir à la lecture */
+  const devOTA='MAD';
   if(window._tdbOffset==null) window._tdbOffset=0;
   const N=(window._tdbN&&[14,30,60,90].indexOf(window._tdbN)>=0)?window._tdbN:30;
   const MOISc=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'];
@@ -5813,7 +5842,7 @@ async function renderTarifDynBien(){
     const pb=document.getElementById('pctbtn_'+b.id); if(pb) pb.onclick=()=>{ const p=Number(document.getElementById('pct_'+b.id).value); if(!isFinite(p)||p===0)return; const tg=selected(); if(!tg.length){toast('Sélectionne des jours');return;} tg.forEach(i=>{ const el=inp(i); if(el&&el.value!=='')el.value=Math.round(Number(el.value)*(1+p/100)); }); };
     const mb=document.getElementById('manbtn_'+b.id); if(mb) mb.onclick=()=>{ const v=Number(document.getElementById('man_'+b.id).value); if(!isFinite(v)||v<=0)return; const tg=selected(); if(!tg.length){toast('Sélectionne des jours');return;} tg.forEach(i=>{ const el=inp(i); if(el)el.value=Math.round(v); }); };
     const pu=document.getElementById('push_'+b.id);
-    if(pu) pu.onclick=async()=>{ const tg=selected(); if(!tg.length){toast('Sélectionne au moins un jour');return;} const items=[]; tg.forEach(i=>{ const el=inp(i); const v=el?Number(el.value):NaN; if(el&&isFinite(v)&&v>0) items.push({date:el.getAttribute('data-date'),prix:Math.round(v)}); }); if(!items.length){toast('Aucun tarif valide');return;} if(!rooms[b.id]){toast('Chambre Beds24 introuvable');return;} if(!confirm('Pousser '+items.length+' jour(s) vers les OTA pour « '+b.nom+' » ?\\n(prix en MAD, convertis automatiquement pour Beds24)'))return; pu.disabled=true; const o=pu.textContent; pu.textContent='Envoi…'; const r=await _tdbPush(b,rooms[b.id],items); toast((r&&r.ok)?(items.length+' jour(s) poussé(s) ✓'):('Échec : '+((r&&r.error)||''))); renderTarifDynBien(); };
+    if(pu) pu.onclick=async()=>{ const tg=selected(); if(!tg.length){toast('Sélectionne au moins un jour');return;} const items=[]; tg.forEach(i=>{ const el=inp(i); const v=el?Number(el.value):NaN; if(el&&isFinite(v)&&v>0) items.push({date:el.getAttribute('data-date'),prix:Math.round(v)}); }); if(!items.length){toast('Aucun tarif valide');return;} if(!rooms[b.id]){toast('Chambre Beds24 introuvable');return;} if(!confirm('Pousser '+items.length+' jour(s) vers les OTA pour « '+b.nom+' » ?\\n(prix en dirham ; Beds24 convertit pour chaque plateforme)'))return; pu.disabled=true; const o=pu.textContent; pu.textContent='Envoi…'; const r=await _tdbPush(b,rooms[b.id],items); toast((r&&r.ok)?(items.length+' jour(s) poussé(s) ✓'):('Échec : '+((r&&r.error)||''))); renderTarifDynBien(); };
   }
 }
 
@@ -6069,7 +6098,7 @@ async function renderTarifDyn(){
       </select>
       <span>Taux : 1 € =</span><input id="convTaux" type="number" step="0.01" min="0" value="${_cvTaux}" style="width:80px;padding:5px"> <span>DH</span>
       <button class="btn o sm" id="convSave">Enregistrer</button>
-      <span id="convInfo" class="muted" style="font-size:12px">Les prix sont saisis en dirham ; en mode EUR, c'est le prix converti qui part vers Beds24/OTA.</span>
+      <span id="convInfo" class="muted" style="font-size:12px">Les prix partent toujours en dirham vers Beds24. La conversion en euros se fait par plateforme, avec le multiplicateur réglé dans Beds24 (Gestionnaire de chaînes). Ce réglage n'est plus appliqué à l'envoi.</span>
     </div>
     <div style="overflow:auto;padding:0 16px"><table><thead><tr>
       <th>Bien</th><th style="text-align:right">Prix base</th><th style="text-align:right">Prix dynamique</th><th style="text-align:center">Var.</th><th style="text-align:center">Marché</th><th style="text-align:center">Occup.</th><th style="text-align:center">Pacing</th><th style="text-align:center">Pickup 7j</th>
@@ -6320,7 +6349,7 @@ async function renderTarifDyn(){
     if(err){toast("Erreur : "+(err.message||err));return;}
     setConvOTACache(val);
     const info=document.getElementById("convInfo");
-    if(info) info.textContent = dev==='EUR' ? ("Mode EUR activé — ex. 800 DH → "+Math.round(800/(taux||1))+" € envoyés aux OTA.") : "Mode dirham — aucune conversion.";
+    if(info) info.textContent = "Enregistré pour mémoire. Les prix partent en dirham vers Beds24 ; la conversion se fait par plateforme dans Beds24.";
     toast("Devise OTA enregistrée");
   };
   /* --- CRUD Concurrents --- */
@@ -8042,6 +8071,10 @@ async function getConvOTA(){
 function setConvOTACache(v){ _convOTACache=(v&&v.devise)?{devise:v.devise,taux:Number(v.taux)||1}:{devise:'MAD',taux:1}; }
 function _convPrixOTA(val,conv){ const v=Number(val); if(!isFinite(v)) return val; if(conv&&conv.devise&&conv.devise!=='MAD'&&Number(conv.taux)>0) return Math.round(v/Number(conv.taux)); return v; }
 async function _appliquerConvOTA(action,params){
+  /* RÈGLE UNIQUE (déc. 2026) : Beds24 reçoit TOUS les prix en dirham (devise de la propriété, prix mini compris).
+     La conversion vers la devise de chaque OTA se fait dans Beds24, par le multiplicateur du mapping de l'OTA.
+     Avant : le calendrier partait converti en euros alors que le prix mini restait en dirham, et l'OTA reconvertissait. */
+  return params;
   if(action!=='pushPrices'&&action!=='pushCal') return params;
   const conv=await getConvOTA();
   if(!conv||!conv.devise||conv.devise==='MAD') return params; /* no-op par défaut */
