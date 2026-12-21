@@ -1139,7 +1139,7 @@ const MODULES = {
     cols:[["titre","Titre"],["type","Type",v=>pill(v)],["bien_id","Bien",v=>refName("bien",v)],["intervenant_id","Intervenant",v=>refName("intervenant",v)],
       ["date_prevue","Prévue",v=>fdate(v)],["statut","Statut",v=>pill(v)]],
     fields:[["titre","Titre",{req:1}],["type","Type",{opts:["menage","checkin","checkout","petit_dejeuner","transport","maintenance","inspection","autre"],def:"menage"}],
-      ["bien_id","Bien",{ref:"bien"}],["reservation_id","Réservation",{ref:"reservation"}],["intervenant_id","Affecté à",{ref:"intervenant"}],["superviseur_id","Superviseur",{ref:"intervenant"}],
+      ["bien_id","Bien",{ref:"bien"}],["reservation_id","Réservation",{ref:"reservation"}],["menage_id","Femme de ménage",{ref:"intervenant",filter:{type:["menage","chef_service"]}}],["intervenant_id","Intervenant (travaux / extérieur)",{ref:"intervenant",filter:{type:["chauffeur","petit_dejeuner","maintenance","accueil","autre"]}}],["superviseur_id","Superviseur",{ref:"intervenant"}],
       ["date_prevue","Commence le",{type:"date"}],["heure_prevue","Heure",{type:"time"}],["date_echeance","Doit se terminer avant le",{type:"date"}],["cout","Coût",{type:"number"}],
       ["statut","Statut",{opts:["a_faire","accepte","en_cours","fait","annulee"],def:"a_faire"}],["description","Description",{long:1}]]},
   taches_auto:{title:"Tâches automatiques",add:"Ajouter une tâche automatique",table:"tache_auto",
@@ -1151,7 +1151,7 @@ const MODULES = {
       ["canal","Canal relié (vide = tous)",{opts:["direct","airbnb","booking","vrbo"]}],["bien_id","Annonce liée (vide = toutes)",{ref:"bien"}],
       ["declencher_toujours","Déclencher toujours (même si modifié à la main)",{opts:["false","true"],def:"false"}],
       ["condition_sup","Condition supplémentaire",{opts:["","paiement_complet","non_paye","sejour_min_3","sejour_min_7","canal_direct","canal_airbnb"]}],
-      ["intervenant_id","Affecté à",{ref:"intervenant"}],["superviseur_id","Superviseur",{ref:"intervenant"}],
+      ["menage_id","Femme de ménage",{ref:"intervenant",filter:{type:["menage","chef_service"]}}],["intervenant_id","Intervenant (travaux / extérieur)",{ref:"intervenant",filter:{type:["chauffeur","petit_dejeuner","maintenance","accueil","autre"]}}],["superviseur_id","Superviseur",{ref:"intervenant"}],
       ["cout","Coût",{type:"number"}],["description","Description",{long:1}],
       ["__smsg","Message à l'intervenant (optionnel — envoyé quand la tâche se déclenche)",{section:1}],
       ["message_texte","Message (balises {bien}, {code_porte}, {heure_depart}, {wifi}… remplies depuis la fiche bien)",{long:1}],
@@ -3603,7 +3603,7 @@ async function openForm(k,row,opts){
       inp=tbl;
     }else if(o.ref){
       let list=state.opts[o.ref]||[];
-      if(o.filter){list=list.filter(x=>Object.keys(o.filter).every(k2=>x[k2]===o.filter[k2]));}
+      if(o.filter){list=list.filter(x=>Object.keys(o.filter).every(k2=>Array.isArray(o.filter[k2])?o.filter[k2].includes(x[k2]):x[k2]===o.filter[k2]));}
       inp=`<select id="f_${key}"><option value="">—</option>`+list.map(x=>{
         const lab=o.ref==="reservation"?(refName("bien",x.bien_id)+" · "+fdate(x.arrivee)):(x.nom||x.id.slice(0,8));
         return `<option value="${x.id}" ${v===x.id?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
@@ -5199,7 +5199,7 @@ async function renderTaches(){
       <div class="kc-t">${esc(t.titre)}</div>
       <div class="kc-m">${pill(t.type)}${t.bien_id?(' · '+refName("bien",t.bien_id)):''}${canalDe(t)?(' · '+pill(canalDe(t))):''}</div>
       <div class="kc-s">${t.date_prevue?fdate(t.date_prevue):'—'}${t.heure_prevue?(' '+String(t.heure_prevue).slice(0,5)):''}${t.date_echeance?(' → avant le '+fdate(t.date_echeance)):''}</div>
-      <div class="kc-s">${t.intervenant_id?('Affecté : '+refName("intervenant",t.intervenant_id)):'Non affecté'}${t.superviseur_id?(' · Superviseur : '+refName("intervenant",t.superviseur_id)):''}${t.cout?(' · '+money(t.cout)):''}</div>
+      <div class="kc-s">${t.menage_id?('🧹 '+refName("intervenant",t.menage_id)):''}${t.intervenant_id?((t.menage_id?' · ':'')+'🔧 '+refName("intervenant",t.intervenant_id)):''}${(!t.menage_id&&!t.intervenant_id)?'Non affecté':''}${t.superviseur_id?(' · Superviseur : '+refName("intervenant",t.superviseur_id)):''}${t.cout?(' · '+money(t.cout)):''}</div>
       <div class="kc-a">${moves}<button class="btn o sm" data-edt="${t.id}">Modifier</button><button class="btn o sm" data-arc="${t.id}">Archiver</button><button class="btn d sm" data-delt="${t.id}">×</button></div>
     </div>`;
   };
@@ -5266,7 +5266,7 @@ async function renderAgendaTaches(){
     const cards=dayTasks.map(t=>`<div class="kc" style="margin:4px 0;padding:8px">
       <div style="font-size:12.5px;font-weight:700">${esc(t.titre)}</div>
       <div style="font-size:11px;color:var(--muted)">${pill(t.type)} ${pill(t.statut)} ${t.bien_id?'· '+refName("bien",t.bien_id):''}${t.heure_prevue?' · '+String(t.heure_prevue).slice(0,5):''}</div>
-      ${t.intervenant_id?`<div style="font-size:11px;color:var(--muted)">→ ${refName("intervenant",t.intervenant_id)}</div>`:''}
+      ${t.menage_id?`<div style="font-size:11px;color:var(--muted)">🧹 ${refName("intervenant",t.menage_id)}</div>`:''}${t.intervenant_id?`<div style="font-size:11px;color:var(--muted)">🔧 ${refName("intervenant",t.intervenant_id)}</div>`:''}
     </div>`).join("");
     return `<div style="min-width:160px;border:1px solid var(--line);border-radius:8px;padding:8px;${isToday?'background:rgba(201,162,39,.08);border-color:var(--gold)':''}">
       <div style="font-weight:700;font-size:13px;margin-bottom:4px;${isToday?'color:var(--gold)':''}">${JOURS[d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</div>
@@ -5290,7 +5290,7 @@ async function renderTachesArch(){
   if(error){$("#content").innerHTML=`<div class="panel"><div class="empty">Erreur : ${esc(error.message)}</div></div>`;return;}
   const nb=(finies||[]).length;
   const rows=(data||[]).map(t=>`<tr><td><b>${esc(t.titre)}</b>${t.bien_id?'<div class="muted" style="font-size:11px">'+refName("bien",t.bien_id)+'</div>':''}</td><td>${pill(t.type)}</td>
-    <td>${t.intervenant_id?refName("intervenant",t.intervenant_id):'—'}</td><td>${t.superviseur_id?refName("intervenant",t.superviseur_id):'—'}</td>
+    <td>${[t.menage_id?('🧹 '+refName("intervenant",t.menage_id)):'',t.intervenant_id?('🔧 '+refName("intervenant",t.intervenant_id)):''].filter(Boolean).join('<br>')||'—'}</td><td>${t.superviseur_id?refName("intervenant",t.superviseur_id):'—'}</td>
     <td>${t.date_prevue?fdate(t.date_prevue):'—'}${t.heure_prevue?(' '+String(t.heure_prevue).slice(0,5)):''}</td><td>${t.date_echeance?fdate(t.date_echeance):'—'}</td><td>${pill(t.statut==="fait"?"terminee":t.statut)}</td>
     <td><div class="act"><button class="btn o sm" data-res="${t.id}">Restaurer</button><button class="btn d sm" data-delt="${t.id}">×</button></div></td></tr>`).join("");
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Tâches archivées</h3><span class="sp"></span><span class="muted">${(data||[]).length}</span>
@@ -10696,7 +10696,7 @@ function tachesPourRegle(rule,resa,taches,today){
     const date=isoD(d), heure=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
     let ech=date;
     if(rule.echeance==="prochaine_arrivee"){const nx=(resa||[]).filter(x=>x.bien_id===r.bien_id&&x.id!==r.id&&x.arrivee>=r.depart).map(x=>x.arrivee).sort()[0];ech=nx||null;}
-    out.push({tenant_id:state.tenant.id,bien_id:r.bien_id,reservation_id:r.id,intervenant_id:rule.intervenant_id||null,superviseur_id:rule.superviseur_id||null,type:rule.type,titre:rule.nom,date_prevue:date,heure_prevue:heure,date_echeance:ech,statut:(date<today?"fait":"a_faire"),priorite:1,cout:rule.cout,tache_auto_id:rule.id});
+    out.push({tenant_id:state.tenant.id,bien_id:r.bien_id,reservation_id:r.id,intervenant_id:rule.intervenant_id||null,menage_id:rule.menage_id||null,superviseur_id:rule.superviseur_id||null,type:rule.type,titre:rule.nom,date_prevue:date,heure_prevue:heure,date_echeance:ech,statut:(date<today?"fait":"a_faire"),priorite:1,cout:rule.cout,tache_auto_id:rule.id});
   });
   return out;
 }
