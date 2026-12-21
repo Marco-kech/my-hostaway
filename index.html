@@ -1365,12 +1365,12 @@ const RUBRIQUES=[
     ["presta","Prestations internes",{cgprestaprop:1}],
     ["msg","Messages",{cgmessages:1,role:"proprietaire"}],
     ["acces","Comptes & accès",{cgcomptes:1,role:"proprietaire"}],
-    ["app","Application propriétaire ↗",{cgappprop:1}]]},
+    ["app","Application propriétaire",{cgappprop:1}]]},
   {k:"voyageurs",label:"Voyageurs",icon:"✈",subs:[
     ["livre","Livre d'or",{m:"voyageurs"}],
     ["liens","Liens d'accès séjour",{cgliens:1}],
     ["vue","Ce que voit le voyageur",{cgoptions:1}],
-    ["app","Application voyageur ↗",{cgappvoy:1}]]},
+    ["app","Application voyageur",{cgappvoy:1}]]},
   {k:"conciergerie",label:"Conciergerie",icon:"✦",subs:[
     ["cmd","Demandes de prestations",{cgcommandes:1}],
     ["stat","Statistiques des prestations",{cgstats:1}],
@@ -2210,9 +2210,9 @@ function goRub(rk,sk){
   if(t.cgplanprop)return renderPlanningProp();
   if(t.cgrevprop)return renderRevenusProp();
   if(t.cgprestaprop)return renderPrestaProp();
-  if(t.cgappprop){window.open(location.origin+location.pathname.replace(/[^/]*$/,'')+'proprietaire/','_blank');goRub('proprietaires','liste');return;}
+  if(t.cgappprop)return goRub('proprietaires','liste');
   /* Voyageurs */
-  if(t.cgappvoy){window.open(location.origin+location.pathname.replace(/[^/]*$/,'')+'sejour/','_blank');goRub('voyageurs','livre');return;}
+  if(t.cgappvoy)return goRub('voyageurs','liens');
   /* Propriétaires liste (alias vers le module existant) */
     if(t.cgcommandes)return renderCgCommandes();
   if(t.cgmessages)return renderCgMessages();
