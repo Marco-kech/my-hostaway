@@ -3854,6 +3854,34 @@ async function syncResaBeds24(resa, prevRow){
     toast('📅 Dispos Beds24/OTA mises à jour');
   }catch(e){ console.warn('syncResaBeds24',e); }
 }
+/* Calendrier tarifaire d'un bien, jour par jour, en dirham — MÊME règle que l'écran « Calendrier tarifaire » :
+   tarif saisonnier manuel (priorité la plus haute d'abord) > grille de coefficients de la typologie > prix de base.
+   Renvoie {jours:{date:prix}, plages:[{from,to,prix,minStay}], min}. */
+async function calTarifJours(b,nbJours){
+  const base=Number(b.prix_nuit_base||0);
+  const {data:tarifs}=await sb.from('tarif').select('*').eq('bien_id',b.id).order('priorite',{ascending:false});
+  const typo=(b.parametres&&b.parametres.typologie_tarifaire)||'';
+  let grille=null;
+  if(typo){ grille={}; let from=0; while(true){ const {data,error}=await sb.from('coef_jour').select('date,coef').eq('typologie',typo).order('date').range(from,from+999); if(error||!data||!data.length)break; data.forEach(r=>{grille[r.date]=Number(r.coef);}); if(data.length<1000)break; from+=1000; } }
+  const jours={}, plages=[]; let min=0; const f=x=>x.toISOString().slice(0,10);
+  for(let i=0;i<nbJours;i++){
+    const d=new Date(Date.now()+i*864e5); const iso=f(d);
+    const t=(tarifs||[]).find(t=>t.debut<=iso&&t.fin>=iso);
+    let prix=null;
+    if(t&&Number(t.prix_nuit)>0) prix=Math.round(Number(t.prix_nuit));
+    else if(grille&&grille[iso]!=null&&base>0) prix=Math.round(base*grille[iso]/100);
+    else if(base>0) prix=Math.round(base);
+    if(prix==null||!(prix>0)) continue;
+    const ms=Number((t&&t.nuits_min)||b.nuits_min||0);
+    jours[iso]=prix; min=min?Math.min(min,prix):prix;
+    const last=plages[plages.length-1];
+    if(last&&last.prix===prix&&last.minStay===ms&&last._next===iso){ last.to=iso; }
+    else plages.push({from:iso,to:iso,prix,minStay:ms});
+    plages[plages.length-1]._next=f(new Date(d.getTime()+864e5));
+  }
+  plages.forEach(p=>delete p._next);
+  return {jours,plages,min};
+}
 /* Envoi/màj du contenu d'un bien vers Beds24 par API (propriété + chambre + prix calendrier). Réutilisable. */
 async function majBeds24(bienId){
   const {data:b}=await sb.from('bien').select('*').eq('id',bienId).single();
@@ -3861,7 +3889,12 @@ async function majBeds24(bienId){
   const P=b.parametres||{};
   const wasNewRoom=!P.beds24_room_id;
   const verif={ok:false,le:new Date().toISOString(),erreurs:[]};
+  /* PRIX = CALENDRIER TARIFAIRE de My Hostaway, jour par jour (même règle que l'écran Tarification › Calendrier tarifaire) :
+     tarif saisonnier saisi à la main > grille de coefficients de la typologie > prix de base. Tout en dirham. */
+  const calT=await calTarifJours(b,540);
   const obj=buildBeds24FromBien(b,P);
+  /* Le prix mini Beds24 ne doit jamais relever un prix du calendrier : on le cale sur le plus bas prix du calendrier. */
+  if(calT.min>0&&obj.roomTypes&&obj.roomTypes[0]) obj.roomTypes[0].minPrice=calT.min;
   const r=await channelBridge('upsertRaw',obj);
   if(!r||r.ok===false) return {ok:false,error:(r&&r.error)||'échec de la synchro'};
   const item=Array.isArray(r.data)?r.data[0]:r.data;
@@ -3873,19 +3906,19 @@ async function majBeds24(bienId){
     if(propId)await sb.from('canal_bien').upsert({tenant_id:state.tenant.id,bien_id:bienId,canal:'beds24',actif:true,externe_id:String(propId)},{onConflict:'tenant_id,bien_id,canal'});
     b.parametres=pUp;
   }
-  if(roomId && Number(b.prix_nuit_base)>0){
-    const _d0=new Date(),_d1=new Date();_d1.setDate(_d1.getDate()+540);const _f=x=>x.toISOString().slice(0,10);
-    const _entry={from:_f(_d0),to:_f(_d1),price1:Number(b.prix_nuit_base)};
-    if(Number(b.nuits_min)>0)_entry.minStay=Number(b.nuits_min);
-    if(Number(b.remise_hebdo_pct)>0)_entry.price2=Math.round(Number(b.prix_nuit_base)*(1-Number(b.remise_hebdo_pct)/100));
-    if(Number(b.remise_mensuelle_pct)>0)_entry.price3=Math.round(Number(b.prix_nuit_base)*(1-Number(b.remise_mensuelle_pct)/100));
-    if(wasNewRoom)_entry.numAvail=1;
+  if(roomId && calT.plages.length){
+    const cal=calT.plages.map(pl=>{ const e={from:pl.from,to:pl.to,price1:pl.prix};
+      if(pl.minStay>0)e.minStay=pl.minStay;
+      if(Number(b.remise_hebdo_pct)>0)e.price2=Math.round(pl.prix*(1-Number(b.remise_hebdo_pct)/100));
+      if(Number(b.remise_mensuelle_pct)>0)e.price3=Math.round(pl.prix*(1-Number(b.remise_mensuelle_pct)/100));
+      if(wasNewRoom)e.numAvail=1; /* ouvre la dispo seulement à la création, n'écrase jamais les blocages ensuite */
+      return e; });
     let rc=null;
-    try{rc=await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId),calendar:[_entry]}])});}catch(e){rc={ok:false,error:String(e)};}
+    try{rc=await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId),calendar:cal}])});}catch(e){rc={ok:false,error:String(e)};}
     if(!rc||rc.ok===false) verif.erreurs.push("Envoi des prix refusé par Beds24 : "+((rc&&rc.error)||'erreur inconnue'));
   } else if(!roomId){ verif.erreurs.push("Chambre Beds24 introuvable après l'envoi"); }
-  else { verif.erreurs.push("Prix par nuit de base vide dans la fiche : aucun prix envoyé"); }
-  /* Relecture de contrôle : ce que Beds24 a réellement en calendrier sur 30 jours */
+  else { verif.erreurs.push("Aucun prix dans le calendrier tarifaire (prix de base vide) : aucun prix envoyé"); }
+  /* Relecture de contrôle : ce que Beds24 a réellement en calendrier sur 30 jours, comparé au calendrier tarifaire */
   if(roomId && !verif.erreurs.length){
     try{
       const _a=new Date(); _a.setDate(_a.getDate()+1); const _z=new Date(); _z.setDate(_z.getDate()+30); const _f=x=>x.toISOString().slice(0,10);
@@ -3893,10 +3926,10 @@ async function majBeds24(bienId){
       const data=cr&&cr.ok&&cr.data&&cr.data.data; const cal=(data&&data[0]&&data[0].calendar)||null;
       if(!cal){ verif.erreurs.push("Relecture du calendrier Beds24 impossible"); }
       else{
-        const m=_tdbExpandCal(cal); const attendu=Number(b.prix_nuit_base); let bons=0,total=0;
-        for(let d=new Date(_a); d<=_z; d.setDate(d.getDate()+1)){ total++; if(Number(m[_f(d)])===attendu) bons++; }
-        verif.jours_ok=bons; verif.jours=total; verif.prix=attendu;
-        if(bons<total) verif.erreurs.push("Prix relu dans Beds24 différent du prix envoyé sur "+(total-bons)+" jour(s) sur "+total);
+        const m=_tdbExpandCal(cal); let bons=0,total=0,pmin=null,pmax=null;
+        for(let d=new Date(_a); d<=_z; d.setDate(d.getDate()+1)){ const k=_f(d); const att=calT.jours[k]; if(att==null)continue; total++; if(Number(m[k])===att) bons++; pmin=pmin==null?att:Math.min(pmin,att); pmax=pmax==null?att:Math.max(pmax,att); }
+        verif.jours_ok=bons; verif.jours=total; verif.prix=(pmin===pmax)?String(pmin):(pmin+' à '+pmax);
+        if(bons<total) verif.erreurs.push("Prix relu dans Beds24 différent du calendrier tarifaire sur "+(total-bons)+" jour(s) sur "+total);
       }
     }catch(e){ verif.erreurs.push("Relecture du calendrier Beds24 impossible : "+String(e)); }
   }
@@ -3958,7 +3991,7 @@ async function onBeds24Maj(bienId){
   const msg=parts.join('\n');
   ouvrir(`<div class="h"><h3>🌐 Mise à jour Beds24 — ${esc(b.nom)}</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b">
-      <div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">🟢 Beds24 chargé et vérifié : contenu envoyé, prix relu dans Beds24 (${V.prix} DH sur ${V.jours_ok}/${V.jours} jours).</div>
+      <div class="callout" style="border-left:3px solid #2a7d2a;background:#f0f7f0;padding:8px 12px;font-size:12.5px;margin:0 0 10px">🟢 Beds24 chargé et vérifié : contenu envoyé, prix du calendrier tarifaire relus dans Beds24 (${V.prix} DH, ${V.jours_ok}/${V.jours} jours).</div>
       ${warnHtml}
       <div class="callout" style="border-left:3px solid #C9A227;background:#fffdf5;padding:8px 12px;font-size:12.5px;line-height:1.6;margin:0 0 10px">Il reste ${retenues.length?'les photos':''}${retenues.length&&lignes.length?' et ':''}${lignes.length?'les réglages manuels':''}, qui passent par le navigateur. Clique <b>« Ouvrir Claude + copier »</b>, Claude les pose dans Beds24 (ta session).</div>
       <textarea id="bmMsg" rows="9" style="width:100%;font-size:11px;font-family:monospace;border:1px solid var(--bord);border-radius:6px;padding:8px" onclick="this.select()">${esc(msg)}</textarea>
