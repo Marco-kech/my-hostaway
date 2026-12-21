@@ -3993,7 +3993,7 @@ const OTA_COCHES=[['beds24','B24','Beds24'],['booking','Bk','Booking'],['airbnb'
 function otaCochesHtml(r){
   const P=(r&&r.parametres)||{}; const E=P.ota_etat||{};
   const etat={beds24:P.beds24_verif?{etat:P.beds24_verif.ok?'ok':'echec',detail:(P.beds24_verif.erreurs||[]).join(' ; ')}:null,
-    booking:E.booking,airbnb:E.airbnb,vrbo:E.vrbo,site:{etat:r.afficher_site?'ok':'a_ouvrir',detail:r.afficher_site?'Publié sur le site':'Pas publié sur le site (Moteur de réservation › Annonces publiées)'}};
+    booking:E.booking,airbnb:E.airbnb,vrbo:E.vrbo,site:E.site};  /* posée après contrôle de la page du bien sur dpmconciergerie-group.com (le site lit My Hostaway en direct via l'identifiant du bien) */
   return '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle">'+OTA_COCHES.map(([k,ab,nom])=>{
     const e=etat[k]; const st=e&&e.etat; const col=st==='ok'?'#2a7d2a':(st==='a_ouvrir'?'#e67e22':(st==='echec'?'#c0392b':'#b8bcc2'));
     const lib=st==='ok'?'fait et vérifié':(st==='a_ouvrir'?'à ouvrir':(st==='echec'?'échec':'pas encore fait'));
@@ -4005,7 +4005,7 @@ window.dpmPoserCoches=async function(bienId,obj){
   const {data:b,error}=await sb.from('bien').select('parametres').eq('id',bienId).single();
   if(error||!b) return {ok:false,error:(error&&error.message)||'bien introuvable'};
   const P={...(b.parametres||{})}; const E={...(P.ota_etat||{})}; const le=new Date().toISOString();
-  ['booking','airbnb','vrbo'].forEach(k=>{ const v=obj&&obj[k]; if(!v)return; const etat=['ok','a_ouvrir','echec'].indexOf(v.etat)>=0?v.etat:'echec'; E[k]={etat,detail:String(v.detail||'').slice(0,300),le}; });
+  ['booking','airbnb','vrbo','site'].forEach(k=>{ const v=obj&&obj[k]; if(!v)return; const etat=['ok','a_ouvrir','echec'].indexOf(v.etat)>=0?v.etat:'echec'; E[k]={etat,detail:String(v.detail||'').slice(0,300),le}; });
   P.ota_etat=E;
   const up=await sb.from('bien').update({parametres:P}).eq('id',bienId);
   if(up.error) return {ok:false,error:up.error.message};
