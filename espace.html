@@ -370,7 +370,7 @@ function pStatsHTML(biens,sejours,demandes){
     '<div class="card"><h3>Réservations par plateforme</h3>'+platTbl+'</div>';
 }
 
-/* i18n repris tel quel de l'app d'origine */
+/* i18n repris de l'app d'origine */
 const TR = {
   'Français': {
     ferme_jour: 'Fermé ce jour — choisissez une autre date.', depart_h: 'Heure de départ', choisir_heure: 'Choisir une heure', horaires: 'Horaires', duree: 'Durée',
@@ -494,12 +494,22 @@ const TR = {
   },
 };
 
-/* ====== ESPACE VOYAGEUR — reconstruit à l'identique de la conciergerie d'origine (étape 1 : interface) ====== */
-let VLIEU='villa', VCAT='';
+/* ====== ESPACE VOYAGEUR — reconstruit à l'identique + évolutions demandées (étape 1 interface) ====== */
+/* Compléments i18n (onglets Conversation + section À proximité) */
+(function(){ const X={
+ 'Français':{nav_conversation:'Conversation',conv_intro:'Une question pendant votre séjour ? Votre concierge DPM et son assistant vous répondent.',conv_bientot:'La messagerie en direct arrive très bientôt.',proximite:'À proximité',aller:'Y aller'},
+ 'English':{nav_conversation:'Conversation',conv_intro:'A question during your stay? Your DPM concierge and assistant are here to help.',conv_bientot:'Live messaging is coming very soon.',proximite:'Nearby',aller:'Directions'},
+ 'Español':{nav_conversation:'Conversación',conv_intro:'¿Una pregunta durante su estancia? Su conserje DPM y su asistente le responden.',conv_bientot:'La mensajería en directo llegará muy pronto.',proximite:'Cerca de usted',aller:'Cómo llegar'},
+ 'Italiano':{nav_conversation:'Conversazione',conv_intro:'Una domanda durante il soggiorno? Il vostro concierge DPM e il suo assistente vi rispondono.',conv_bientot:'La messaggistica in diretta arriva prestissimo.',proximite:'Nelle vicinanze',aller:'Indicazioni'},
+ 'Deutsch':{nav_conversation:'Chat',conv_intro:'Eine Frage während Ihres Aufenthalts? Ihr DPM-Concierge und sein Assistent helfen Ihnen.',conv_bientot:'Der Live-Chat ist in Kürze verfügbar.',proximite:'In der Nähe',aller:'Route'},
+ 'العربية':{nav_conversation:'محادثة',conv_intro:'سؤال أثناء إقامتك؟ منسق DPM ومساعده هنا لمساعدتك.',conv_bientot:'المحادثة المباشرة ستتوفر قريباً.',proximite:'بالقرب منك',aller:'الاتجاهات'}
+ }; for(const l in X){ if(TR[l]) Object.assign(TR[l],X[l]); } })();
+
+let VCAT='';
 function tr(l,k){return (TR[l]&&TR[l][k])||TR['Français'][k]||k;}
 const rtl=l=>l==='العربية';
 function bget(o,keys){const P=(o&&o.parametres)||{};for(const k of keys){if(o&&o[k]!=null&&o[k]!=='')return o[k];if(P&&P[k]!=null&&P[k]!=='')return P[k];}return '';}
-function prixLieu(r,lieu){const v=lieu==='ext'?(r.prix_ext!=null?r.prix_ext:(r.prix_exterieur!=null?r.prix_exterieur:r.prix)):(r.prix_villa!=null?r.prix_villa:(r.prix_logement!=null?r.prix_logement:r.prix));return v;}
+function prixLieu(r,lieu){return lieu==='ext'?(r.prix_ext!=null?r.prix_ext:(r.prix_exterieur!=null?r.prix_exterieur:r.prix)):(r.prix_villa!=null?r.prix_villa:(r.prix_logement!=null?r.prix_logement:r.prix));}
 function infoRow(label,val){return val?('<div style="margin-bottom:8px"><div class="muted" style="font-size:12px">'+esc(label)+'</div><div style="font-weight:600">'+esc(val)+'</div></div>'):'';}
 const waLink=n=>'https://wa.me/'+String(n||'').replace(/\D/g,'');
 const mapsLink=a=>'https://www.google.com/maps?q='+encodeURIComponent(a||'');
@@ -508,20 +518,16 @@ const lnkBtn=(href,txt,tgt)=>'<a href="'+href+'"'+(tgt?' target="_blank" rel="no
 const orBtn=(id,onclick,txt)=>'<button '+(id?'id="'+id+'" ':'')+'onclick="'+onclick+'" style="margin-top:6px;background:var(--or);color:#3a2d00;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:700">'+txt+'</button>';
 const vertBtn=(id,onclick,txt)=>'<button '+(id?'id="'+id+'" ':'')+'onclick="'+onclick+'" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:6px 14px;cursor:pointer">'+txt+'</button>';
 const ghostBtn=(onclick,txt)=>'<button onclick="'+onclick+'" style="background:none;border:1px solid var(--ligne);border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--gris)">'+txt+'</button>';
-
-async function annulerVoy(id){
-  try{const r=await rpc('espace_annuler',{p_token:TOKEN,p_commande_id:id});
-    if(r&&r.error){toast(r.error,true);}else{toast(tr(langVoy(),'st_annule'));await reload();}
-  }catch(e){toast('Erreur ('+e.message+')',true);}
-}
-function payerVoy(id){toast(tr(langVoy(),'ligne_avenir'));}
+function voyTabs(labels){return '<div class="tabs">'+labels.map((l,i)=>'<button class="tab'+(i===TAB?' on':'')+'" onclick="TAB='+i+';VCAT=\'\';render()">'+esc(l)+'</button>').join('')+'</div>';}
 function langVoy(){return (DATA&&DATA.sejour&&DATA.sejour.langue)||(DATA&&DATA.langue)||'Français';}
+async function annulerVoy(id){try{const r=await rpc('espace_annuler',{p_token:TOKEN,p_commande_id:id});if(r&&r.error){toast(r.error,true);}else{toast(tr(langVoy(),'st_annule'));await reload();}}catch(e){toast('Erreur ('+e.message+')',true);}}
+function payerVoy(id){toast(tr(langVoy(),'ligne_avenir'));}
 
 function renderVoy(d,app){
   const b=d.bien||{}, s=d.sejour||{};
   const lang=s.langue||d.langue||'Français'; const L=k=>tr(lang,k); const dir=rtl(lang)?'rtl':'ltr';
   const nom=s.voyageur_nom||s.nom||s.nom_voyageur||'';
-  const onglets=[L('nav_monbien'),L('nav_catalogue'),L('nav_demandes')];
+  const onglets=[L('nav_monbien'),L('tab_surplace'),L('tab_exterieur'),L('nav_demandes'),L('nav_conversation')];
   const presentation=bget(b,['presentation','description']);
   const wifiNom=bget(b,['wifi_nom','wifi_reseau']), wifiCode=bget(b,['wifi_code','wifi_mdp','wifi_password']);
   const codePortail=bget(b,['code_portail','code_porte','code_acces']);
@@ -552,19 +558,22 @@ function renderVoy(d,app){
       body+=c+'</div>';}
     if(instructions) body+='<div class="card"><h3>'+esc(L('instructions'))+'</h3><p style="margin:0;font-size:14px;white-space:pre-wrap">'+esc(instructions)+'</p></div>';
     if(regles) body+='<div class="card"><h3>'+esc(L('regles'))+'</h3><p style="margin:0;font-size:14px;white-space:pre-wrap">'+esc(regles)+'</p></div>';
-  } else if(TAB===1){
+    /* À proximité — points fixes Marrakech, itinéraires depuis l'adresse du bien */
+    const dirLink=dest=>'https://www.google.com/maps/dir/?api=1'+(adresse?'&origin='+encodeURIComponent(adresse):'')+'&destination='+encodeURIComponent(dest);
+    const spots=[['Jemaa el-Fnaa','Jemaa el-Fnaa, Marrakech'],['Guéliz','Guéliz, Marrakech'],['Aéroport Ménara','Aéroport Marrakech Ménara, Marrakech']];
+    body+='<div class="card"><h3>🧭 '+esc(L('proximite'))+'</h3><div>'+spots.map(sp=>lnkBtn(dirLink(sp[1]),esc(sp[0]),true)).join('')+'</div></div>';
+  } else if(TAB===1||TAB===2){
+    const lieu=TAB===1?'villa':'ext';
     const cat=d.catalogue||[];
     const estSur=r=>(r.lieu_villa!=null?r.lieu_villa:(r.au_logement!=null?r.au_logement:(r.prix_logement!=null)));
     const estExt=r=>(r.lieu_ext!=null?r.lieu_ext:(r.a_l_exterieur!=null?r.a_l_exterieur:(r.prix_exterieur!=null)));
-    const nbSur=cat.filter(estSur).length, nbExt=cat.filter(estExt).length;
-    const parLieu=cat.filter(r=>VLIEU==='villa'?estSur(r):estExt(r));
+    const parLieu=cat.filter(r=>lieu==='villa'?estSur(r):estExt(r));
     const cats=[...new Set(parLieu.map(r=>r.cat||r.categorie).filter(Boolean))];
     const visibles=parLieu.filter(r=>!VCAT||(r.cat||r.categorie)===VCAT);
     const today=new Date().toISOString().slice(0,10);
-    const lieuTabs='<div>'+segBtn(VLIEU==='villa','🏠 '+esc(L('tab_surplace'))+' ('+nbSur+')',"VLIEU='villa';VCAT='';render()")+segBtn(VLIEU==='ext','🌍 '+esc(L('tab_exterieur'))+' ('+nbExt+')',"VLIEU='ext';VCAT='';render()")+'</div>';
-    const catFilters='<div style="margin:8px 0">'+segBtn(!VCAT,esc(L('toutes')),"VCAT='';render()")+cats.map(c=>segBtn(VCAT===c,esc(c),"VCAT='"+String(c).replace(/'/g,'')+"';render()")).join('')+'</div>';
+    const catFilters=cats.length?('<div style="margin:8px 0">'+segBtn(!VCAT,esc(L('toutes')),"VCAT='';render()")+cats.map(c=>segBtn(VCAT===c,esc(c),"VCAT='"+String(c).replace(/'/g,'')+"';render()")).join('')+'</div>'):'';
     const cartes=visibles.map(r=>{
-      const base=prixLieu(r,VLIEU);
+      const base=prixLieu(r,lieu);
       const promo=(r.remise_pct>0&&r.prix_logement_promo!=null)?r.prix_logement_promo:null;
       const prixAff=(promo!=null?money(promo):(base!=null?money(base):''))+(r.unite?' <span class="muted">/ '+esc(r.unite)+'</span>':'')+(r.remise_pct>0?' <span style="color:var(--or);font-weight:700;font-size:12px">-'+r.remise_pct+'%</span>':'');
       const ico=r.ico||r.icone||'✨'; const categ=r.cat||r.categorie;
@@ -584,8 +593,8 @@ function renderVoy(d,app){
           +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px">'+badge+vertBtn('db_'+r.id,"demander('"+r.id+"')",esc(L('confirmer')))+'</div>'
         +'</div></div>';
     }).join('');
-    body='<p class="muted" style="margin:0 0 10px">'+esc(L('catalogue_sous'))+'</p>'+lieuTabs+catFilters+badge+'<div style="height:12px"></div>'+(visibles.length?cartes:'<div class="card"><p class="muted">—</p></div>');
-  } else if(TAB===2){
+    body='<p class="muted" style="margin:0 0 10px">'+esc(L('catalogue_sous'))+'</p>'+badge+catFilters+'<div style="height:6px"></div>'+(visibles.length?cartes:'<div class="card"><p class="muted">—</p></div>');
+  } else if(TAB===3){
     const dem=d.demandes||[]; const enLigne=paiementMode==='ligne';
     const actives=dem.filter(x=>!['annule','refuse'].includes(x.statut));
     const totalNote=actives.reduce((t,x)=>t+(Number(x.montant)||0),0);
@@ -607,10 +616,15 @@ function renderVoy(d,app){
       +(dem.length?('<table><thead><tr><th>'+esc(L('catalogue_titre'))+'</th><th>'+esc(L('date'))+'</th><th class="r">'+esc(L('qte'))+'</th><th class="r">'+esc(L('total'))+'</th><th></th><th></th></tr></thead><tbody>'+rows+'</tbody></table>')
         :'<p class="muted">'+esc(L('demandes_vide'))+'</p>')+'</div>'
       +'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div class="muted" style="font-size:12px">'+esc(enLigne?L('paiement_ligne'):L('note_total'))+'</div><b style="font-size:20px;color:var(--vert)">'+money(totalNote)+'</b></div>'+(enLigne&&aPayer>0?'<div class="muted" style="font-size:12px">'+esc(L('total'))+' : '+money(aPayer)+'</div>':'')+'</div></div>';
+  } else if(TAB===4){
+    body='<div class="card"><h3>💬 '+esc(L('nav_conversation'))+'</h3>'
+      +'<p class="muted" style="margin:0 0 10px">'+esc(L('conv_intro'))+'</p>'
+      +'<div style="border:1px solid var(--ligne);border-radius:10px;min-height:150px;padding:14px;background:#fff;color:var(--gris);display:flex;align-items:center;justify-content:center;text-align:center">'+esc(L('conv_bientot'))+'</div>'
+      +'<div style="display:flex;gap:8px;margin-top:10px"><input type="text" placeholder="…" disabled style="flex:1;padding:9px;border:1px solid var(--ligne);border-radius:8px;background:#f7f7f5"><button disabled style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:9px 14px;opacity:.5">➤</button></div></div>';
   }
   const header='<header><span class="logo">DPM</span><div style="font-size:13px">Conciergerie</div><div class="who">'+esc(L('bonjour'))+(nom?', '+esc(nom):'')+'</div></header>';
   document.documentElement.dir=dir;
-  app.innerHTML=header+'<div class="wrap" dir="'+dir+'"><h1>'+esc(b.nom||'')+'</h1>'+tabsBar(onglets)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
+  app.innerHTML=header+'<div class="wrap" dir="'+dir+'"><h1>'+esc(b.nom||'')+'</h1>'+voyTabs(onglets)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
 }
 
 function demoEspace(role){
