@@ -887,9 +887,9 @@ const MODULES = {
       ["frais_personnalises","",{type:"json_array",label_add:"+ Ajouter un frais",fields:[["nom","Nom du frais"],["montant","Montant",{type:"number"}],["type","Type",{opts:["par_sejour","par_nuit","par_personne"]}],["obligatoire","Obligatoire",{opts:["oui","non"],def:"oui"}]]}],
       ["ventes_incitatives","",{type:"json_array",label_add:"+ Ajouter une vente incitative",fields:[["nom","Nom"],["montant","Montant",{type:"number"}],["type","Type",{opts:["par_sejour","par_nuit","par_personne"]}]]}],
       ["__s6","Arrivée & accès",{section:1}],
-      ["heure_arrivee","Heure d'arrivée (début) 🌐",{type:"time",p:1}],
-      ["heure_arrivee_fin","Heure d'arrivée (fin) 🌐",{type:"time",p:1}],
-      ["heure_depart","Heure de départ 🌐",{type:"time",p:1}],
+      ["heure_arrivee","Heure d'arrivée (début) 🌐",{type:"time",p:1,def:"15:00"}],
+      ["heure_arrivee_fin","Heure d'arrivée (fin) 🌐",{type:"time",p:1,def:"00:00"}],
+      ["heure_depart","Heure de départ 🌐",{type:"time",p:1,def:"11:00"}],
       ["methode_checkin","Méthode de check-in 🏷 Airbnb",{opts:["boite_a_cles","serrure_connectee","concierge","en_personne","instructions"],p:1}],
       ["code_porte","Code de porte / boîte à clés",{p:1}],
       ["wifi_nom","Wifi — nom du réseau",{p:1}],
@@ -909,8 +909,8 @@ const MODULES = {
       ["delai_reservation_max","Réservable jusqu'à (jours à l'avance)",{type:"number",p:1}],
       ["b24_cutoff_hour","Heure limite de réservation le jour même (0–24) 🌐",{type:"number",p:1}],
       ["jours_preparation","Jours de préparation entre séjours",{type:"number",def:0,p:1}],
-      ["arrivees_jours","Jours d'arrivée autorisés",{multi:1,p:1,allToggle:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
-      ["departs_jours","Jours de départ autorisés",{multi:1,p:1,allToggle:1,opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
+      ["arrivees_jours","Jours d'arrivée autorisés",{multi:1,p:1,allToggle:1,def:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"],opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
+      ["departs_jours","Jours de départ autorisés",{multi:1,p:1,allToggle:1,def:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"],opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
       ["__s8","Conditions & règlement",{section:1}],
       ["reglement_interieur","Règlement intérieur 🌐",{long:1,p:1}],
       ["conditions_generales","Conditions générales 🌐",{long:1,p:1}],
@@ -918,11 +918,11 @@ const MODULES = {
       ["enfants_acceptes","Enfants acceptés 🏷 Booking",{opts:["oui","non"],def:"oui",p:1}],
       ["fumeur_autorise","Fumeur autorisé 🏷 Booking",{opts:["oui","non"],def:"non",p:1}],
       ["animaux_politique","Politique animaux 🏷 Booking",{opts:["non","sur_demande","oui"],def:"non",p:1}],
-      ["heure_calme_debut","Heures calmes — début 🏷 Booking",{type:"time",p:1}],
-      ["heure_calme_fin","Heures calmes — fin 🏷 Booking",{type:"time",p:1}],
+      ["heure_calme_debut","Heures calmes — début 🏷 Booking",{type:"time",p:1,def:"22:00"}],
+      ["heure_calme_fin","Heures calmes — fin 🏷 Booking",{type:"time",p:1,def:"09:00"}],
       ["__s9","Informations légales & plateformes",{section:1}],
       ["licence_numero","N° de licence / autorisation 🌐",{p:1,placeholder:"Obligatoire selon la réglementation locale"}],
-      ["age_min_locataire","Âge minimum du locataire 🏷 VRBO",{type:"number",p:1}],
+      ["age_min_locataire","Âge minimum du locataire 🏷 VRBO",{type:"number",p:1,def:25}],
       ["langue_communication","Langue de communication 🏷 Booking",{opts:["fr","en","ar","es","de"],def:"fr",p:1}],
       ["__s10","Réservation & paiement 🌐",{section:1}],
       ["reservation_instantanee","Réservation instantanée (auto-accept)",{opts:["oui","non"],def:"oui",p:1}],
@@ -3752,7 +3752,7 @@ async function openForm(k,row,opts){
         return `<option value="${x.id}" ${v===x.id?"selected":""}>${esc(lab)}</option>`;}).join("")+`</select>`;
       if(o.quickAdd){const _mod=(o.quickAdd===true?o.ref:o.quickAdd);inp+=`<button type="button" class="btn o" style="margin-left:6px;padding:3px 9px;font-size:12px" onclick="addRefFull('${key}','${_mod}','${o.ref}')">+ Nouveau</button>`;}
     }else if(o.multi){
-      const arr=Array.isArray(v)?v:[];
+      const arr=Array.isArray(v)?v:(Array.isArray(o.def)?o.def.slice():[]);
       inp=(o.allToggle?`<div style="margin-bottom:4px"><a href="#" onclick="return toggleMultiAll(event,'${key}')" style="font-size:11px;color:#C9A227;font-weight:600;text-decoration:none">Tout sélectionner / aucun</a></div>`:'')+`<div class="chk">`+o.opts.map((op,i)=>{const _ov=Array.isArray(op)?op[0]:op;const _ol=Array.isArray(op)?op[1]:(op==='true'?'Oui':op==='false'?'Non':op);return `<label><input type="checkbox" id="f_${key}__${i}" ${arr.includes(_ov)?"checked":""}>${esc(_ol)}</label>`;}).join("")+`</div>`;
     }else if(o.opts){
       const blank=(!o.req&&o.def==null)?'<option value="">—</option>':'';
