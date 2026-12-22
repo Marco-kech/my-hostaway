@@ -2278,7 +2278,7 @@ async function renderPhotosGalerie(){
     grid.innerHTML=`<p class="muted" style="grid-column:1/-1;margin:0 0 6px;font-size:12px">Glisse les photos pour les réordonner. 👁 vert = photo retenue (publiée) · 🚫 grisé = exclue. <b>${nRet}</b>/${data.length} retenues.</p>`+data.map((p,i)=>{
       const on=p.pousser!==false;
       return `<div class="card photo-card" draggable="true" data-id="${p.id}" style="padding:0;overflow:hidden;position:relative;cursor:grab${on?'':';opacity:.5'}">
-      <img src="${esc(p.url)}" style="width:100%;height:140px;object-fit:cover;display:block${on?'':';filter:grayscale(1)'}" loading="lazy">
+      <img class="pgImg" data-full="${esc(p.url)}" data-leg="${esc(p.legende||'')}" title="Cliquer pour voir en grand" src="${esc(p.url)}" style="width:100%;height:140px;object-fit:cover;display:block;cursor:zoom-in${on?'':';filter:grayscale(1)'}" loading="lazy">
       <button title="${on?'Retenue — clique pour exclure':'Exclue — clique pour retenir'}" onclick="event.stopPropagation();majPousserPhoto('${p.id}',${on?'false':'true'})" style="position:absolute;top:6px;right:6px;border:none;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:14px;background:${on?'#14352A':'rgba(0,0,0,.5)'};color:${on?'#C9A227':'#fff'};display:flex;align-items:center;justify-content:center">${on?'👁':'🚫'}</button>
       <div style="padding:6px 8px;font-size:12px">
         <input value="${esc(p.legende||'')}" placeholder="Légende…" style="width:100%;border:1px solid var(--bord);border-radius:4px;padding:2px 4px;font-size:11px" onmousedown="event.stopPropagation()" onchange="majLegendePhoto('${p.id}',this.value)">
@@ -2294,6 +2294,8 @@ async function renderPhotosGalerie(){
       el.addEventListener('dragend',()=>{if(dragEl)dragEl.style.opacity='';dragEl=null;});
       el.addEventListener('dragover',e=>{e.preventDefault();const t=e.currentTarget;if(!dragEl||dragEl===t)return;const r=t.getBoundingClientRect();const after=(e.clientY-r.top)>r.height/2;t.parentNode.insertBefore(dragEl,after?t.nextSibling:t);});
       el.addEventListener('drop',e=>{e.preventDefault();savePhotoOrder();});
+      const imgEl=el.querySelector('.pgImg');
+      if(imgEl)imgEl.addEventListener('click',e=>{e.stopPropagation();ouvrirPhotoLightbox(imgEl.dataset.full,imgEl.dataset.leg||'');});
     });
   }
   bienSel.onchange=loadPhotos;
@@ -2318,6 +2320,20 @@ async function renderPhotosGalerie(){
     invalidate("bien_photo");loadPhotos();toast(files.length+" photo(s) ajoutée(s)");
   };
   if(sel)loadPhotos();
+}
+function ouvrirPhotoLightbox(url,legende){
+  const old=document.getElementById('pgLightbox');if(old)old.remove();
+  const ov=document.createElement('div');
+  ov.id='pgLightbox';
+  ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(10,15,12,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;cursor:zoom-out';
+  ov.innerHTML=`<img src="${esc(url)}" style="max-width:92vw;max-height:88vh;object-fit:contain;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)">`
+    +(legende?`<div style="color:#FBFAF6;margin-top:14px;font-size:14px;max-width:80vw;text-align:center">${esc(legende)}</div>`:'')
+    +`<button aria-label="Fermer" style="position:absolute;top:18px;right:22px;background:rgba(0,0,0,.4);color:#fff;border:none;border-radius:50%;width:40px;height:40px;font-size:20px;cursor:pointer">✕</button>`;
+  const close=()=>{ov.remove();document.removeEventListener('keydown',onKey);};
+  const onKey=e=>{if(e.key==='Escape')close();};
+  ov.addEventListener('click',close);
+  document.addEventListener('keydown',onKey);
+  document.body.appendChild(ov);
 }
 async function majLegendePhoto(id,val){
   await sb.from("bien_photo").update({legende:val}).eq("id",id);
