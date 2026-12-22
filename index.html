@@ -2266,6 +2266,7 @@ async function renderPhotosGalerie(){
     <button class="btn d" id="pgDelSel" style="font-size:13px" disabled>🗑 Supprimer la sélection</button>
     <input type="file" id="pgFileIn" multiple accept="image/*" style="display:none">
   </div>
+  <div id="pgQuota" style="position:sticky;top:0;z-index:5;display:none;margin:0 0 12px;padding:9px 14px;border-radius:8px;font-weight:600;font-size:13px"></div>
   <div style="display:flex;gap:16px;align-items:flex-start">
     <div id="pgGrid" style="flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px"></div>
     <div id="pgPreview" style="position:sticky;top:12px;width:42%;max-width:560px;min-width:260px;flex-shrink:0;display:none">
@@ -2328,7 +2329,7 @@ async function renderPhotosGalerie(){
       const selBox=el.querySelector('.pgSel');
       if(selBox)selBox.addEventListener('change',pgUpdateSelCount);
     });
-    selAllBtn.textContent='☑ Tout cocher';pgUpdateSelCount();
+    selAllBtn.textContent='☑ Tout cocher';pgUpdateSelCount();pgUpdateQuota();
   }
   bienSel.onchange=loadPhotos;
   b24Btn.onclick=()=>{const o=bienSel.options[bienSel.selectedIndex];prepPhotosBeds24(bienSel.value,o?o.text:'');};
@@ -2449,6 +2450,21 @@ async function suppPhoto(id){
   await sb.from("bien_photo").delete().eq("id",id);
   invalidate("bien_photo");renderPhotosGalerie();toast("Photo supprimée");
 }
+const QUOTA_PHOTOS=20;
+function pgUpdateQuota(){
+  const bar=document.getElementById('pgQuota');if(!bar)return;
+  const cards=document.querySelectorAll('#pgGrid .photo-card');
+  if(!cards.length){bar.style.display='none';return;}
+  const nRet=[...document.querySelectorAll('#pgGrid .photo-card button')].filter(b=>b.textContent==='👁').length;
+  bar.style.display='block';
+  if(nRet>QUOTA_PHOTOS){
+    bar.style.background='#fdecea';bar.style.color='#c0392b';bar.style.border='1px solid #f5c6c0';
+    bar.textContent='⚠ '+nRet+' / '+QUOTA_PHOTOS+' photos retenues — retire-en '+(nRet-QUOTA_PHOTOS)+' pour revenir à '+QUOTA_PHOTOS+'.';
+  }else{
+    bar.style.background='#eaf6ee';bar.style.color='#14352A';bar.style.border='1px solid #bfe3cb';
+    bar.textContent='✓ '+nRet+' / '+QUOTA_PHOTOS+' photos retenues.';
+  }
+}
 async function majPousserPhoto(id,val){
   const{error}=await sb.from("bien_photo").update({pousser:val}).eq("id",id);
   if(error){toast('Erreur : '+error.message);return;}
@@ -2468,6 +2484,7 @@ async function majPousserPhoto(id,val){
   }
   const hdr=document.querySelector('#pgGrid > p.muted b');
   if(hdr){const nRet=[...document.querySelectorAll('#pgGrid .photo-card button')].filter(b=>b.textContent==='👁').length;hdr.textContent=nRet;}
+  pgUpdateQuota();
 }
 async function savePhotoOrder(){
   const cards=[...document.querySelectorAll('#pgGrid .photo-card')];
