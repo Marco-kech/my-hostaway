@@ -4652,7 +4652,7 @@ function marquerChampsVides(m){
     if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.siteId||o.multi||o.type==='json_array'||o.file||o.horaires||o.interloc)return;
     const el=document.getElementById('f_'+key);
     if(!el||el.type==='checkbox'||el.type==='radio'||el.type==='file')return;
-    const req=!!o.req;
+    const req=!!o.req || (m.table==='bien' && typeof OTA_REQ!=='undefined' && OTA_REQ.has(key));
     const appliquer=()=>{
       const vide=(el.value==null||String(el.value).trim()==='');
       el.style.background = vide ? (req?ROSE:JAUNE) : BLANC;
