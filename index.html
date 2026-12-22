@@ -4661,6 +4661,23 @@ function marquerChampsVides(m){
     el.addEventListener('input',appliquer);
     el.addEventListener('change',appliquer);
   });
+  /* Équipements (cases à cocher) : avertissement rose tant qu'aucun n'est coché */
+  if(m.table==='bien'){
+    const eqBoxes=document.querySelectorAll('[id^="f_equipements__"]');
+    if(eqBoxes.length){
+      const field=eqBoxes[0].closest('.field');
+      if(field && !document.getElementById('eqNote')){
+        const lab=field.querySelector('label');
+        const note=document.createElement('div');
+        note.id='eqNote';
+        note.style.cssText='font-size:12px;font-weight:600;color:#c0392b;background:#FBE3E0;border-radius:6px;padding:5px 8px;margin:4px 0 6px';
+        note.textContent='⚠ Coche au moins les équipements du bien (indispensable pour la diffusion OTA)';
+        (lab||field).insertAdjacentElement('afterend',note);
+      }
+      const majEq=()=>{const any=[...eqBoxes].some(b=>b.checked);const n=document.getElementById('eqNote');if(n)n.style.display=any?'none':'';};
+      majEq();eqBoxes.forEach(b=>b.addEventListener('change',majEq));
+    }
+  }
 }
 /* Coche (sans jamais décocher) les cases Équipements correspondant aux intitulés du mandat */
 function cocherEquipementsDepuisMandat(labels){
