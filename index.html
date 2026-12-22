@@ -825,6 +825,7 @@ const MODULES = {
       ["parent_id","Annonce parente (si unité enfant)",{ref:"bien"}],
       ["__s2","Description & contenu 🌐 Airbnb · Booking · VRBO",{section:1}],
       ["__textesBtn","",{textesBtn:1}],
+      ["notes_redaction","💡 Infos pour la rédaction (lues par Claude, non envoyées aux plateformes)",{long:1,placeholder:"Notes libres pour enrichir les textes : points forts, ambiance, anecdotes, proximités réelles, clientèle visée, ce qu'il faut mettre en avant ou éviter. Claude les lit quand il rédige l'annonce."}],
       ["description","Description principale",{long:1,p:1,placeholder:"Description détaillée du bien (envoyée à toutes les plateformes)"}],
       ["description_courte","Résumé court",{p:1,placeholder:"1-2 phrases d'accroche (Booking / VRBO)"}],
       ["description_secondaire","Description secondaire 🌐",{long:1,p:1,placeholder:"Texte complémentaire (Beds24 propertyDescription2)"}],
@@ -3713,7 +3714,7 @@ async function openForm(k,row,opts){
     if(o.textesBtn){
       if(!row.id) return `<div class="muted" style="font-size:12px;margin:0 0 10px">💾 Enregistre d'abord le bien, puis reviens ici pour générer les textes avec Claude.</div>`;
       const _nomB=(row&&row.nom)?row.nom:'ce bien';
-      const _promptTxt=`Génère les textes d'annonce du bien « ${_nomB} » (bien_id ${row.id}, Supabase projet eztwwzzjzwmhfzmcafyu) dans My Hostaway. Utilise le skill generer-textes-annonce-dpm : lis ses données et ses photos dans les tables bien et bien_photo, propose-moi la description principale, le résumé court, la description secondaire et les champs Airbnb (L'espace, Le quartier, Transports), puis après ma validation écris-les dans bien.parametres.`;
+      const _promptTxt=`Génère les textes d'annonce du bien « ${_nomB} » (bien_id ${row.id}, Supabase projet eztwwzzjzwmhfzmcafyu) dans My Hostaway. Utilise le skill generer-textes-annonce-dpm : lis ses données et ses photos dans les tables bien et bien_photo, et tiens compte des notes libres de bien.parametres.notes_redaction (infos fournies par l'équipe pour enrichir), propose-moi la description principale, le résumé court, la description secondaire et les champs Airbnb (L'espace, Le quartier, Transports), puis après ma validation écris-les dans bien.parametres.`;
       const _urlClaude='https://claude.ai/new?q='+encodeURIComponent(_promptTxt);
       return `<div style="margin:0 0 12px"><a href="${_urlClaude}" target="_blank" rel="noopener" class="btn o" style="display:block;text-align:center;text-decoration:none;border:1px dashed #C9A227;background:#C9A22712;color:#14352A;font-weight:600;padding:9px">✨ Rédiger les textes avec Claude</a><div class="muted" style="font-size:11px;margin-top:4px">Ouvre Claude avec l'instruction déjà écrite ; le skill rédige à partir des données et des photos du bien. Gratuit (ton abonnement Claude), sans API. Pense à enregistrer tes modifications avant de cliquer.</div></div>`;
     }
