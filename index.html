@@ -2262,6 +2262,8 @@ async function renderPhotosGalerie(){
     <select id="pgBien" style="min-width:200px"><option value="">— Choisir un bien —</option>${biens.map(b=>`<option value="${b.id}" ${b.id===sel?"selected":""}>${esc(b.nom)}</option>`).join("")}</select>
     <button class="btn" id="pgUpBtn" style="font-size:13px" disabled>📤 Ajouter des photos</button>
     <button class="btn o" id="pgBeds24Btn" style="font-size:13px" disabled title="Préparer l'envoi des photos retenues (œil vert), dans l'ordre, vers les images externes Beds24">🌐 Envoyer vers Beds24</button>
+    <button class="btn o" id="pgSelAll" style="font-size:13px" disabled>☑ Tout cocher</button>
+    <button class="btn d" id="pgDelSel" style="font-size:13px" disabled>🗑 Supprimer la sélection</button>
     <input type="file" id="pgFileIn" multiple accept="image/*" style="display:none">
   </div>
   <div style="display:flex;gap:16px;align-items:flex-start">
@@ -2274,19 +2276,31 @@ async function renderPhotosGalerie(){
     </div>
   </div>`;
   $("#content").innerHTML=h;
-  const bienSel=$("#pgBien"),upBtn=$("#pgUpBtn"),b24Btn=$("#pgBeds24Btn"),fileIn=$("#pgFileIn"),grid=$("#pgGrid");
+  const bienSel=$("#pgBien"),upBtn=$("#pgUpBtn"),b24Btn=$("#pgBeds24Btn"),fileIn=$("#pgFileIn"),grid=$("#pgGrid"),selAllBtn=$("#pgSelAll"),delSelBtn=$("#pgDelSel");
+  function pgUpdateSelCount(){const n=grid.querySelectorAll('.pgSel:checked').length;delSelBtn.disabled=n===0;delSelBtn.textContent=n?('🗑 Supprimer la sélection ('+n+')'):'🗑 Supprimer la sélection';}
+  selAllBtn.onclick=()=>{const boxes=[...grid.querySelectorAll('.pgSel')];if(!boxes.length)return;const allOn=boxes.every(b=>b.checked);boxes.forEach(b=>b.checked=!allOn);selAllBtn.textContent=allOn?'☑ Tout cocher':'☐ Tout décocher';pgUpdateSelCount();};
+  delSelBtn.onclick=async()=>{
+    const ids=[...grid.querySelectorAll('.pgSel:checked')].map(c=>c.dataset.id);
+    if(!ids.length){toast('Aucune photo sélectionnée');return;}
+    if(!confirm('Supprimer définitivement '+ids.length+' photo(s) ? Cette action est irréversible.'))return;
+    delSelBtn.disabled=true;delSelBtn.textContent='⏳ Suppression…';
+    const{error}=await sb.from('bien_photo').delete().in('id',ids);
+    if(error){toast('Erreur : '+error.message);delSelBtn.disabled=false;pgUpdateSelCount();return;}
+    invalidate('bien_photo');toast(ids.length+' photo(s) supprimée(s)');loadPhotos();
+  };
   async function loadPhotos(){
     grid.innerHTML="";
-    const bid=bienSel.value;if(!bid){grid.innerHTML='<p class="muted">Sélectionnez un bien pour voir ses photos.</p>';upBtn.disabled=true;b24Btn.disabled=true;return;}
+    const bid=bienSel.value;if(!bid){grid.innerHTML='<p class="muted">Sélectionnez un bien pour voir ses photos.</p>';upBtn.disabled=true;b24Btn.disabled=true;selAllBtn.disabled=true;delSelBtn.disabled=true;return;}
     upBtn.disabled=false;state.photosBien=bid;
     const{data,error}=await sb.from("bien_photo").select("*").eq("bien_id",bid).order("ordre",{ascending:true});
     if(error){grid.innerHTML='<p class="err">'+esc(error.message)+'</p>';return;}
-    if(!data||!data.length){grid.innerHTML='<p class="muted">Aucune photo. Cliquez « Ajouter des photos » pour commencer.</p>';b24Btn.disabled=true;return;}
-    b24Btn.disabled=false;
+    if(!data||!data.length){grid.innerHTML='<p class="muted">Aucune photo. Cliquez « Ajouter des photos » pour commencer.</p>';b24Btn.disabled=true;selAllBtn.disabled=true;delSelBtn.disabled=true;return;}
+    b24Btn.disabled=false;selAllBtn.disabled=false;selAllBtn.textContent='☑ Tout cocher';
     const nRet=data.filter(p=>p.pousser!==false).length;
     grid.innerHTML=`<p class="muted" style="grid-column:1/-1;margin:0 0 6px;font-size:12px">Glisse les photos pour les réordonner. 👁 vert = photo retenue (publiée) · 🚫 grisé = exclue. <b>${nRet}</b>/${data.length} retenues.</p>`+data.map((p,i)=>{
       const on=p.pousser!==false;
       return `<div class="card photo-card" draggable="true" data-id="${p.id}" style="padding:0;overflow:hidden;position:relative;cursor:grab${on?'':';opacity:.5'}">
+      <label style="position:absolute;top:6px;left:6px;z-index:3;background:rgba(0,0,0,.45);border-radius:5px;padding:3px;display:flex;cursor:pointer" onmousedown="event.stopPropagation()" title="Sélectionner"><input type="checkbox" class="pgSel" data-id="${p.id}" style="width:17px;height:17px;cursor:pointer"></label>
       <img class="pgImg" data-full="${esc(p.url)}" data-leg="${esc(p.legende||'')}" title="Cliquer pour voir en grand" src="${esc(p.url)}" style="width:100%;height:140px;object-fit:cover;display:block;cursor:zoom-in${on?'':';filter:grayscale(1)'}" loading="lazy">
       <button title="${on?'Retenue — clique pour exclure':'Exclue — clique pour retenir'}" onclick="event.stopPropagation();majPousserPhoto('${p.id}',${on?'false':'true'})" style="position:absolute;top:6px;right:6px;border:none;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:14px;background:${on?'#14352A':'rgba(0,0,0,.5)'};color:${on?'#C9A227':'#fff'};display:flex;align-items:center;justify-content:center">${on?'👁':'🚫'}</button>
       <div style="padding:6px 8px;font-size:12px">
@@ -2311,7 +2325,10 @@ async function renderPhotosGalerie(){
         imgEl.addEventListener('mouseenter',()=>showPrev(imgEl.dataset.full,imgEl.dataset.leg||''));
         imgEl.addEventListener('click',e=>{e.stopPropagation();ouvrirPhotoLightbox(imgEl.dataset.full,imgEl.dataset.leg||'');});
       }
+      const selBox=el.querySelector('.pgSel');
+      if(selBox)selBox.addEventListener('change',pgUpdateSelCount);
     });
+    selAllBtn.textContent='☑ Tout cocher';pgUpdateSelCount();
   }
   bienSel.onchange=loadPhotos;
   b24Btn.onclick=()=>{const o=bienSel.options[bienSel.selectedIndex];prepPhotosBeds24(bienSel.value,o?o.text:'');};
