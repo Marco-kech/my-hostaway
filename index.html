@@ -3783,7 +3783,7 @@ async function openForm(k,row,opts){
     const compteDefaut=(canal)=>{const list=(state.opts.compte_ota||[]).filter(c=>c.canal===canal&&c.actif!==false);const d=list.find(c=>c.par_defaut);return (d||list[0]||{}).id||'';};
     [['f_compte_airbnb','airbnb'],['f_compte_booking','booking'],['f_compte_vrbo','vrbo']].forEach(([id,canal])=>{
       const sel=document.getElementById(id);
-      if(sel&&!sel.value){const dv=compteDefaut(canal);if(dv)sel.value=dv;}
+      if(sel&&!sel.value){const dv=compteDefaut(canal);if(dv){sel.value=dv;sel.dispatchEvent(new Event('change'));}}
     });
   }
   /* Affichage conditionnel par type (comme DPM Conciergerie) : champs data-wt visibles selon le type choisi */
@@ -4659,6 +4659,7 @@ function marquerChampsVides(m){
   m.fields.forEach(f=>{
     const key=f[0], o=f[2]||{};
     if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.siteId||o.multi||o.type==='json_array'||o.file||o.horaires||o.interloc)return;
+    if(key==='beds24_prop_id'||key==='beds24_room_id'||key==='__textesBtn')return;
     const el=document.getElementById('f_'+key);
     if(!el||el.type==='checkbox'||el.type==='radio'||el.type==='file')return;
     const req=!!o.req || (m.table==='bien' && typeof OTA_REQ!=='undefined' && OTA_REQ.has(key));
