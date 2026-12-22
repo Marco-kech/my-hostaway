@@ -1,28 +1,18 @@
 <?php
 /**
  * Plugin Name: DPM Hostaway Widgets
- * Description: Affiche la présentation (photos, caractéristiques, description), le calendrier de disponibilités et le catalogue d'upsells de My Hostaway sur les fiches biens DPM Conciergerie — tout tiré en direct depuis My Hostaway via l'UUID du bien. Crée aussi automatiquement la page « Bien » de chaque bien mis en ligne dans My Hostaway (synchro horaire).
- * Version: 1.2
+ * Description: Affiche la présentation (photos, caractéristiques, description), le calendrier de disponibilités et le catalogue d'upsells de My Hostaway sur les fiches biens DPM Conciergerie — tout tiré en direct depuis My Hostaway via l'UUID du bien. Fournit aussi une route pour publier un bien sur le site depuis My Hostaway (bouton « Publier sur le site DPM »).
+ * Version: 1.3
  * Author: DPM Consulting Group
  */
 
 if (!defined('ABSPATH')) exit;
 
-/* ============================================================
- *  Réglages My Hostaway (Supabase)
- *  La clé ci-dessous est la clé PUBLIQUE (publishable) — la même
- *  que dans les widgets front. Elle ne donne accès qu'aux données
- *  publiques des biens. Aucun mot de passe ici.
- * ============================================================ */
-define('DPM_SB_URL',  'https://eztwwzzjzwmhfzmcafyu.supabase.co');
-define('DPM_SB_KEY',  'sb_publishable_v8lL0wuTAC7uHpuNuzE8WQ_O8vIOgg4');
-define('DPM_TENANT',  '09fb70fb-ad5d-42aa-9dd2-868248d9b83e');
-
 // Enqueue scripts on dpm_bien single pages
 add_action('wp_enqueue_scripts', function() {
     if (is_singular('dpm_bien')) {
         // Version horodatée (change chaque heure) pour que les mises à jour des widgets ne restent pas en cache
-        $ver = '1.2.' . gmdate('YmdH');
+        $ver = '1.3.' . gmdate('YmdH');
         $base = 'https://marco-kech.github.io/my-hostaway/';
         wp_enqueue_script('dpm-widget-fiche',    $base . 'widget-fiche.js',    array(), $ver, true);
         wp_enqueue_script('dpm-widget-calendar', $base . 'widget-calendar.js', array(), $ver, true);
@@ -39,7 +29,6 @@ add_filter('the_content', function($content) {
 
     // If no Supabase ID stored, use a default mapping
     if (empty($bien_id)) {
-        // Map WordPress post IDs to Supabase IDs
         $mapping = array(
             110 => '409a2e94-c00d-4b1a-ba47-5b1ea1d25755', // L'appartement de la Môme
         );
@@ -96,132 +85,69 @@ add_action('save_post_dpm_bien', function($post_id) {
 });
 
 /* ============================================================
- *  SYNCHRO AUTOMATIQUE DES BIENS
- *  Lit la liste des biens « en ligne » dans My Hostaway et crée
- *  la page « Bien » (dpm_bien) manquante, avec le bon UUID.
- *  - Ne crée que ce qui manque. Ne modifie rien d'existant.
- *  - Ne supprime jamais une page (même si un bien passe hors ligne).
- *  - Évite les doublons : rapproche par UUID, puis par titre
- *    (et renseigne alors l'UUID manquant sur la page existante).
+ *  Route REST : publier un bien sur le site depuis My Hostaway
+ *  POST /wp-json/dpm/v1/publier-bien  { uuid, nom }
+ *  Authentification : WordPress Application Password (Basic Auth),
+ *  envoyée par l'utilitaire serveur de My Hostaway. L'appelant doit
+ *  pouvoir éditer les publications (edit_posts).
+ *  - Crée la page « Bien » (dpm_bien) si elle n'existe pas, avec l'UUID.
+ *  - Si elle existe déjà (par UUID, ou par titre), ne crée pas de doublon :
+ *    renseigne l'UUID au besoin et renvoie la page existante.
+ *  - Ne supprime et ne réécrit jamais une page existante.
  * ============================================================ */
-function dpm_sync_biens() {
-    $resp = wp_remote_post(DPM_SB_URL . '/rest/v1/rpc/biens_publics', array(
-        'headers' => array(
-            'apikey'        => DPM_SB_KEY,
-            'Authorization' => 'Bearer ' . DPM_SB_KEY,
-            'Content-Type'  => 'application/json',
-        ),
-        'body'    => wp_json_encode(array('p_tenant' => DPM_TENANT)),
-        'timeout' => 20,
+add_action('rest_api_init', function() {
+    register_rest_route('dpm/v1', '/publier-bien', array(
+        'methods'             => 'POST',
+        'permission_callback' => function() { return current_user_can('edit_posts'); },
+        'callback'            => 'dpm_rest_publier_bien',
     ));
-    if (is_wp_error($resp)) return array('error' => $resp->get_error_message());
-    $code  = wp_remote_retrieve_response_code($resp);
-    $biens = json_decode(wp_remote_retrieve_body($resp), true);
-    if ($code !== 200 || !is_array($biens)) return array('error' => 'HTTP ' . $code);
+});
 
-    // Index des pages « Bien » existantes : par UUID et par titre normalisé
-    $existing = get_posts(array('post_type' => 'dpm_bien', 'post_status' => 'any', 'numberposts' => -1));
-    $by_uuid = array(); $by_title = array();
-    foreach ($existing as $p) {
-        $m = get_post_meta($p->ID, '_dpm_supabase_bien_id', true);
-        if (!empty($m)) $by_uuid[$m] = $p->ID;
-        $by_title[ mb_strtolower(trim($p->post_title)) ] = $p->ID;
-    }
+function dpm_rest_publier_bien($req) {
+    $uuid = sanitize_text_field((string) $req->get_param('uuid'));
+    $nom  = trim((string) $req->get_param('nom'));
+    if ($uuid === '') return new WP_Error('no_uuid', 'UUID manquant', array('status' => 400));
+    if ($nom === '')  $nom = 'Bien ' . substr($uuid, 0, 8);
 
-    $crees = array(); $adoptes = array(); $existants = 0;
-    foreach ($biens as $b) {
-        if (empty($b['id'])) continue;
-        $uuid = sanitize_text_field($b['id']);
-        $nom  = isset($b['nom']) ? trim($b['nom']) : '';
-        if ($nom === '') $nom = 'Bien ' . substr($uuid, 0, 8);
-
-        // 1) Déjà rattachée par UUID → rien à faire
-        if (isset($by_uuid[$uuid])) { $existants++; continue; }
-
-        // 2) Une page du même titre existe mais sans UUID → on la rattache
-        $key = mb_strtolower($nom);
-        if (isset($by_title[$key])) {
-            update_post_meta($by_title[$key], '_dpm_supabase_bien_id', $uuid);
-            $by_uuid[$uuid] = $by_title[$key];
-            $adoptes[] = $nom;
-            continue;
-        }
-
-        // 3) Rien → on crée la page
-        $pid = wp_insert_post(array(
-            'post_type'   => 'dpm_bien',
-            'post_status' => 'publish',
-            'post_title'  => $nom,
-        ), true);
-        if (!is_wp_error($pid) && $pid) {
-            update_post_meta($pid, '_dpm_supabase_bien_id', $uuid);
-            $by_uuid[$uuid] = $pid;
-            $by_title[$key] = $pid;
-            $crees[] = $nom;
-        }
-    }
-
-    update_option('dpm_last_sync', array(
-        't'         => current_time('mysql'),
-        'crees'     => $crees,
-        'adoptes'   => $adoptes,
-        'existants' => $existants,
+    // 1) Déjà rattachée par UUID ?
+    $found = get_posts(array(
+        'post_type'   => 'dpm_bien',
+        'post_status' => 'any',
+        'numberposts' => 1,
+        'fields'      => 'ids',
+        'meta_key'    => '_dpm_supabase_bien_id',
+        'meta_value'  => $uuid,
     ));
-    return array('crees' => $crees, 'adoptes' => $adoptes, 'existants' => $existants);
-}
-
-// Tâche planifiée horaire
-add_action('dpm_sync_biens_cron', 'dpm_sync_biens');
-add_action('init', function() {
-    if (!wp_next_scheduled('dpm_sync_biens_cron')) {
-        wp_schedule_event(time() + 120, 'hourly', 'dpm_sync_biens_cron');
+    if (!empty($found)) {
+        $pid = $found[0];
+        return array('ok' => true, 'post_id' => $pid, 'created' => false, 'matched' => 'uuid',
+                     'url' => get_permalink($pid), 'edit' => get_edit_post_link($pid, 'raw'));
     }
-});
 
-// À l'activation : planifie + fait une première synchro tout de suite
-register_activation_hook(__FILE__, function() {
-    if (!wp_next_scheduled('dpm_sync_biens_cron')) {
-        wp_schedule_event(time() + 120, 'hourly', 'dpm_sync_biens_cron');
+    // 2) Une page du même titre existe-t-elle (sans UUID) ? → on la rattache
+    $by_title = get_posts(array(
+        'post_type'   => 'dpm_bien',
+        'post_status' => 'any',
+        'numberposts' => 1,
+        'fields'      => 'ids',
+        'title'       => $nom,
+    ));
+    if (!empty($by_title)) {
+        $pid = $by_title[0];
+        update_post_meta($pid, '_dpm_supabase_bien_id', $uuid);
+        return array('ok' => true, 'post_id' => $pid, 'created' => false, 'matched' => 'titre',
+                     'url' => get_permalink($pid), 'edit' => get_edit_post_link($pid, 'raw'));
     }
-    if (function_exists('dpm_sync_biens')) dpm_sync_biens();
-});
 
-// À la désactivation : retire la tâche planifiée
-register_deactivation_hook(__FILE__, function() {
-    $ts = wp_next_scheduled('dpm_sync_biens_cron');
-    if ($ts) wp_unschedule_event($ts, 'dpm_sync_biens_cron');
-});
+    // 3) Sinon, on crée la page
+    $pid = wp_insert_post(array(
+        'post_type'   => 'dpm_bien',
+        'post_status' => 'publish',
+        'post_title'  => $nom,
+    ), true);
+    if (is_wp_error($pid)) return $pid;
+    update_post_meta($pid, '_dpm_supabase_bien_id', $uuid);
 
-// Page d'admin : Outils → Sync biens DPM (avec bouton « Synchroniser maintenant »)
-add_action('admin_menu', function() {
-    add_management_page('Sync biens DPM', 'Sync biens DPM', 'manage_options', 'dpm-sync-biens', 'dpm_sync_biens_page');
-});
-function dpm_sync_biens_page() {
-    if (!current_user_can('manage_options')) return;
-    if (isset($_POST['dpm_sync_now']) && check_admin_referer('dpm_sync_now_action')) {
-        $r = dpm_sync_biens();
-        if (isset($r['error'])) {
-            echo '<div class="notice notice-error"><p>Erreur de synchro : ' . esc_html($r['error']) . '</p></div>';
-        } else {
-            $n = count($r['crees']); $a = count($r['adoptes']);
-            echo '<div class="notice notice-success"><p>Synchro effectuée : '
-               . intval($n) . ' page(s) créée(s)' . ($n ? ' (' . esc_html(implode(', ', $r['crees'])) . ')' : '')
-               . ', ' . intval($a) . ' rattachée(s)' . ($a ? ' (' . esc_html(implode(', ', $r['adoptes'])) . ')' : '')
-               . ', ' . intval($r['existants']) . ' déjà en place.</p></div>';
-        }
-    }
-    $last = get_option('dpm_last_sync');
-    echo '<div class="wrap"><h1>Synchronisation des biens DPM</h1>';
-    echo '<p>Crée automatiquement, à partir de My Hostaway, la page « Bien » de chaque bien <b>en ligne</b> qui n\'existe pas encore sur le site. La synchro tourne toute seule toutes les heures. Les pages existantes ne sont jamais modifiées ni supprimées.</p>';
-    echo '<form method="post">';
-    wp_nonce_field('dpm_sync_now_action');
-    echo '<p><button class="button button-primary" name="dpm_sync_now" value="1">Synchroniser maintenant</button></p>';
-    echo '</form>';
-    if ($last && is_array($last)) {
-        echo '<p><em>Dernière synchro : ' . esc_html($last['t'])
-           . ' — ' . intval(count((array)($last['crees'] ?? array()))) . ' créée(s), '
-           . intval(count((array)($last['adoptes'] ?? array()))) . ' rattachée(s), '
-           . intval($last['existants'] ?? 0) . ' en place.</em></p>';
-    }
-    echo '</div>';
+    return array('ok' => true, 'post_id' => $pid, 'created' => true, 'matched' => 'nouveau',
+                 'url' => get_permalink($pid), 'edit' => get_edit_post_link($pid, 'raw'));
 }

@@ -814,6 +814,7 @@ const MODULES = {
     fields:[
       ["__mandatbtn","Pré-remplir depuis un mandat",{mandatBtn:1}],
       ["__siteid","",{siteId:1}],
+      ["__sitebtn","",{siteBtn:1}],
       ["__s1","Informations générales",{section:1}],
       ["nom","Nom de l'annonce",{req:1}],
       ["type","Type de bien",{opts:["Appartement","Villa","Riad","Studio","Maison","Chambre"]}],
@@ -3722,6 +3723,7 @@ async function openForm(k,row,opts){
       return `<div style="margin:0 0 12px"><a href="${_urlClaude}" target="_blank" rel="noopener" class="btn o" style="display:block;text-align:center;text-decoration:none;border:1px dashed #C9A227;background:#C9A22712;color:#14352A;font-weight:600;padding:9px">✨ Rédiger les textes avec Claude</a><div class="muted" style="font-size:11px;margin-top:4px">Ouvre Claude avec l'instruction déjà écrite ; le skill rédige à partir des données et des photos du bien. Gratuit (ton abonnement Claude), sans API. Pense à enregistrer tes modifications avant de cliquer.</div></div>`;
     }
     if(o.siteId){ return row.id?`<div class="field"><label>🔗 ID pour le site conciergerie</label><div style="display:flex;gap:6px;align-items:center"><input readonly value="${row.id}" style="flex:1;font-family:monospace;font-size:12px;background:#FBFAF6" onclick="this.select()"><button type="button" class="btn o" style="white-space:nowrap" onclick="navigator.clipboard.writeText('${row.id}').then(()=>{const b=this;b.textContent='✓ Copié';setTimeout(()=>b.textContent='📋 Copier',1500);})">📋 Copier</button></div><div class="muted" style="font-size:11px;margin-top:4px">Pour publier ce bien sur le site : dans WordPress, crée/ouvre la fiche du bien et colle cet ID dans « My Hostaway — ID Supabase ». Photos, calendrier, caractéristiques et upsells s'afficheront automatiquement.</div></div>`:''; }
+    if(o.siteBtn){ return row.id?`<div class="field"><button type="button" class="btn" id="btnPubSite" style="width:100%;background:#14352A;color:#fff;font-weight:600;padding:10px" onclick="onPublierSite('${row.id}',this)">🚀 Publier / mettre à jour sur le site DPM Conciergerie</button><div class="muted" style="font-size:11px;margin-top:4px">Crée (ou retrouve) la page du bien sur dpmconciergerie-group.com. Les photos, équipements, prestations et tarifs s'affichent ensuite en direct. Enregistre le bien avant de cliquer.</div><div id="pubSiteOut" style="font-size:12.5px;margin-top:6px"></div></div>`:`<div class="muted" style="font-size:12px;margin:0 0 10px">💾 Enregistre d'abord le bien pour pouvoir le publier sur le site.</div>`; }
     if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div></div>`; }
     /* Support dotted keys: majoration_canaux.airbnb → row.majoration_canaux?.airbnb */
     const gvDot=(key,o)=>{
@@ -13530,6 +13532,24 @@ function renderMicroTest(){
       try{ rec.start(); }catch(e){ out.textContent='Impossible de démarrer : '+((e&&e.message)||e); }
     };
   };
+}
+async function onPublierSite(bienId, btn){
+  const out=document.getElementById('pubSiteOut');
+  if(btn){ btn.disabled=true; btn.dataset._t=btn.textContent; btn.textContent='⏳ Publication…'; }
+  if(out) out.innerHTML='<span class="muted">Envoi vers le site…</span>';
+  try{
+    const { data, error } = await sb.functions.invoke('publier-site-bien', { body:{ bien_id:bienId, tenant_id:(state.tenant&&state.tenant.id)||null } });
+    if(error) throw new Error(error.message||'Erreur d\'appel');
+    if(!data || data.ok!==true) throw new Error((data&&data.error)||'Échec');
+    const verbe = data.created ? 'Page créée sur le site' : (data.matched==='titre' ? 'Page existante reliée' : 'Déjà en ligne sur le site');
+    if(out) out.innerHTML='<span style="color:#2a7d2a;font-weight:600">✅ '+verbe+'</span>'+(data.url?' — <a href="'+esc(data.url)+'" target="_blank" rel="noopener">voir la page</a>':'');
+    toast('✅ '+verbe);
+  }catch(e){
+    if(out) out.innerHTML='<span style="color:#c0392b">❌ '+esc(e.message||String(e))+'</span>';
+    toast('❌ Publication site : '+(e.message||e));
+  }finally{
+    if(btn){ btn.disabled=false; btn.textContent=btn.dataset._t||'🚀 Publier sur le site DPM Conciergerie'; }
+  }
 }
 function dictField(fieldId, btn){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
