@@ -1420,6 +1420,7 @@ const RUBRIQUES=[
     ["notif","Notifications",{notifcfg:1}],
     ["journal","Journal d'activité",{journalact:1}],
     ["annul","Politiques d'annulation",{polannul:1}],
+    ["micro","🎤 Micro & dictée",{microtest:1}],
     ["about","À propos",{aboutapp:1}]]},
 ];
 
@@ -2123,6 +2124,7 @@ function goRub(rk,sk){
   document.querySelectorAll("[data-rk]").forEach(b=>b.classList.toggle("on",b.dataset.rk===rub.k));
   $("#pageTitle").textContent=rub.label;
   renderSubtabs(rub);
+  if(typeof micTestStop==='function')micTestStop();
   const t=sub[2];
   state.cgRole=t.role||null;
   $("#topAdd").hidden=true;
@@ -2147,6 +2149,7 @@ function goRub(rk,sk){
   if(t.iaconfig)return renderIaConfig();
   if(t.beds24cfg)return renderBeds24Config();
   if(t.syncauto)return renderSyncAuto();
+  if(t.microtest)return renderMicroTest();
   if(t.escalades)return renderEscaladesIA();
   if(t.autosmsg)return renderAutoMsg();
   if(t.catdep)return renderCatDep();
@@ -13472,6 +13475,62 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch
     +'.micf.dicton{background:#A33A2A;color:#fff;border-color:#A33A2A;animation:dictpulse 1.1s infinite}';
   document.head.appendChild(st);
 })();
+var _micStream=null,_micAC=null,_micRAF=null;
+function micTestStop(){
+  try{ if(_micRAF)cancelAnimationFrame(_micRAF); }catch(_){ } _micRAF=null;
+  try{ if(_micStream)_micStream.getTracks().forEach(function(t){t.stop();}); }catch(_){ } _micStream=null;
+  try{ if(_micAC)_micAC.close(); }catch(_){ } _micAC=null;
+}
+function renderMicroTest(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const sup=SR?'<span style="color:#2a7d2a;font-weight:600">disponible</span>':'<span style="color:#c0392b;font-weight:600">non disponible — utilisez Google Chrome</span>';
+  $("#content").innerHTML=`<div class="card" style="max-width:640px">
+    <h2 style="margin-top:0">🎤 Micro & dictée</h2>
+    <p class="muted" style="font-size:13px;line-height:1.7">La dictée (bouton 🎤 des champs) utilise la reconnaissance vocale de Chrome. Elle emploie toujours le <b>micro défini par défaut</b> dans Windows et dans Chrome : on ne peut pas choisir le micro depuis l'application. Ce test vérifie l'autorisation, liste les micros détectés et contrôle que le son entre bien.</p>
+    <div style="margin:10px 0"><b>Reconnaissance vocale :</b> ${sup}</div>
+    <button class="btn" id="mtStart">Autoriser et tester le micro</button>
+    <div id="mtZone" style="margin-top:14px"></div>
+    <div style="margin-top:16px;font-size:12.5px;line-height:1.8" class="muted">
+      <b>Si le micro ne fonctionne pas :</b><br>
+      • Clique sur le 🔒 (ou l'icône micro) à gauche de l'adresse dans Chrome → autorise le micro pour ce site, puis recharge la page.<br>
+      • Vérifie le micro par défaut : Windows → Paramètres → Son → Entrée ; Chrome → <code>chrome://settings/content/microphone</code>.<br>
+      • Un casque Bluetooth ou un micro USB doit être choisi comme périphérique <b>par défaut</b> à cet endroit — c'est là que ça se sélectionne, pas dans l'application.
+    </div>
+  </div>`;
+  const zone=document.getElementById('mtZone');
+  document.getElementById('mtStart').onclick=async()=>{
+    micTestStop();
+    zone.innerHTML='<span class="spin"></span> Autorisation…';
+    try{ _micStream=await navigator.mediaDevices.getUserMedia({audio:true}); }
+    catch(e){ zone.innerHTML='<div style="color:#c0392b">Micro refusé ou indisponible ('+esc((e&&e.name)||String(e))+'). Autorise le micro dans Chrome (🔒 → Micro) puis recharge.</div>'; return; }
+    let devs=[];
+    try{ devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'); }catch(_){ }
+    const list=devs.length?('<ul style="margin:6px 0 0;padding-left:18px">'+devs.map(d=>'<li>'+esc(d.label||'Micro (nom masqué tant que non autorisé)')+'</li>').join('')+'</ul>'):'<i>aucun micro listé</i>';
+    zone.innerHTML=`<div style="color:#2a7d2a;font-weight:600">✔ Micro autorisé</div>
+      <div style="margin:10px 0 4px"><b>Micros détectés :</b>${list}</div>
+      <div style="margin:10px 0 4px"><b>Niveau sonore</b> — parle, la barre doit bouger :</div>
+      <div style="height:16px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#f3f7f4"><div id="mtLevel" style="height:100%;width:0;background:#2a7d2a"></div></div>
+      <div style="margin-top:14px"><button class="btn o" id="mtDict">Tester la dictée</button> <span id="mtDictOut" class="muted" style="font-size:13px"></span></div>`;
+    try{
+      _micAC=new (window.AudioContext||window.webkitAudioContext)();
+      const src=_micAC.createMediaStreamSource(_micStream);
+      const an=_micAC.createAnalyser(); an.fftSize=512; src.connect(an);
+      const buf=new Uint8Array(an.frequencyBinCount); const bar=document.getElementById('mtLevel');
+      const loop=()=>{ an.getByteTimeDomainData(buf); let max=0; for(let i=0;i<buf.length;i++){const d=Math.abs(buf[i]-128); if(d>max)max=d;} if(bar)bar.style.width=Math.min(100,Math.round(max/128*200))+'%'; _micRAF=requestAnimationFrame(loop); };
+      loop();
+    }catch(_){ }
+    document.getElementById('mtDict').onclick=()=>{
+      const out=document.getElementById('mtDictOut');
+      if(!SR){ out.textContent='Reconnaissance vocale non disponible (utilisez Chrome).'; return; }
+      const rec=new SR(); rec.lang='fr-FR'; rec.interimResults=true; rec.continuous=false; rec.maxAlternatives=1;
+      out.textContent='🎤 Parle maintenant…';
+      rec.onresult=(ev)=>{ let t=''; for(let i=0;i<ev.results.length;i++)t+=ev.results[i][0].transcript; out.textContent='Entendu : « '+t+' »'; };
+      rec.onerror=(ev)=>{ out.textContent='Erreur : '+ev.error+(ev.error==='not-allowed'||ev.error==='service-not-allowed'?' — autorise le micro dans Chrome':''); };
+      rec.onend=()=>{ if(out.textContent==='🎤 Parle maintenant…')out.textContent='Rien entendu — réessaie.'; };
+      try{ rec.start(); }catch(e){ out.textContent='Impossible de démarrer : '+((e&&e.message)||e); }
+    };
+  };
+}
 function dictField(fieldId, btn){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){ if(typeof toast==='function')toast('Dictée non supportée — utilisez Google Chrome'); return; }
