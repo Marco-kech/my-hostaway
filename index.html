@@ -986,6 +986,7 @@ const MODULES = {
       ["identifiant_compte","Identifiant côté plateforme (hotel id, username…)",{}],
       ["reference_beds24","Référence Beds24 (remplie au branchement)",{}],
       ["notes","Notes",{long:1}],
+      ["par_defaut","Compte par défaut pour cette plateforme (pré-rempli sur chaque bien)",{opts:["true","false"],def:"false"}],
       ["actif","Actif",{opts:["true","false"],def:"true"}]]},
   reservations:{title:"Réservations",add:"Nouvelle réservation",table:"reservation",
     cols:[["bien_id","Bien",v=>refName("bien",v)],["voyageur_id","Voyageur",(v,r)=>{
@@ -3777,6 +3778,14 @@ async function openForm(k,row,opts){
     <div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn" id="fSave">Enregistrer</button></div>`);
   if(document.getElementById('f_map')) initBienMap();
   marquerChampsVides(m);
+  /* Pré-sélection des comptes OTA par défaut sur la fiche bien (si le champ est vide) */
+  if(m.table==='bien'){
+    const compteDefaut=(canal)=>{const list=(state.opts.compte_ota||[]).filter(c=>c.canal===canal&&c.actif!==false);const d=list.find(c=>c.par_defaut);return (d||list[0]||{}).id||'';};
+    [['f_compte_airbnb','airbnb'],['f_compte_booking','booking'],['f_compte_vrbo','vrbo']].forEach(([id,canal])=>{
+      const sel=document.getElementById(id);
+      if(sel&&!sel.value){const dv=compteDefaut(canal);if(dv)sel.value=dv;}
+    });
+  }
   /* Affichage conditionnel par type (comme DPM Conciergerie) : champs data-wt visibles selon le type choisi */
   {
     const _wtEls=document.querySelectorAll('[data-wt]');
