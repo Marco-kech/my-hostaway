@@ -2450,8 +2450,24 @@ async function suppPhoto(id){
   invalidate("bien_photo");renderPhotosGalerie();toast("Photo supprimée");
 }
 async function majPousserPhoto(id,val){
-  await sb.from("bien_photo").update({pousser:val}).eq("id",id);
-  invalidate("bien_photo");renderPhotosGalerie();
+  const{error}=await sb.from("bien_photo").update({pousser:val}).eq("id",id);
+  if(error){toast('Erreur : '+error.message);return;}
+  invalidate("bien_photo");
+  const on=(val===true||val==='true');
+  const card=document.querySelector('.photo-card[data-id="'+id+'"]');
+  if(!card)return;
+  card.style.opacity=on?'':'.5';
+  const img=card.querySelector('.pgImg');if(img)img.style.filter=on?'':'grayscale(1)';
+  const eyeBtn=[...card.querySelectorAll('button')].find(b=>/majPousserPhoto/.test(b.getAttribute('onclick')||''));
+  if(eyeBtn){
+    eyeBtn.textContent=on?'👁':'🚫';
+    eyeBtn.title=on?'Retenue — clique pour exclure':'Exclue — clique pour retenir';
+    eyeBtn.style.background=on?'#14352A':'rgba(0,0,0,.5)';
+    eyeBtn.style.color=on?'#C9A227':'#fff';
+    eyeBtn.setAttribute('onclick',"event.stopPropagation();majPousserPhoto('"+id+"',"+(on?'false':'true')+")");
+  }
+  const hdr=document.querySelector('#pgGrid > p.muted b');
+  if(hdr){const nRet=[...document.querySelectorAll('#pgGrid .photo-card button')].filter(b=>b.textContent==='👁').length;hdr.textContent=nRet;}
 }
 async function savePhotoOrder(){
   const cards=[...document.querySelectorAll('#pgGrid .photo-card')];
