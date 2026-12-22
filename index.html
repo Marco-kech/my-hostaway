@@ -2265,6 +2265,7 @@ async function renderPhotosGalerie(){
     <button class="btn o" id="pgSelAll" style="font-size:13px" disabled>☑ Tout cocher</button>
     <button class="btn d" id="pgDelSel" style="font-size:13px" disabled>🗑 Supprimer la sélection</button>
     <button class="btn o" id="pgDedup" style="font-size:13px" disabled title="Repère les photos identiques même sous un autre nom et les présélectionne (tu valides avant de supprimer)">🔍 Repérer les doublons</button>
+    <button class="btn o" id="pgRename" style="font-size:13px" disabled title="Ouvre Claude pour renommer les fichiers des photos retenues selon leur contenu (pour ton organisation ; invisible pour les voyageurs)">🏷 Renommer les fichiers (Claude)</button>
     <input type="file" id="pgFileIn" multiple accept="image/*" style="display:none">
   </div>
   <div id="pgQuota" style="position:sticky;top:0;z-index:5;display:none;margin:0 0 12px;padding:9px 14px;border-radius:8px;font-weight:600;font-size:13px"></div>
@@ -2278,7 +2279,7 @@ async function renderPhotosGalerie(){
     </div>
   </div>`;
   $("#content").innerHTML=h;
-  const bienSel=$("#pgBien"),upBtn=$("#pgUpBtn"),b24Btn=$("#pgBeds24Btn"),fileIn=$("#pgFileIn"),grid=$("#pgGrid"),selAllBtn=$("#pgSelAll"),delSelBtn=$("#pgDelSel"),dedupBtn=$("#pgDedup");
+  const bienSel=$("#pgBien"),upBtn=$("#pgUpBtn"),b24Btn=$("#pgBeds24Btn"),fileIn=$("#pgFileIn"),grid=$("#pgGrid"),selAllBtn=$("#pgSelAll"),delSelBtn=$("#pgDelSel"),dedupBtn=$("#pgDedup"),renameBtn=$("#pgRename");
   function pgUpdateSelCount(){const n=grid.querySelectorAll('.pgSel:checked').length;delSelBtn.disabled=n===0;delSelBtn.textContent=n?('🗑 Supprimer la sélection ('+n+')'):'🗑 Supprimer la sélection';}
   selAllBtn.onclick=()=>{const boxes=[...grid.querySelectorAll('.pgSel')];if(!boxes.length)return;const allOn=boxes.every(b=>b.checked);boxes.forEach(b=>b.checked=!allOn);selAllBtn.textContent=allOn?'☑ Tout cocher':'☐ Tout décocher';pgUpdateSelCount();};
   delSelBtn.onclick=async()=>{
@@ -2289,6 +2290,12 @@ async function renderPhotosGalerie(){
     const{error}=await sb.from('bien_photo').delete().in('id',ids);
     if(error){toast('Erreur : '+error.message);delSelBtn.disabled=false;pgUpdateSelCount();return;}
     invalidate('bien_photo');toast(ids.length+' photo(s) supprimée(s)');loadPhotos();
+  };
+  renameBtn.onclick=()=>{
+    const bid=bienSel.value;if(!bid){toast('Choisis un bien');return;}
+    const nomB=(bienSel.options[bienSel.selectedIndex]||{}).text||'ce bien';
+    const prompt='Renomme les fichiers des photos RETENUES (œil vert) du bien « '+nomB+' » (bien_id '+bid+', Supabase projet eztwwzzjzwmhfzmcafyu) dans My Hostaway, selon le contenu de chaque photo (ex : palmview-01-piscine-cascade.jpg, en minuscules et sans accents). Regarde chaque photo, propose-moi la liste des nouveaux noms, puis APRÈS ma validation applique le renommage dans le storage Supabase (bucket uploads) et mets à jour bien_photo.url, en vérifiant que chaque lien fonctionne toujours. Ne touche pas aux photos exclues.';
+    window.open('https://claude.ai/new?q='+encodeURIComponent(prompt),'_blank','noopener');
   };
   function pgDHash(img){
     try{
@@ -2335,12 +2342,12 @@ async function renderPhotosGalerie(){
   };
   async function loadPhotos(){
     grid.innerHTML="";
-    const bid=bienSel.value;if(!bid){grid.innerHTML='<p class="muted">Sélectionnez un bien pour voir ses photos.</p>';upBtn.disabled=true;b24Btn.disabled=true;selAllBtn.disabled=true;delSelBtn.disabled=true;dedupBtn.disabled=true;return;}
+    const bid=bienSel.value;if(!bid){grid.innerHTML='<p class="muted">Sélectionnez un bien pour voir ses photos.</p>';upBtn.disabled=true;b24Btn.disabled=true;selAllBtn.disabled=true;delSelBtn.disabled=true;dedupBtn.disabled=true;renameBtn.disabled=true;return;}
     upBtn.disabled=false;state.photosBien=bid;
     const{data,error}=await sb.from("bien_photo").select("*").eq("bien_id",bid).order("ordre",{ascending:true});
     if(error){grid.innerHTML='<p class="err">'+esc(error.message)+'</p>';return;}
-    if(!data||!data.length){grid.innerHTML='<p class="muted">Aucune photo. Cliquez « Ajouter des photos » pour commencer.</p>';b24Btn.disabled=true;selAllBtn.disabled=true;delSelBtn.disabled=true;dedupBtn.disabled=true;return;}
-    b24Btn.disabled=false;selAllBtn.disabled=false;dedupBtn.disabled=false;selAllBtn.textContent='☑ Tout cocher';
+    if(!data||!data.length){grid.innerHTML='<p class="muted">Aucune photo. Cliquez « Ajouter des photos » pour commencer.</p>';b24Btn.disabled=true;selAllBtn.disabled=true;delSelBtn.disabled=true;dedupBtn.disabled=true;renameBtn.disabled=true;return;}
+    b24Btn.disabled=false;selAllBtn.disabled=false;dedupBtn.disabled=false;renameBtn.disabled=false;selAllBtn.textContent='☑ Tout cocher';
     const nRet=data.filter(p=>p.pousser!==false).length;
     const _sorted=[...data.filter(p=>p.pousser!==false),...data.filter(p=>p.pousser===false)];
     grid.innerHTML=`<p class="muted" style="grid-column:1/-1;margin:0 0 6px;font-size:12px">Glisse les photos pour les réordonner. 👁 vert = photo retenue (publiée) · 🚫 grisé = exclue (placée en fin de liste). <b>${nRet}</b>/${data.length} retenues.</p>`+_sorted.map((p,i)=>{
