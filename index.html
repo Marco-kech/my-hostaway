@@ -819,6 +819,9 @@ const MODULES = {
       ["nom","Nom de l'annonce",{req:1}],
       ["type","Type de bien",{opts:["Appartement","Villa","Riad","Studio","Maison","Chambre"]}],
       ["proprietaire_id","Propriétaire",{ref:"proprietaire",quickAdd:"proprietaires_liste"}],
+      ["__sgest","Mode de gestion",{section:1}],
+      ["mode_gestion","Relation avec le propriétaire",{opts:[["conciergerie","Conciergerie (commission sur les revenus)"],["sous_location","Sous-location (DPM verse un loyer au propriétaire)"]],def:"conciergerie"}],
+      ["loyer_mensuel","Loyer mensuel versé au propriétaire (DH) — sous-location uniquement",{type:"number",def:0}],
       ["commission_prestation_pct","Conciergerie : commission sur les services vendus par le propriétaire (%)",{type:"number",def:20,req:1}],
       ["statut","Statut",{opts:["en_ligne","masque","brouillon"],def:"en_ligne"}],
       ["proprete","État de propreté",{opts:["propre","en_nettoyage","a_nettoyer"],def:"propre"}],
@@ -1217,6 +1220,16 @@ const MODULES = {
       ["categorie","Catégorie",{opts:["Ménage","Maintenance","Réparation","Fournitures","Linge","Loyer","Taxe foncière","Commission","Utilities","Autre"]}],
       ["bien_id","Bien",{ref:"bien"}],["proprietaire_id","Propriétaire",{ref:"proprietaire"}],["reservation_id","Réservation",{ref:"reservation"}],
       ["montant","Montant",{type:"number",req:1}],["fichier_url","Pièce jointe",{file:1}],["masque_releve","Masquer dans les relevés",{opts:["false","true"],def:"false"}],["notes","Notes",{long:1}]]},
+  loyers:{title:"Loyers versés (sous-location)",add:"Enregistrer un loyer",table:"loyer_paiement",
+    cols:[["mois","Mois"],["bien_id","Bien",v=>v?refName("bien",v):'—'],["montant_ttc","Loyer TTC",v=>money(v)],["statut","Statut",v=>pill(v)],["date_paiement","Payé le",v=>v?fdate(v):'—']],
+    fields:[["bien_id","Bien (en sous-location)",{ref:"bien",req:1}],
+      ["mois","Mois concerné",{type:"month"}],
+      ["montant_ht","Loyer HT (DH)",{type:"number"}],
+      ["tva_pct","TVA (%)",{type:"number",def:0}],
+      ["montant_ttc","Loyer TTC (DH) — montant réellement versé",{type:"number",req:1}],
+      ["date_paiement","Date de paiement",{type:"date"}],
+      ["statut","Statut",{opts:[["du","Dû"],["paye","Payé"]],def:"du"}],
+      ["notes","Notes",{long:1}]]},
   releves_auto:{title:"Relevés automatiques",add:"Ajouter un relevé automatique",table:"releve_auto",
     cols:[["nom","Relevé automatique"]],
     fields:[["nom","Nom du relevé automatique",{req:1}],["proprietaire_id","Propriétaire (vide = tous les propriétaires)",{ref:"proprietaire"}],
@@ -1371,6 +1384,8 @@ const RUBRIQUES=[
     ["biens","Leurs biens",{cgbiensprop:1}],
     ["planning","Planning & remplissage",{cgplanprop:1}],
     ["revenus","Revenus consolidés",{cgrevprop:1}],
+    ["souslocation","Sous-location — bilan",{cgsouslocation:1}],
+    ["loyers","Loyers versés",{m:"loyers"}],
     ["presta","Prestations internes",{cgprestaprop:1}],
     ["msg","Messages",{cgmessages:1,role:"proprietaire"}],
     ["acces","Comptes & accès",{cgcomptes:1,role:"proprietaire"}],
@@ -2221,6 +2236,7 @@ function goRub(rk,sk){
   if(t.cgbiensprop)return renderBiensProp();
   if(t.cgplanprop)return renderPlanningProp();
   if(t.cgrevprop)return renderRevenusProp();
+  if(t.cgsouslocation)return renderBilanSousLoc();
   if(t.cgprestaprop)return renderPrestaProp();
   if(t.cgappprop)return goRub('proprietaires','liste');
   /* Voyageurs */
@@ -3042,7 +3058,7 @@ async function renderRevenusProp(){
   await Promise.all([loadOpts("bien"),loadOpts("proprietaire"),loadOpts("prestation")]);
   const props=state.opts.proprietaire||[];
   const sel=state.cgRevPropSel||"";
-  const biens=(state.opts.bien||[]).filter(b=>!sel||b.proprietaire_id===sel);
+  const biens=(state.opts.bien||[]).filter(b=>(!sel||b.proprietaire_id===sel)&&b.mode_gestion!=='sous_location');
   const bIds=biens.map(b=>b.id);
   const {data:resas}=await sb.from("reservation").select("bien_id,prix_total,montant_paye,arrivee,depart,statut").in("bien_id",bIds).neq("statut","annulee").limit(500);
   const {data:cmds}=await sb.from("commande").select("bien_id,montant,statut,prestation_id").in("bien_id",bIds).in("statut",["confirme","fait","venu"]).limit(500);
@@ -3061,6 +3077,63 @@ async function renderRevenusProp(){
     <select id="cgRevPF" style="max-width:200px"><option value="">Tous</option>${props.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.nom)}</option>`).join('')}</select></div>
     <div style="overflow:auto"><table class="tbl" style="font-size:13px"><thead><tr><th>Propriétaire</th><th>Nuits</th><th>Location</th><th>Upsell</th><th>Total</th><th>Commission</th><th>Comm. DPM</th><th>Net propriétaire</th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="muted">Aucune donnée.</td></tr>'}</tbody></table></div></div>`;
   document.getElementById('cgRevPF').onchange=e=>{state.cgRevPropSel=e.target.value;renderRevenusProp();};
+}
+
+async function renderBilanSousLoc(){
+  $("#topAdd").hidden=true;
+  await Promise.all([loadOpts("bien"),loadOpts("proprietaire")]);
+  const per=state.slPer||"";
+  const biens=(state.opts.bien||[]).filter(b=>b.mode_gestion==='sous_location');
+  const bIds=biens.map(b=>b.id);
+  const B={}; biens.forEach(b=>{B[b.id]={nom:b.nom||'(sans nom)',pid:b.proprietaire_id||'_sans',loyerRef:Number(b.loyer_mensuel||0),nuits:0,enc:0,loyP:0,loyD:0,fr:0};});
+  if(bIds.length){
+    let q=sb.from("reservation").select("bien_id,montant_paye,arrivee,depart,statut").in("bien_id",bIds).neq("statut","annulee").limit(5000);
+    if(per){q=q.gte("arrivee",per+"-01").lte("arrivee",per+"-31");}
+    const {data:resas}=await q;(resas||[]).forEach(r=>{const o=B[r.bien_id];if(!o)return;o.enc+=Number(r.montant_paye||0);if(r.arrivee&&r.depart)o.nuits+=Math.max(0,Math.round((new Date(r.depart)-new Date(r.arrivee))/864e5));});
+    let ql=sb.from("loyer_paiement").select("bien_id,montant_ttc,statut,mois").in("bien_id",bIds).limit(5000);
+    if(per){ql=ql.eq("mois",per);}
+    const {data:loys}=await ql;(loys||[]).forEach(l=>{const o=B[l.bien_id];if(!o)return;const m=Number(l.montant_ttc||0);if(l.statut==='paye')o.loyP+=m;else o.loyD+=m;});
+    let qd=sb.from("depense").select("bien_id,montant,categorie,date_op").in("bien_id",bIds).limit(5000);
+    if(per){qd=qd.gte("date_op",per+"-01").lte("date_op",per+"-31");}
+    const {data:deps}=await qd;(deps||[]).forEach(d=>{const o=B[d.bien_id];if(!o)return;if((d.categorie||'')==='Loyer')return;o.fr+=Number(d.montant||0);});
+  }
+  const P={};Object.values(B).forEach(b=>{if(!P[b.pid])P[b.pid]={nom:b.pid==='_sans'?'(Sans propriétaire)':refName('proprietaire',b.pid),biens:[],nuits:0,enc:0,loyP:0,loyD:0,fr:0};const g=P[b.pid];g.biens.push(b);g.nuits+=b.nuits;g.enc+=b.enc;g.loyP+=b.loyP;g.loyD+=b.loyD;g.fr+=b.fr;});
+  const groups=Object.values(P).sort((a,b)=>(b.enc-b.loyP-b.fr)-(a.enc-a.loyP-a.fr));
+  const pct=o=>o.enc>0?Math.round((o.enc-o.loyP-o.fr)/o.enc*100):0;
+  const rowH=(nom,o,head)=>{const m=o.enc-o.loyP-o.fr;const st=head?'font-weight:700;background:#faf7ef':'';const pad=head?'':'padding-left:22px';return `<tr style="${st}"><td style="${pad}">${head?'':'↳ '}${esc(nom)}</td><td>${o.nuits}</td><td>${money(o.enc)}</td><td>${money(o.loyP)}</td><td>${o.loyD?money(o.loyD):'—'}</td><td>${money(o.fr)}</td><td><b style="color:${m>=0?'#1a7f4b':'#c0392b'}">${money(m)}</b></td><td>${pct(o)} %</td></tr>`;};
+  let body='';groups.forEach(g=>{body+=rowH(g.nom+' — '+g.biens.length+' bien'+(g.biens.length>1?'s':''),g,true);g.biens.forEach(b=>{body+=rowH(b.nom,b,false);});});
+  const tN=groups.reduce((s,g)=>s+g.nuits,0),tE=groups.reduce((s,g)=>s+g.enc,0),tLP=groups.reduce((s,g)=>s+g.loyP,0),tLD=groups.reduce((s,g)=>s+g.loyD,0),tF=groups.reduce((s,g)=>s+g.fr,0);
+  const tM=tE-tLP-tF,tPct=tE>0?Math.round(tM/tE*100):0;
+  const now=new Date();const opts=['<option value="">Tout</option>'];
+  for(let i=0;i<12;i++){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');opts.push(`<option value="${ym}" ${per===ym?'selected':''}>${ym}</option>`);}
+  const kpi=(l,v,s)=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
+  $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Sous-location — bilan par propriétaire</h3><span class="sp"></span>
+    <select id="slPerSel" style="max-width:160px">${opts.join('')}</select>
+    <button class="btn o" id="slEch" style="margin-left:6px" title="Crée les loyers dus du mois choisi">Générer l'échéance du mois</button>
+    <button class="btn o" id="slCsv" style="margin-left:6px">Export CSV</button></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;padding:10px 14px">
+      ${kpi('Encaissé voyageurs',money(tE))}${kpi('Loyers payés',money(tLP))}${kpi('Frais (hors loyer)',money(tF))}${kpi('Marge DPM',money(tM),tPct+' % du CA')}</div>
+    ${biens.length?'':`<div class="muted" style="padding:10px 14px">Aucun bien en sous-location. Passe un bien en « Sous-location » dans sa fiche pour l${String.fromCharCode(39)}inclure ici.</div>`}
+    <div style="overflow:auto"><table class="tbl" style="font-size:13px"><thead><tr><th>Propriétaire / bien</th><th>Nuits</th><th>Encaissé</th><th>Loyers payés</th><th>Loyers dus</th><th>Frais</th><th>Marge DPM</th><th>Rentab.</th></tr></thead>
+    <tbody>${body||'<tr><td colspan="8" class="muted">Aucune donnée.</td></tr>'}</tbody>
+    ${groups.length?`<tfoot><tr style="font-weight:700;border-top:2px solid #ddd"><td>TOTAL</td><td>${tN}</td><td>${money(tE)}</td><td>${money(tLP)}</td><td>${money(tLD)}</td><td>${money(tF)}</td><td>${money(tM)}</td><td>${tPct} %</td></tr></tfoot>`:''}
+    </table></div>
+    <div class="muted" style="font-size:11px;padding:6px 14px">Marge DPM = encaissé voyageurs (payé) − loyers payés − frais hors catégorie « Loyer ». Montants TTC. Rentab. = marge / encaissé. Biens sous-location exclus des relevés conciergerie.</div></div>`;
+  const ps=document.getElementById('slPerSel');if(ps)ps.onchange=e=>{state.slPer=e.target.value;renderBilanSousLoc();};
+  const cb=document.getElementById('slCsv');if(cb)cb.onclick=()=>{const L=[['Proprietaire','Bien','Nuits','Encaisse','Loyers_payes','Loyers_dus','Frais','Marge','Rentab_pct']];groups.forEach(g=>{g.biens.forEach(b=>{L.push([g.nom,b.nom,b.nuits,b.enc,b.loyP,b.loyD,b.fr,(b.enc-b.loyP-b.fr),pct(b)]);});});const csv=L.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='bilan-sous-location'+(per?'-'+per:'')+'.csv';a.click();};
+  const eb=document.getElementById('slEch');if(eb)eb.onclick=async()=>{
+    if(!per){alert('Choisis un mois dans la liste en haut.');return;}
+    const avec=biens.filter(b=>b.loyerRef>0);
+    if(!avec.length){alert('Aucun bien sous-location avec un loyer mensuel renseigne.');return;}
+    const {data:ex}=await sb.from('loyer_paiement').select('bien_id').eq('mois',per).in('bien_id',avec.map(b=>b.id));
+    const deja=new Set((ex||[]).map(r=>r.bien_id));
+    const aCreer=avec.filter(b=>!deja.has(b.id)).map(b=>({tenant_id:state.tenant.id,bien_id:b.id,proprietaire_id:b.pid==='_sans'?null:b.pid,mois:per,montant_ttc:b.loyerRef,statut:'du'}));
+    if(!aCreer.length){alert('Les loyers du mois '+per+' existent deja.');return;}
+    const {error}=await sb.from('loyer_paiement').insert(aCreer);
+    if(error){alert('Erreur : '+error.message);return;}
+    if(typeof toast==='function')toast(aCreer.length+' loyer(s) du(s) cree(s)');
+    renderBilanSousLoc();
+  };
 }
 
 async function renderPrestaProp(){
@@ -10506,7 +10579,7 @@ async function genererReleve(pid,deb,fin,nom){
   const prop=(state.opts.proprietaire||[]).find(p=>p.id===pid);
   if(!prop)return {error:"Propriétaire introuvable."};
   const comm=Number(prop.commission_pct||0);
-  const biensProp=(state.opts.bien||[]).filter(b=>b.proprietaire_id===pid).map(b=>b.id);
+  const biensProp=(state.opts.bien||[]).filter(b=>b.proprietaire_id===pid&&b.mode_gestion!=='sous_location').map(b=>b.id);
   if(!biensProp.length)return {error:"Ce propriétaire n’a aucun bien."};
   const {data:resa,error:e1}=await sb.from("reservation").select("*").in("bien_id",biensProp).neq("statut","annulee").gte("depart",deb).lte("depart",fin);
   if(e1)return {error:e1.message};
@@ -11817,7 +11890,7 @@ async function renderDashProp(){
     if(!pid){document.getElementById("dpContent").innerHTML='<p class="muted">Sélectionnez un propriétaire.</p>';return;}
     document.getElementById("dpContent").innerHTML='<div class="center"><span class="spin"></span></div>';
     const prop=props.find(p=>p.id===pid);
-    const biensProp=(state.opts.bien||[]).filter(b=>b.proprietaire_id===pid);
+    const biensProp=(state.opts.bien||[]).filter(b=>b.proprietaire_id===pid&&b.mode_gestion!=='sous_location');
     const bienIds=biensProp.map(b=>b.id);
     if(!bienIds.length){document.getElementById("dpContent").innerHTML='<p class="muted">Ce propriétaire n\'a aucun bien assigné.</p>';return;}
     const [{data:resas},{data:releves},{data:depenses}]=await Promise.all([
