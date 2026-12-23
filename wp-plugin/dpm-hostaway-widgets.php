@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DPM Hostaway Widgets
  * Description: Affiche la fiche (photos, caractéristiques, description), le calendrier et les upsells de My Hostaway sur les biens DPM Conciergerie, et fournit une route pour publier un bien depuis My Hostaway (bouton « 3 · Site ») en remplissant automatiquement tous les champs natifs de la fiche (type, ville, capacité, tarif, description, photo à la une, galerie).
- * Version: 1.81
+ * Version: 1.9
  * Author: DPM Consulting Group
  */
 
@@ -76,21 +76,6 @@ add_action('rest_api_init', function() {
         'permission_callback' => function() { return current_user_can('edit_posts'); },
         'callback'            => 'dpm_rest_publier_bien',
     ));
-    register_rest_route('dpm/v1', '/debug-meta', array(
-        'methods'             => 'GET',
-        'permission_callback' => '__return_true',
-        'callback'            => function($req){
-            global $wpdb;
-            $pid = intval($req->get_param('post'));
-            $keys = array('dpm_eq_exterieur','dpm_eq_confort','dpm_eq_cuisine','dpm_eq_famille','dpm_eq_securite','dpm_serv_inclus','dpm_serv_option');
-            $out = array();
-            foreach ($keys as $k) {
-                $rows = $wpdb->get_col($wpdb->prepare("SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id=%d AND meta_key=%s", $pid, $k));
-                $out[$k] = array('nb_rows'=>count($rows), 'raw'=>$rows, 'get_true'=>get_post_meta($pid,$k,true));
-            }
-            return $out;
-        },
-    ));
 });
 
 function dpm_rest_publier_bien($req) {
@@ -128,9 +113,10 @@ function dpm_rest_publier_bien($req) {
             if (strpos($k,'dpm_')!==0) continue;        // sécurité : seulement les champs dpm_
             if ($k==='dpm_reference') continue;          // ne pas écraser la référence auto
             if ($v===null) continue;
-            if (is_array($v)) {                           // champs à cases multiples (équipements, services) : une ligne de méta par valeur (comme le thème les attend)
-                delete_post_meta($pid, $k);
-                foreach ($v as $x) { $s = sanitize_text_field((string)$x); if ($s!=='') add_post_meta($pid, $k, $s, false); }
+            if (is_array($v)) {                           // champs à cases multiples (équipements, services) : une seule valeur, séparée par « | » (format du thème)
+                $vals = array();
+                foreach ($v as $x) { $s = sanitize_text_field((string)$x); if ($s!=='') $vals[] = $s; }
+                update_post_meta($pid, $k, implode('|', $vals));
             } else {
                 update_post_meta($pid, $k, sanitize_text_field((string)$v));
             }
