@@ -3914,8 +3914,13 @@ async function openForm(k,row,opts){
     /* Textes communs à tous les biens (règlement intérieur, conditions générales) : repris automatiquement quand le champ est vide.
        Source : réglage « textes_communs » (initialisé depuis le premier bien). */
     if(m.table==='bien'&&d.parametres&&typeof d.parametres==='object'){
-      try{ const tc=await reglGet('textes_communs');
-        ['reglement_interieur','conditions_generales'].forEach(k=>{ if(tc&&tc[k]&&!String(d.parametres[k]||'').trim()) d.parametres[k]=tc[k]; });
+      try{ const tc={...(await reglGet('textes_communs'))};
+        /* Pas encore de texte commun enregistré : on prend celui du plus ancien bien qui en a un. */
+        if(!tc.reglement_interieur||!tc.conditions_generales){
+          const {data:anc}=await sb.from('bien').select('parametres').order('cree_le',{ascending:true});
+          ['reglement_interieur','conditions_generales'].forEach(k=>{ if(!tc[k]){ const src=(anc||[]).find(x=>x.parametres&&String(x.parametres[k]||'').trim()); if(src) tc[k]=src.parametres[k]; } });
+        }
+        ['reglement_interieur','conditions_generales'].forEach(k=>{ if(tc[k]&&!String(d.parametres[k]||'').trim()) d.parametres[k]=tc[k]; });
       }catch(e){}
     }
     $("#fSave").disabled=true;
