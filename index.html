@@ -831,6 +831,7 @@ const MODULES = {
       ["__textesBtn","",{textesBtn:1}],
       ["notes_redaction","💡 Infos pour la rédaction (lues par Claude, non envoyées aux plateformes)",{long:1,p:1,placeholder:"Notes libres pour enrichir les textes : points forts, ambiance, anecdotes, proximités réelles, clientèle visée, ce qu'il faut mettre en avant ou éviter. Claude les lit quand il rédige l'annonce."}],
       ["description","Description principale",{long:1,p:1,placeholder:"Description détaillée du bien (envoyée à toutes les plateformes)"}],
+      ["__alerteTitre","",{alerte:"titre"}],
       ["titre_annonce","Titre d'annonce 🌐 (20 à 80 caractères — titre VRBO / Beds24)",{p:1,placeholder:"Ex. Appartement 70 m² lumineux au calme – Marrakech (si vide : début du résumé court)"}],
       ["description_courte","Résumé court",{p:1,placeholder:"1-2 phrases d'accroche (Booking / VRBO)"}],
       ["description_secondaire","Description secondaire 🌐",{long:1,p:1,placeholder:"Texte complémentaire (Beds24 propertyDescription2)"}],
@@ -908,6 +909,8 @@ const MODULES = {
       ["gardien_tel","Gardien — téléphone",{p:1}],
       ["gardien_horaires","Gardien — horaires / disponibilité",{p:1}],
       ["__s6b","Chambres & lits",{section:1}],
+      ["__alerteLits","",{alerte:"lits"}],
+      ["booking_type_chambre","Type de chambre Booking (« Room Type Name » — vide = proposé automatiquement)",{p:1,placeholder:"Ex. Two-Bedroom Apartment, One-Bedroom Apartment, Villa"}],
       ["types_lits","",{type:"json_array",label_add:"+ Ajouter une chambre",fields:[["chambre","Chambre"],["type_lit","Type de lit",{opts:["lit_double","lit_simple","lit_king","lit_queen","canape_lit","lit_superpose","lit_bebe"]}],["quantite","Qté",{type:"number",def:1}]]}],
       ["__s7","Équipements 🌐",{section:1}],
       ["equipements","",{multi:1,p:1,opts:["Wifi","Climatisation","Chauffage","Piscine","Cuisine équipée","Parking","Parking gratuit","Lave-linge","Sèche-linge","TV","TV câble/satellite","Jacuzzi","Balcon / Terrasse","Jardin","Animaux acceptés","Petit-déjeuner","Ménage inclus","Ascenseur","Vue mer","Vue montagne","Vue sur la ville","Fer à repasser","Sèche-cheveux","Machine à café","Micro-ondes","Lave-vaisselle","Barbecue","Coffre-fort","Détecteur fumée","Extincteur","Kit premiers secours","Essentiels","Draps fournis","Shampoing","Cintres","Eau chaude","Réfrigérateur","Four","Plaque de cuisson","Vaisselle et couverts","Ustensiles de cuisine","Salle de sport","Espace de travail","Lit bébé","Chaise haute","Détecteur de CO","Entrée privée","Arrivée autonome","Serrure chambre","Séjours longue durée","Dépôt de bagages","Borne recharge électrique"]}],
@@ -975,7 +978,6 @@ const MODULES = {
       ["__b24rpnote","Rate plans (tarifs multiples) — à créer dans Beds24, notés ici pour mémoire. L'API Beds24 ne permet pas de les pousser depuis My Hostaway.",{section:1}],
       ["b24_rate_plans","",{type:"json_array",p:1,label_add:"+ Ajouter un rate plan (pour mémoire)",fields:[["nom","Nom du tarif (ex. Non remboursable)"],["tarif","Tarif (ex. -10% ou 800 MAD/nuit)"],["annulation","Annulation",{opts:[["flexible","Flexible"],["non_remboursable","Non remboursable"],["avec_pdj","Avec petit-déjeuner"],["autre","Autre"]]}],["nuits_min","Nuits min",{type:"number"}],["note","Note"]]}],
       ["__s11","Diffusion Beds24 → Plateformes",{section:1}],
-      ["__b24rulesbtn","",{beds24RulesBtn:1}],
       ["beds24_prop_id","ID propriété Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["beds24_room_id","ID chambre Beds24 (auto-rempli)",{p:1,placeholder:"Se remplit automatiquement"}],
       ["diffusion_airbnb","Diffuser sur Airbnb",{opts:["oui","non"],def:"oui",p:1}],
@@ -3807,6 +3809,7 @@ async function openForm(k,row,opts){
   const body=m.fields.map(f=>{
     const[key,label,o]=f;
     if(o.section) return `<div class="fsec">${esc(_showB24?cleanLabel(label):label)}</div>`;
+    if(o.alerte){ const _mq=b24Manques(row).filter(x=>x.k===o.alerte); return _mq.map(x=>`<div style="background:#fdecea;border-left:4px solid #c0392b;border-radius:6px;padding:8px 12px;margin:0 0 10px;font-size:12.5px;color:#7b241c"><b>⚠ ${esc(x.t)}</b></div>`).join(''); }
     if(o.mandatBtn){ return row.id?'' : `<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #C9A227;background:#C9A22712;color:#14352A;font-weight:600" onclick="prefillFromMandat()">📋 Pré-remplir depuis un mandat (conciergerie)</button><div id="mandatPickZone" style="margin-top:8px"></div></div>`; }
     if(o.beds24RulesBtn){ return row.id?`<div style="margin:0 0 10px"><button type="button" class="btn o" style="width:100%;border:1px dashed #14352A;background:#14352A10;color:#14352A;font-weight:600" onclick="prepReglesBeds24('${row.id}')">🌐 Régler dans Beds24 (via Claude) — salles de bain · jours · majoration</button><div class="muted" style="font-size:11px;margin-top:4px">Ces réglages ne partent pas par API. Le bouton prépare l'envoi à Claude, qui les pose dans Beds24 (ta session).</div></div>` : `<div class="muted" style="font-size:12px;margin:0 0 10px">💾 Enregistre d'abord le bien pour pouvoir régler ces éléments dans Beds24.</div>`; }
     if(o.textesBtn){
@@ -3933,7 +3936,7 @@ async function openForm(k,row,opts){
   $("#fSave").onclick=async()=>{
     const d={}; const params={...(row.parametres||{})};
     for(const f of m.fields){const[key,,o]=f;
-      if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.siteId)continue;
+      if(o.section||o.alerte||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.siteId)continue;
       /* json_array → lire le tableau dynamique (vers parametres si p:1) */
       if(o.type==='json_array'){ const _ja=jaReadValues('ja_'+key,key); if(o.p)params[key]=_ja; else d[key]=_ja; continue; }
       /* Dotted keys → stocker dans l'objet parent */
@@ -4195,6 +4198,8 @@ async function majBeds24(bienId){
       }
     }catch(e){ verif.erreurs.push("Relecture du calendrier Beds24 impossible : "+String(e)); }
   }
+  /* Manques de la fiche que les plateformes refusent : voyant rouge avec le motif exact (les prix, eux, sont bien partis). */
+  try{ b24Manques(b).forEach(x=>verif.erreurs.push(x.t)); }catch(_){}
   verif.ok=!verif.erreurs.length;
   try{ const pV={...(b.parametres||{}),beds24_verif:verif}; await sb.from('bien').update({parametres:pV}).eq('id',bienId); b.parametres=pV; }catch(e){}
   return {ok:true,propId,roomId,bien:b,verif};
@@ -4331,7 +4336,8 @@ async function onPlateformes(bienId){
   if(b.nb_sdb) lignes.push('- Salles de bain : '+b.nb_sdb);
   const aj=Array.isArray(P.arrivees_jours)?P.arrivees_jours:[]; if(aj.length&&aj.length<7)lignes.push("- Jours d'arrivée autorisés : "+aj.join(', '));
   const dj=Array.isArray(P.departs_jours)?P.departs_jours:[]; if(dj.length&&dj.length<7)lignes.push('- Jours de départ autorisés : '+dj.join(', '));
-  const mc=P.majoration_canaux||{}; ['airbnb','booking','vrbo'].forEach(c=>{if(mc[c])lignes.push('- Majoration '+c+' : '+mc[c]+' %');});
+  const mc=(b.majoration_canaux&&Object.keys(b.majoration_canaux).some(k=>b.majoration_canaux[k]))?b.majoration_canaux:(P.majoration_canaux||{}); ['airbnb','booking','vrbo'].forEach(c=>{if(Number(mc[c]))lignes.push('- Majoration '+c+' : '+mc[c]+' %');});
+  lignes.push('- Type de chambre Booking (champ « Room Type Name ») : '+(String(P.booking_type_chambre||'').trim()||b24TypeChambreBooking(b)));
   const build=()=>{
     const cP=document.getElementById('plPhotos'), cR=document.getElementById('plRegl'), cC=document.getElementById('plCont');
     const parts=[`Claude, diffuse le bien « ${String(b.nom||'').trim()} » (My Hostaway bien_id ${b.id}, Supabase projet eztwwzzjzwmhfzmcafyu · Beds24 propriété ${propId||'?'}, chambre ${roomId||'?'}) avec le skill diffuser-bien-ota-dpm. Le bouton 1 a déjà poussé la fiche, les textes et les prix dans Beds24 (voyant vert) : ne touche ni aux prix ni aux dispos. Fais tout ce que Beds24 n'a pas reçu ou ne fait pas seul, sans t'arrêter : branche les plateformes pas encore reliées (Airbnb, Booking, VRBO), complète-les, contrôle chacune, pose les coches. Donne-moi seulement à la toute fin la liste de ce que tu n'as pas pu faire et où je dois agir.`];
@@ -4816,7 +4822,7 @@ function marquerChampsVides(m){
   const JAUNE='#FBF3CF', ROSE='#FBE3E0', BLANC='';
   m.fields.forEach(f=>{
     const key=f[0], o=f[2]||{};
-    if(o.section||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.siteId||o.multi||o.type==='json_array'||o.file||o.horaires||o.interloc)return;
+    if(o.section||o.alerte||o.mandatBtn||o.mapPicker||o.beds24RulesBtn||o.siteId||o.multi||o.type==='json_array'||o.file||o.horaires||o.interloc)return;
     if(key==='beds24_prop_id'||key==='beds24_room_id'||key==='__textesBtn')return;
     const el=document.getElementById('f_'+key);
     if(!el||el.type==='checkbox'||el.type==='radio'||el.type==='file')return;
@@ -8294,6 +8300,30 @@ async function renderScoreASO(){
 function b24Country(p){const m={maroc:'MA',morocco:'MA',france:'FR',espagne:'ES',spain:'ES',portugal:'PT'};const v=String(p||'').trim();if(/^[A-Za-z]{2}$/.test(v))return v.toUpperCase();return m[v.toLowerCase()]||'MA';}
 function b24Type(t){const m={'Appartement':'apartment','Studio':'apartment','Villa':'villa','Maison':'house','Riad':'hotel','Chambre':'apartment'};return m[t]||'apartment';}
 function b24Time(v){if(!v)return undefined;const mm=String(v).match(/^(\d{1,2}):(\d{2})/);return mm?(mm[1].padStart(2,'0')+':'+mm[2]):undefined;}
+/* Ce qui manque sur la fiche et que les plateformes refusent (affiché en rouge dans la fiche et au voyant du bouton 1). */
+function b24Manques(b){
+  const out=[]; if(!b) return out; const P=b.parametres||{};
+  const nr=Number(b.nb_chambres)||0; const tl=Array.isArray(b.types_lits)?b.types_lits.filter(t=>t&&t.type_lit):[];
+  if(nr>0){
+    const labs=[]; tl.forEach(t=>{const l=String(t.chambre||'').trim().toLowerCase(); if(l&&labs.indexOf(l)<0)labs.push(l);});
+    const nLits=tl.reduce((a,t)=>a+(Number(t.quantite)||1),0);
+    const couvertes=labs.length?Math.min(labs.length,nr):Math.min(nLits,nr);
+    if(!tl.length) out.push({k:'lits',t:"Lits par chambre à renseigner (section « Chambres & lits ») : Booking refuse une chambre sans lit (erreur Code 321)."});
+    else if(couvertes<nr) out.push({k:'lits',t:"Lits renseignés pour "+couvertes+" chambre(s) sur "+nr+" : ajoute les lits des chambres manquantes (Booking refuse une chambre sans lit)."});
+  }
+  const h=b24Titre(P.titre_annonce,P.description_courte);
+  if(h.length<20) out.push({k:'titre',t:"Titre d'annonce à renseigner (20 caractères minimum) : VRBO le refuse sinon."});
+  return out;
+}
+/* Nom de type de chambre attendu par Booking (liste « get names » de Beds24), proposé d'après le type et le nombre de chambres. */
+function b24TypeChambreBooking(b){
+  const n=Number(b&&b.nb_chambres)||0; const t=String((b&&b.type)||'').toLowerCase();
+  const mot=['','One','Two','Three','Four','Five','Six'][n]||'';
+  if(/villa/.test(t)) return mot?(mot+'-Bedroom Villa'):'Villa';
+  if(/riad|maison/.test(t)) return mot?(mot+'-Bedroom House'):'Holiday Home';
+  if(n===0||/studio/.test(t)) return 'Studio';
+  return mot?(mot+'-Bedroom Apartment'):'Apartment';
+}
 /* Titre d'annonce (headline Beds24, exigé par VRBO : 20 car. min). Priorité au champ dédié ;
    sinon début du résumé court coupé proprement à un mot (jamais au milieu d'un mot). */
 function b24Titre(titre,courte){
