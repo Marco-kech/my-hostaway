@@ -13630,6 +13630,8 @@ async function onPublierSite(bienId, btn){
     const verbe = data.created ? 'Page créée sur le site' : (data.matched==='titre' ? 'Page existante reliée' : 'Déjà en ligne sur le site');
     if(out) out.innerHTML='<span style="color:#2a7d2a;font-weight:600">✅ '+verbe+'</span>'+(data.url?' — <a href="'+esc(data.url)+'" target="_blank" rel="noopener">voir la page</a>':'');
     toast('✅ '+verbe);
+    /* Pose la coche « Site » en vert : la page est en ligne sur dpmconciergerie-group.com */
+    try{ if(typeof dpmPoserCoches==='function'){ await dpmPoserCoches(bienId, {site:{etat:'ok', detail:verbe+(data.url?(' — '+data.url):'')}}); } invalidate('bien'); try{ goRub(state.rub,state.sub); }catch(_){} }catch(_){}
   }catch(e){
     if(out) out.innerHTML='<span style="color:#c0392b">❌ '+esc(e.message||String(e))+'</span>';
     toast('❌ Publication site : '+(e.message||e));
