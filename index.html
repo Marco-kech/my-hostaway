@@ -8469,11 +8469,15 @@ function buildBeds24FromBien(d,P){
      1 groupe BEDROOM par chambre (lits répartis) + 1 groupe BATHROOM par salle de bain (nb_sdb). */
   const BED_CODE={lit_double:'BED_DOUBLE',lit_simple:'BED_SINGLE',lit_king:'BED_KING',lit_queen:'BED_QUEEN',canape_lit:'BED_SOFA',lit_superpose:'BED_BUNK',lit_bebe:'CRIB'};
   const _beds=[];
-  (Array.isArray(d.types_lits)?d.types_lits:[]).forEach(t=>{const c=BED_CODE[t&&t.type_lit];const q=Number(t&&t.quantite)||1;if(c)for(let i=0;i<q;i++)_beds.push(c);});
+  /* Chaque lit garde la chambre indiquée sur la fiche (colonne « chambre ») : Booking refuse une chambre sans lit (Code 321). */
+  const _labs=[];
+  (Array.isArray(d.types_lits)?d.types_lits:[]).forEach(t=>{const c=BED_CODE[t&&t.type_lit];const q=Number(t&&t.quantite)||1;if(!c)return;
+    const lab=String((t&&t.chambre)||'').trim().toLowerCase(); let gi=-1; if(lab){gi=_labs.indexOf(lab); if(gi<0){_labs.push(lab);gi=_labs.length-1;}}
+    for(let i=0;i<q;i++)_beds.push({c,gi});});
   const _groups=[];
   const _nr=b24Num(d.nb_chambres)||(_beds.length?1:0);
   for(let i=0;i<_nr;i++)_groups.push(['BEDROOM']);
-  if(_nr)_beds.forEach((c,i)=>_groups[i%_nr].push(c));
+  if(_nr)_beds.forEach((b,i)=>_groups[(b.gi>=0&&b.gi<_nr)?b.gi:(i%_nr)].push(b.c));
   /* Salles de bain : douche + WC par défaut, + baignoire si l'équipement est présent */
   const _nsdb=b24Num(d.nb_sdb)||0;
   const _hasTub=(Array.isArray(P.equipements)?P.equipements:[]).some(e=>/baignoire/i.test(String(e)));
