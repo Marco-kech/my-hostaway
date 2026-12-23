@@ -4264,7 +4264,7 @@ function otaResteHtml(r,colspan){
     return '<div style="flex:1 1 240px;min-width:220px;background:'+fond+';border-left:4px solid '+bord+';border-radius:6px;padding:6px 10px;font-size:12px;line-height:1.45;white-space:normal">'
       +'<span style="display:inline-block;background:'+coul+';color:#fff;font-weight:700;font-size:11px;border-radius:4px;padding:1px 7px;margin-right:6px">'+nom+'</span>'+txt+'</div>';
   }).join('');
-  return '<tr class="ota-reste"><td colspan="'+colspan+'" style="padding:4px 12px 12px;border-top:none;background:#fcfbf7"><div style="display:flex;flex-wrap:wrap;gap:8px">'+blocs+'</div></td></tr>';
+  return '<tr class="ota-reste"><td colspan="'+colspan+'" style="padding:4px 12px 12px;border-top:none;background:#fcfbf7"><div style="display:flex;flex-wrap:wrap;gap:8px;max-width:940px;position:sticky;left:12px">'+blocs+'</div></td></tr>';
 }
 /* Appelée par le skill (console de la page My Hostaway) pour poser les coches après vérification :
    chaque plateforme accepte aussi reste:['action 1 — qui','action 2 — qui'] (liste de ce qui reste à faire ; vide = 100 % fait).
