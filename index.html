@@ -914,7 +914,7 @@ const MODULES = {
       ["arrivees_jours","Jours d'arrivée autorisés",{multi:1,p:1,allToggle:1,def:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"],opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
       ["departs_jours","Jours de départ autorisés",{multi:1,p:1,allToggle:1,def:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"],opts:["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]}],
       ["__s8","Conditions & règlement",{section:1}],
-      ["reglement_interieur","Règlement intérieur 🌐",{long:1,p:1}],
+      ["reglement_interieur","Règlement intérieur 🌐",{long:1,p:1,note:"Texte commun à tous les biens : laissé vide, il est repris automatiquement du règlement commun à l'enregistrement."}],
       ["conditions_generales","Conditions générales 🌐",{long:1,p:1}],
       ["texte_annulation","Politique d'annulation — texte affiché 🌐",{long:1,p:1}],
       ["enfants_acceptes","Enfants acceptés 🏷 Booking",{opts:["oui","non"],def:"oui",p:1}],
@@ -3910,6 +3910,13 @@ async function openForm(k,row,opts){
       }
       if(!ckChg.checked){toast("Coche la case de confirmation pour changer d'annonce");return;}
       chgAnnonce=true;
+    }
+    /* Textes communs à tous les biens (règlement intérieur, conditions générales) : repris automatiquement quand le champ est vide.
+       Source : réglage « textes_communs » (initialisé depuis le premier bien). */
+    if(m.table==='bien'&&d.parametres&&typeof d.parametres==='object'){
+      try{ const tc=await reglGet('textes_communs');
+        ['reglement_interieur','conditions_generales'].forEach(k=>{ if(tc&&tc[k]&&!String(d.parametres[k]||'').trim()) d.parametres[k]=tc[k]; });
+      }catch(e){}
     }
     $("#fSave").disabled=true;
     let res;
