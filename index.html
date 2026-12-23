@@ -2635,14 +2635,16 @@ async function renderDupliquerAnnonce(){
   $("#topAdd").hidden=true;
   const biens=await loadOpts("bien");const sel=state.dupBienId||"";
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Dupliquer une annonce</h3></div>
-    <div style="padding:16px"><p class="muted" style="margin-bottom:12px">Crée une copie (statut brouillon) avec tous les paramètres sauf les photos et les réservations.</p>
+    <div style="padding:16px"><p class="muted" style="margin-bottom:12px">Crée une copie (statut brouillon) avec tous les paramètres sauf les photos et les réservations. La copie n'est reliée ni à Beds24, ni aux plateformes, ni au site : pense à corriger le nom, l'adresse, le GPS, les codes d'accès et le wifi avant de la diffuser.</p>
       <div class="field"><label>Annonce à dupliquer</label><select id="dupSel"><option value="">— Choisir —</option>${biens.map(b=>`<option value="${b.id}" ${b.id===sel?'selected':''}>${esc(b.nom)}</option>`).join('')}</select></div>
       <button class="btn g" id="dupGo" style="margin-top:10px">📋 Dupliquer</button> <span id="dupOk" class="ok"></span></div></div>`;
   document.getElementById('dupGo').onclick=async()=>{
     const bid=document.getElementById('dupSel').value;if(!bid){toast("Choisis une annonce");return;}state.dupBienId=bid;
     const b=biens.find(x=>x.id===bid);if(!b){toast("Introuvable");return;}
     document.getElementById('dupGo').disabled=true;
-    const dup={...b};delete dup.id;delete dup.cree_le;delete dup.maj_le;delete dup.source_id;delete dup.donnees_source;dup.nom=(b.nom||'')+' (copie)';dup.statut='brouillon';
+    const dup={...b};delete dup.id;delete dup.cree_le;delete dup.maj_le;delete dup.source_id;delete dup.donnees_source;delete dup.ical_token;dup.nom=String(b.nom||'').trim()+' (copie)';dup.statut='brouillon';
+    /* La copie ne doit JAMAIS garder les liens du bien d'origine (Beds24, plateformes, site) : sinon le bouton 1 écraserait l'annonce d'origine. */
+    {const P2={...(b.parametres||{})};['beds24_prop_id','beds24_room_id','beds24_verif','ota_etat','site_wp'].forEach(k=>delete P2[k]);dup.parametres=P2;}
     const {data:nd,error}=await sb.from("bien").insert(dup).select().single();
     document.getElementById('dupGo').disabled=false;
     if(error){toast("Erreur: "+error.message);return;}invalidate('bien');
@@ -3348,7 +3350,7 @@ function paintList(k){
       ${(m.table==='message'&&(r.canal==='email'||r.canal==='whatsapp'))?`<button class="btn g sm" data-send="${r.id}">${r.canal==='whatsapp'?'📱 Envoyer':'Envoyer'}</button>`:''}
       ${m.table==='reservation'?`${(r.statut==='demande'||r.statut==='en_attente')?`<button class="btn g sm resa-accept" data-accept="${r.id}" title="Valider la réservation">✅ Accepter</button><button class="btn d sm resa-refuse" data-refuse="${r.id}" title="Refuser la demande">❌ Refuser</button>`:`${r.statut==='confirmee'?`<span class="pill green" style="font-size:11px">✅ Confirmée</span>`:''}`}<button class="btn o sm" data-voir="${r.id}" title="Fiche complète">👁</button><button class="btn o sm" data-contrat="${r.id}" title="Contrat PDF">📄</button>`:''}
       ${m.table==='voyageur'?`<button class="btn o sm" data-voirvoy="${r.id}" title="Fiche voyageur">👁</button>`:''}
-      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">1 · 🌐 Beds24${(r.parametres&&r.parametres.beds24_verif)?(r.parametres.beds24_verif.ok?' 🟢':' 🔴'):''}</button><button class="btn sm" data-otafin="${r.id}" title="Lance Claude (skill diffuser-bien-ota-dpm) : fait tout ce que le bouton 1 n'a pas pu pousser — photos, réglages manuels, branchement et contenu Airbnb / Booking / VRBO, contrôles et coches (actif quand Beds24 est au vert)" style="background:${(r.parametres&&r.parametres.beds24_verif&&r.parametres.beds24_verif.ok)?'#C9A227':'#d9d9d9'};color:#14352A;border-color:transparent">2 · 🚀 Plateformes</button><button class="btn sm" data-site="${r.id}" title="Publier / mettre à jour la page du bien sur le site DPM Conciergerie" style="background:#14352A;color:#fff;border-color:#14352A">3 · 🏠 Site</button>${otaCochesHtml(r)}`:''}
+      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn o sm" data-dupbien="${r.id}" title="Dupliquer ce bien (copie en brouillon, sans photos, non reliée à Beds24 ni aux plateformes)">📋</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">1 · 🌐 Beds24${(r.parametres&&r.parametres.beds24_verif)?(r.parametres.beds24_verif.ok?' 🟢':' 🔴'):''}</button><button class="btn sm" data-otafin="${r.id}" title="Lance Claude (skill diffuser-bien-ota-dpm) : fait tout ce que le bouton 1 n'a pas pu pousser — photos, réglages manuels, branchement et contenu Airbnb / Booking / VRBO, contrôles et coches (actif quand Beds24 est au vert)" style="background:${(r.parametres&&r.parametres.beds24_verif&&r.parametres.beds24_verif.ok)?'#C9A227':'#d9d9d9'};color:#14352A;border-color:transparent">2 · 🚀 Plateformes</button><button class="btn sm" data-site="${r.id}" title="Publier / mettre à jour la page du bien sur le site DPM Conciergerie" style="background:#14352A;color:#fff;border-color:#14352A">3 · 🏠 Site</button>${otaCochesHtml(r)}`:''}
       ${m.table==='partenaire'?`<button class="btn o sm" data-voirpart="${r.id}" title="Fiche partenaire">👁</button>`:''}
       ${m.table==='proprietaire'?`<button class="btn o sm" data-voirprop="${r.id}" title="Fiche propriétaire">👁</button>`:''}
       ${(m.table==='intervenant'&&(r.type==='menage'||r.type==='chef_service'))?`<button class="btn o sm" data-menbiens="${r.id}" title="Biens attribués à cette personne">🏠 Biens</button>`:''}
@@ -3407,6 +3409,7 @@ function paintList(k){
   document.querySelectorAll("[data-voir]").forEach(b=>b.onclick=()=>ficheReservation(b.dataset.voir));
   document.querySelectorAll("[data-voirvoy]").forEach(b=>b.onclick=()=>ficheVoyageur(b.dataset.voirvoy));
   document.querySelectorAll("[data-voirbien]").forEach(b=>b.onclick=()=>ficheBien(b.dataset.voirbien));
+  document.querySelectorAll("[data-dupbien]").forEach(b=>b.onclick=()=>{state.dupBienId=b.dataset.dupbien;renderDupliquerAnnonce();});
   document.querySelectorAll("[data-b24maj]").forEach(b=>b.onclick=()=>onBeds24Maj(b.dataset.b24maj));
   document.querySelectorAll("[data-otafin]").forEach(b=>b.onclick=()=>onPlateformes(b.dataset.otafin));
   document.querySelectorAll("[data-site]").forEach(b=>b.onclick=()=>onPublierSite(b.dataset.site,b));
