@@ -1186,6 +1186,14 @@ const MODULES = {
     fields:[["nom","Nom",{req:1}],["email","E-mail",{}],["tel","Téléphone",{}],["adresse","Adresse",{}],["ville","Ville",{}],["ice","ICE / identifiant fiscal",{}],
       ["commission_pct","Commission DPM (%)",{type:"number"}],["mode_paiement","Mode de paiement (virement, chèque…)",{}],["rib","Coordonnées bancaires (RIB / IBAN)",{long:1}],
       ["reglement","Règlement — précisions pour ses reversements",{long:1}],["interlocuteurs","Interlocuteurs",{interloc:1}],
+      ["_kyp","Vérification Booking (KYP) — à saisir une seule fois par propriétaire, réutilisé pour tous ses biens. L'adresse et la ville ci-dessus sont reprises.",{section:1}],
+      ["kyp.type","Qui possède l'établissement ?",{kyp:1,opts:[["individual","Particulier qui gère son activité"],["business","Entité commerciale (société)"]]}],
+      ["kyp.denomination","Dénomination légale exacte de la société (ou nom complet du particulier)",{kyp:1}],
+      ["kyp.nom_commercial","Nom commercial utilisé pour l'hébergement (si différent)",{}],
+      ["kyp.numero","Numéro dans la rue (facultatif)",{}],
+      ["kyp.code_postal","Code postal",{kyp:1}],
+      ["kyp.pays","Pays",{kyp:1,def:"Maroc"}],
+      ["kyp.decisionnaires","Décisionnaires possédant au moins 25 % — un par ligne : Prénom NOM, date de naissance AAAA-MM-JJ",{kyp:1,long:1}],
       ["notes","Notes (internes, non montrées au propriétaire)",{long:1}]]},
   canaux:{title:"Canaux connectés",add:"Connecter un canal",table:"canal_connexion",
     cols:[["bien_id","Bien",v=>refName("bien",v)],["canal","Canal",v=>pill(v)],["statut_sync","Sync"],["actif","Actif",v=>v?pill("actif"):pill("inactif")]],
@@ -4808,7 +4816,7 @@ function marquerChampsVides(m){
     if(key==='beds24_prop_id'||key==='beds24_room_id'||key==='__textesBtn')return;
     const el=document.getElementById('f_'+key);
     if(!el||el.type==='checkbox'||el.type==='radio'||el.type==='file')return;
-    const req=!!o.req || (m.table==='bien' && typeof OTA_REQ!=='undefined' && OTA_REQ.has(key));
+    const req=!!o.req || !!o.kyp || (m.table==='bien' && typeof OTA_REQ!=='undefined' && OTA_REQ.has(key));
     const appliquer=()=>{
       const vide=(el.value==null||String(el.value).trim()==='');
       el.style.background = vide ? (req?ROSE:JAUNE) : BLANC;
@@ -10163,6 +10171,11 @@ async function renderParamCompte(){
         ${f('cpAdr','Adresse',v.adresse)}
         <div class="row3">${f('cpVille','Ville',v.ville||'Marrakech')}${f('cpCP','Code postal',v.cp)}${f('cpPays','Pays',v.pays||'Maroc')}</div>
         <div class="row2">${f('cpWeb','Site web',v.web)}${f('cpFact',"E-mail de facturation",v.email_facture)}</div>
+        <div class="fsec" style="margin-top:14px">Vérification Booking (KYP) — société de gestion</div>
+        <div class="phnote" style="margin-bottom:8px">Saisi une seule fois : repris pour le questionnaire « Connaître son partenaire » de chaque bien diffusé sur Booking. L'adresse, la ville, le code postal et le pays ci-dessus sont repris aussi.</div>
+        <div class="row2">${f('cpKypDen','Dénomination légale exacte de la société',v.kyp_denomination)}${f('cpKypAlt','Nom alternatif utilisé pour gérer les hébergements',v.kyp_nom_alt||'DPM Conciergerie')}</div>
+        <div class="row2">${f('cpKypNum','Numéro dans la rue (facultatif)',v.kyp_numero)}<div class="field"><label>Qui gère les établissements ?</label><select id="cpKypGes">${[['property_manager_company','Société de gestion'],['property_manager',"Gérant d'établissement"],['owner','Propriétaire']].map(o=>'<option value="'+o[0]+'" '+((v.kyp_gestion||'property_manager_company')===o[0]?'selected':'')+'>'+o[1]+'</option>').join('')}</select></div></div>
+        <div class="field"><label>Décisionnaires possédant au moins 25 % — un par ligne : Prénom NOM, date de naissance AAAA-MM-JJ</label><textarea id="cpKypDec" rows="3">${esc(v.kyp_decisionnaires||'')}</textarea></div>
         <div class="field"><label>Logo du profil (URL)</label><input id="cpLogo" value="${esc(v.logo_profil||'')}"></div>
         <div class="field"><label>Logo de l'entreprise (URL)</label><input id="cpLogoE" value="${esc(v.logo_entreprise||'')}"></div>
         <div style="display:flex;gap:16px;margin:10px 0">${v.logo_profil?'<img src="'+esc(v.logo_profil)+'" style="height:48px;border-radius:8px">':''}${v.logo_entreprise?'<img src="'+esc(v.logo_entreprise)+'" style="height:48px;border-radius:8px">':''}</div>
@@ -10180,7 +10193,9 @@ async function renderParamCompte(){
       <div style="padding:16px">
         <button class="btn d" onclick="toast('Désactivation du compte : contacter le support.')">Désactiver le compte</button>
       </div></div>`;
-  document.querySelector("#cpSave").onclick=async()=>{const valeur={societe:$("#cpSoc").value,email:$("#cpEmail").value,tel:$("#cpTel").value,tel_urgence:$("#cpTelU").value,adresse:$("#cpAdr").value,ville:$("#cpVille").value,cp:$("#cpCP").value,pays:$("#cpPays").value,web:$("#cpWeb").value,email_facture:$("#cpFact").value,logo_profil:$("#cpLogo").value,logo_entreprise:$("#cpLogoE").value};const e=await reglSet("compte",valeur);if(e){$("#cpOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}$("#cpOk").textContent="Enregistré ✓";toast("Compte enregistré");};
+  document.querySelector("#cpSave").onclick=async()=>{const valeur={societe:$("#cpSoc").value,email:$("#cpEmail").value,tel:$("#cpTel").value,tel_urgence:$("#cpTelU").value,adresse:$("#cpAdr").value,ville:$("#cpVille").value,cp:$("#cpCP").value,pays:$("#cpPays").value,web:$("#cpWeb").value,email_facture:$("#cpFact").value,logo_profil:$("#cpLogo").value,logo_entreprise:$("#cpLogoE").value,kyp_denomination:$("#cpKypDen").value,kyp_nom_alt:$("#cpKypAlt").value,kyp_numero:$("#cpKypNum").value,kyp_gestion:$("#cpKypGes").value,kyp_decisionnaires:$("#cpKypDec").value};const e=await reglSet("compte",valeur);if(e){$("#cpOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}$("#cpOk").textContent="Enregistré ✓";toast("Compte enregistré");};
+  /* Champs KYP indispensables : rosé tant qu'ils sont vides */
+  ['cpKypDen','cpKypDec','cpAdr','cpCP'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const ap=()=>{el.style.background=String(el.value||'').trim()===''?'#FBE3E0':'';};ap();el.addEventListener('input',ap);});
   /* Changement de mot de passe */
   const chgPwd=document.getElementById('cpChgPwd');
   if(chgPwd) chgPwd.onclick=()=>{
