@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DPM Hostaway Widgets
  * Description: Affiche la fiche (photos, caractéristiques, description), le calendrier et les upsells de My Hostaway sur les biens DPM Conciergerie, et fournit une route pour publier un bien depuis My Hostaway (bouton « 3 · Site ») en remplissant automatiquement tous les champs natifs de la fiche (type, ville, capacité, tarif, description, photo à la une, galerie).
- * Version: 1.7
+ * Version: 1.8
  * Author: DPM Consulting Group
  */
 
@@ -75,6 +75,21 @@ add_action('rest_api_init', function() {
         'methods'             => 'POST',
         'permission_callback' => function() { return current_user_can('edit_posts'); },
         'callback'            => 'dpm_rest_publier_bien',
+    ));
+    register_rest_route('dpm/v1', '/debug-meta', array(
+        'methods'             => 'GET',
+        'permission_callback' => function() { return current_user_can('edit_posts'); },
+        'callback'            => function($req){
+            global $wpdb;
+            $pid = intval($req->get_param('post'));
+            $keys = array('dpm_eq_exterieur','dpm_eq_confort','dpm_eq_cuisine','dpm_eq_famille','dpm_eq_securite','dpm_serv_inclus','dpm_serv_option');
+            $out = array();
+            foreach ($keys as $k) {
+                $rows = $wpdb->get_col($wpdb->prepare("SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id=%d AND meta_key=%s", $pid, $k));
+                $out[$k] = array('nb_rows'=>count($rows), 'raw'=>$rows, 'get_true'=>get_post_meta($pid,$k,true));
+            }
+            return $out;
+        },
     ));
 });
 
