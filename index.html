@@ -3993,7 +3993,7 @@ async function openForm(k,row,opts){
           const {data:anc}=await sb.from('bien').select('parametres').order('cree_le',{ascending:true});
           ['reglement_interieur','conditions_generales'].forEach(k=>{ if(!tc[k]){ const src=(anc||[]).find(x=>x.parametres&&String(x.parametres[k]||'').trim()); if(src) tc[k]=src.parametres[k]; } });
         }
-        ['reglement_interieur','conditions_generales'].forEach(k=>{ if(tc[k]&&!String(d.parametres[k]||'').trim()) d.parametres[k]=tc[k]; });
+        ['reglement_interieur','conditions_generales'].forEach(k=>{ if(tc[k]&&!String(d.parametres[k]||'').trim()){ let _t=String(tc[k]); if(d.nom) _t=_t.split('[Nom du logement]').join(String(d.nom).trim()); d.parametres[k]=_t; } });
       }catch(e){}
     }
     $("#fSave").disabled=true;
