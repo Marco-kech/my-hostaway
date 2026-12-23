@@ -2142,6 +2142,8 @@ function lireCsvDepenses(texte,type){
 function goRub(rk,sk){
   const rub=RUBRIQUES.find(r=>r.k===rk)||RUBRIQUES[0];
   state.rub=rub.k;
+  /* Largeur normale par défaut ; la liste des biens l'élargit à tout l'écran (voir plus bas). */
+  try{ document.getElementById('content').style.maxWidth=''; }catch(_){}
   /* En quittant une vue, stopper le rafraîchissement auto de l'inbox */
   if(state.inboxTimer){clearInterval(state.inboxTimer);state.inboxTimer=null;}
   state.inboxActive=false;
@@ -3366,6 +3368,8 @@ function paintList(k){
       <button class="btn d sm" data-del="${r.id}">×</button></div></td></tr>${m.table==='bien'?otaResteHtml(r,m.cols.length+1):''}`;
   }).join("");
   const showing=total?`${start+1}–${Math.min(start+size,total)} sur ${total}`:'0';
+  /* Liste des biens : toute la largeur de l'écran, pour voir boutons et coches sans défiler vers la droite. */
+  try{ document.getElementById('content').style.maxWidth=(m.table==='bien')?'none':''; }catch(_){}
   $("#content").innerHTML=`<div class="panel">
     <div class="phead"><h3>${m.title}</h3><span class="sp"></span><span class="muted">${showing}${(q||extra)?' (filtré, '+all.length+' au total)':''}</span></div>
     ${k==='comptes_ota'?`<p class="muted" style="font-size:12px;padding:2px 14px 0;margin:0">Enregistrez ici chaque compte OTA : le vôtre (DPM), celui d'un hôtel, ou d'un propriétaire. Reliez ensuite chaque bien à son compte dans <b>Gestionnaire de canaux → Biens ↔ Comptes OTA</b>. La connexion technique à la plateforme se fait dans le dashboard Beds24.</p>`:''}
@@ -4299,7 +4303,7 @@ function otaResteHtml(r,colspan){
       +'<span style="display:inline-block;background:'+coul+';color:#fff;font-weight:700;font-size:11px;border-radius:4px;padding:1px 7px;margin-right:6px">'+nom+'</span>'
       +'<button class="btn o sm" data-otarelire="'+esc(r.id)+'" data-k="'+k+'" title="Demander à Claude de relire '+nom+' maintenant et de mettre à jour cette liste" style="float:right;font-size:11px;padding:1px 8px;margin-left:6px">🔄 Relecture</button>'+txt+maj+'</div>';
   }).join('');
-  return '<tr class="ota-reste"><td colspan="'+colspan+'" style="padding:4px 12px 12px;border-top:none;background:#fcfbf7"><div style="display:flex;flex-wrap:wrap;gap:8px;max-width:940px;position:sticky;left:12px">'+blocs+'</div></td></tr>';
+  return '<tr class="ota-reste"><td colspan="'+colspan+'" style="padding:4px 12px 12px;border-top:none;background:#fcfbf7"><div style="display:flex;flex-wrap:wrap;gap:8px">'+blocs+'</div></td></tr>';
 }
 /* Appelée par le skill (console de la page My Hostaway) pour poser les coches après vérification :
    chaque plateforme accepte aussi reste:['action 1 — qui','action 2 — qui'] (liste de ce qui reste à faire ; vide = 100 % fait).
