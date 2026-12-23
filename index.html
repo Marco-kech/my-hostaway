@@ -3355,7 +3355,7 @@ function paintList(k){
       ${m.table==='proprietaire'?`<button class="btn o sm" data-voirprop="${r.id}" title="Fiche propriétaire">👁</button>`:''}
       ${(m.table==='intervenant'&&(r.type==='menage'||r.type==='chef_service'))?`<button class="btn o sm" data-menbiens="${r.id}" title="Biens attribués à cette personne">🏠 Biens</button>`:''}
       <button class="btn o sm" data-ed="${r.id}">✏️</button>
-      <button class="btn d sm" data-del="${r.id}">×</button></div></td></tr>`;
+      <button class="btn d sm" data-del="${r.id}">×</button></div></td></tr>${m.table==='bien'?otaResteHtml(r,m.cols.length+1):''}`;
   }).join("");
   const showing=total?`${start+1}–${Math.min(start+size,total)} sur ${total}`:'0';
   $("#content").innerHTML=`<div class="panel">
@@ -4247,13 +4247,33 @@ function otaCochesHtml(r){
     const lib=st==='ok'?'fait et vérifié':(st==='a_ouvrir'?'à ouvrir':(st==='echec'?'échec':'pas encore fait'));
     return `<span title="${esc(nom+' : '+lib+((e&&e.detail)?' — '+e.detail:''))}" style="font-size:9px;font-weight:700;color:#fff;background:${col};border-radius:8px;padding:1px 5px;line-height:14px">${ab}${st==='ok'?' ✓':''}</span>`;}).join('')+'</span>';
 }
+/* Bandeau « reste à faire par plateforme », affiché sous chaque bien dans Annonces › Liste.
+   Vert = 100 % fait et vérifié ; orange = en ligne ou en cours mais il reste des actions (liste) ; rouge = échec ; gris = pas encore fait. */
+const OTA_BANDEAU=[['airbnb','Airbnb','#FF5A5F'],['booking','Booking.com','#003580'],['vrbo','VRBO','#1E3A8A']];
+function otaResteHtml(r,colspan){
+  const P=(r&&r.parametres)||{}; const E=P.ota_etat||{};
+  const blocs=OTA_BANDEAU.map(([k,nom,coul])=>{
+    const e=E[k]||null; const st=e&&e.etat; let reste=(e&&Array.isArray(e.reste))?e.reste.filter(Boolean):[];
+    if(st&&st!=='ok'&&!reste.length&&e.detail) reste=[e.detail];
+    let fond,bord,txt;
+    if(!st){ fond='#f3f4f6';bord='#d1d5db';txt='<span style="color:#6b7280">pas encore fait</span>'; }
+    else if(st==='ok'&&!reste.length){ fond='#eaf6ea';bord='#2a7d2a';txt='<b style="color:#2a7d2a">✓ 100 % fait et vérifié</b>'; }
+    else { const rouge=st==='echec'; fond=rouge?'#fdecea':'#fff5e6';bord=rouge?'#c0392b':'#e67e22';
+      const tete=rouge?'échec — reste à faire':(st==='ok'?'en ligne — reste à faire':'pas encore en ligne — reste à faire');
+      txt='<b style="color:'+bord+'">'+tete+' ('+reste.length+')</b><ul style="margin:3px 0 0 16px;padding:0">'+reste.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>'; }
+    return '<div style="flex:1 1 240px;min-width:220px;background:'+fond+';border-left:4px solid '+bord+';border-radius:6px;padding:6px 10px;font-size:12px;line-height:1.45;white-space:normal">'
+      +'<span style="display:inline-block;background:'+coul+';color:#fff;font-weight:700;font-size:11px;border-radius:4px;padding:1px 7px;margin-right:6px">'+nom+'</span>'+txt+'</div>';
+  }).join('');
+  return '<tr class="ota-reste"><td colspan="'+colspan+'" style="padding:4px 12px 12px;border-top:none;background:#fcfbf7"><div style="display:flex;flex-wrap:wrap;gap:8px">'+blocs+'</div></td></tr>';
+}
 /* Appelée par le skill (console de la page My Hostaway) pour poser les coches après vérification :
+   chaque plateforme accepte aussi reste:['action 1 — qui','action 2 — qui'] (liste de ce qui reste à faire ; vide = 100 % fait).
    dpmPoserCoches('<id du bien>', {booking:{etat:'ok',detail:'…'}, airbnb:{etat:'a_ouvrir',detail:'…'}, vrbo:{etat:'echec',detail:'…'}}) */
 window.dpmPoserCoches=async function(bienId,obj){
   const {data:b,error}=await sb.from('bien').select('parametres').eq('id',bienId).single();
   if(error||!b) return {ok:false,error:(error&&error.message)||'bien introuvable'};
   const P={...(b.parametres||{})}; const E={...(P.ota_etat||{})}; const le=new Date().toISOString();
-  ['booking','airbnb','vrbo','site'].forEach(k=>{ const v=obj&&obj[k]; if(!v)return; const etat=['ok','a_ouvrir','echec'].indexOf(v.etat)>=0?v.etat:'echec'; E[k]={etat,detail:String(v.detail||'').slice(0,300),le}; });
+  ['booking','airbnb','vrbo','site'].forEach(k=>{ const v=obj&&obj[k]; if(!v)return; const etat=['ok','a_ouvrir','echec'].indexOf(v.etat)>=0?v.etat:'echec'; const reste=Array.isArray(v.reste)?v.reste.map(x=>String(x||'').trim().slice(0,180)).filter(Boolean).slice(0,10):[]; E[k]={etat,detail:String(v.detail||'').slice(0,300),reste,le}; });
   P.ota_etat=E;
   const up=await sb.from('bien').update({parametres:P}).eq('id',bienId);
   if(up.error) return {ok:false,error:up.error.message};
