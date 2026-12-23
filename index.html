@@ -3409,6 +3409,7 @@ function paintList(k){
   document.querySelectorAll("[data-voir]").forEach(b=>b.onclick=()=>ficheReservation(b.dataset.voir));
   document.querySelectorAll("[data-voirvoy]").forEach(b=>b.onclick=()=>ficheVoyageur(b.dataset.voirvoy));
   document.querySelectorAll("[data-voirbien]").forEach(b=>b.onclick=()=>ficheBien(b.dataset.voirbien));
+  document.querySelectorAll("[data-otafait]").forEach(c=>c.onchange=()=>onOtaFait(c));
   document.querySelectorAll("[data-dupbien]").forEach(b=>b.onclick=()=>{state.dupBienId=b.dataset.dupbien;renderDupliquerAnnonce();});
   document.querySelectorAll("[data-b24maj]").forEach(b=>b.onclick=()=>onBeds24Maj(b.dataset.b24maj));
   document.querySelectorAll("[data-otafin]").forEach(b=>b.onclick=()=>onPlateformes(b.dataset.otafin));
@@ -4250,19 +4251,43 @@ function otaCochesHtml(r){
 /* Bandeau « reste à faire par plateforme », affiché sous chaque bien dans Annonces › Liste.
    Vert = 100 % fait et vérifié ; orange = en ligne ou en cours mais il reste des actions (liste) ; rouge = échec ; gris = pas encore fait. */
 const OTA_BANDEAU=[['airbnb','Airbnb','#FF5A5F'],['booking','Booking.com','#003580'],['vrbo','VRBO','#1E3A8A']];
+/* Page par défaut où faire une action restante, par plateforme (l'extranet Booking n'accepte pas les liens profonds : on entre par l'accueil). */
+const OTA_LIENS={airbnb:'https://www.airbnb.fr/hosting/listings',booking:'https://admin.booking.com/',vrbo:'https://www.abritel.fr/p/onboard'};
+/* Marc coche une action faite : simple déclaration (barrée, datée). Claude la confirme et vide la liste au prochain passage du bouton 2. */
+async function onOtaFait(cb){
+  const bienId=cb.dataset.otafait,k=cb.dataset.k,t=cb.dataset.t;
+  const {data:b}=await sb.from('bien').select('parametres').eq('id',bienId).single(); if(!b){cb.checked=!cb.checked;return;}
+  const P={...(b.parametres||{})}; const E={...(P.ota_etat||{})}; const e={...(E[k]||{})}; const faits={...(e.faits||{})};
+  if(cb.checked) faits[t]=new Date().toISOString(); else delete faits[t];
+  e.faits=faits; E[k]=e; P.ota_etat=E;
+  const up=await sb.from('bien').update({parametres:P}).eq('id',bienId);
+  if(up.error){toast('Erreur : '+up.error.message);cb.checked=!cb.checked;return;}
+  invalidate('bien'); try{ goRub(state.rub,state.sub); }catch(_){}
+}
 function otaResteHtml(r,colspan){
   const P=(r&&r.parametres)||{}; const E=P.ota_etat||{};
   const blocs=OTA_BANDEAU.map(([k,nom,coul])=>{
     const e=E[k]||null; const st=e&&e.etat; let reste=(e&&Array.isArray(e.reste))?e.reste.filter(Boolean):[];
     if(st&&st!=='ok'&&!reste.length&&e.detail) reste=[e.detail];
+    reste=reste.filter(x=>x&&(typeof x==='string'||x.t));
+    const items=reste.map(x=>(x&&typeof x==='object')?{t:String(x.t||''),url:String(x.url||'')}:{t:String(x),url:''});
+    const faits=(e&&e.faits&&typeof e.faits==='object')?e.faits:{};
+    const nbFaits=items.filter(it=>faits[it.t]).length;
     let fond,bord,txt;
     if(!st){ fond='#f3f4f6';bord='#d1d5db';txt='<span style="color:#6b7280">pas encore fait</span>'; }
-    else if(st==='ok'&&!reste.length){ fond='#eaf6ea';bord='#2a7d2a';txt='<b style="color:#2a7d2a">✓ 100 % fait et vérifié</b>'; }
-    else { const rouge=st==='echec'; fond=rouge?'#fdecea':'#fff5e6';bord=rouge?'#c0392b':'#e67e22';
-      const tete=rouge?'échec — reste à faire':(st==='ok'?'en ligne — reste à faire':'pas encore en ligne — reste à faire');
-      txt='<b style="color:'+bord+'">'+tete+' ('+reste.length+')</b><ul style="margin:3px 0 0 16px;padding:0">'+reste.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>'; }
+    else if(st==='ok'&&!items.length){ fond='#eaf6ea';bord='#2a7d2a';txt='<b style="color:#2a7d2a">✓ 100 % fait et vérifié</b>'; }
+    else { const rouge=st==='echec'; const toutCoche=items.length&&nbFaits===items.length;
+      fond=toutCoche?'#eaf1fb':(rouge?'#fdecea':'#fff5e6');bord=toutCoche?'#2f6fbf':(rouge?'#c0392b':'#e67e22');
+      const tete=toutCoche?'tout coché par toi — à confirmer (bouton 2)':((rouge?'échec — reste à faire':(st==='ok'?'en ligne — reste à faire':'pas encore en ligne — reste à faire'))+' ('+(items.length-nbFaits)+')');
+      txt='<b style="color:'+bord+'">'+tete+'</b><div style="margin-top:3px">'+items.map(it=>{
+        const f=faits[it.t]; const pourClaude=/—\s*Claude/i.test(it.t);
+        const url=it.url||(pourClaude?'':(OTA_LIENS[k]||''));
+        const lien=url?' <a href="'+esc(url)+'" target="_blank" rel="noopener" title="Ouvrir la page où faire cette action" style="white-space:nowrap;font-weight:600">ouvrir ↗</a>':(pourClaude?' <span class="muted" style="white-space:nowrap">(bouton 2)</span>':'');
+        return '<label style="display:flex;gap:6px;align-items:flex-start;margin:2px 0;cursor:pointer"><input type="checkbox" data-otafait="'+esc(r.id)+'" data-k="'+k+'" data-t="'+esc(it.t)+'" '+(f?'checked':'')+' style="width:auto;margin-top:2px" title="Coche quand tu l\'as fait">'
+          +'<span style="'+(f?'text-decoration:line-through;color:#6b7280':'')+'">'+esc(it.t)+(f?' <i>(coché le '+esc(String(f).slice(8,10)+'/'+String(f).slice(5,7))+')</i>':'')+lien+'</span></label>'; }).join('')+'</div>'; }
+    const maj=(e&&e.le)?'<div class="muted" style="font-size:10.5px;margin-top:3px">relu par Claude le '+esc(String(e.le).slice(8,10)+'/'+String(e.le).slice(5,7)+' à '+new Date(e.le).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))+'</div>':'';
     return '<div style="flex:1 1 240px;min-width:220px;background:'+fond+';border-left:4px solid '+bord+';border-radius:6px;padding:6px 10px;font-size:12px;line-height:1.45;white-space:normal">'
-      +'<span style="display:inline-block;background:'+coul+';color:#fff;font-weight:700;font-size:11px;border-radius:4px;padding:1px 7px;margin-right:6px">'+nom+'</span>'+txt+'</div>';
+      +'<span style="display:inline-block;background:'+coul+';color:#fff;font-weight:700;font-size:11px;border-radius:4px;padding:1px 7px;margin-right:6px">'+nom+'</span>'+txt+maj+'</div>';
   }).join('');
   return '<tr class="ota-reste"><td colspan="'+colspan+'" style="padding:4px 12px 12px;border-top:none;background:#fcfbf7"><div style="display:flex;flex-wrap:wrap;gap:8px;max-width:940px;position:sticky;left:12px">'+blocs+'</div></td></tr>';
 }
@@ -4273,7 +4298,7 @@ window.dpmPoserCoches=async function(bienId,obj){
   const {data:b,error}=await sb.from('bien').select('parametres').eq('id',bienId).single();
   if(error||!b) return {ok:false,error:(error&&error.message)||'bien introuvable'};
   const P={...(b.parametres||{})}; const E={...(P.ota_etat||{})}; const le=new Date().toISOString();
-  ['booking','airbnb','vrbo','site'].forEach(k=>{ const v=obj&&obj[k]; if(!v)return; const etat=['ok','a_ouvrir','echec'].indexOf(v.etat)>=0?v.etat:'echec'; const reste=Array.isArray(v.reste)?v.reste.map(x=>String(x||'').trim().slice(0,180)).filter(Boolean).slice(0,10):[]; E[k]={etat,detail:String(v.detail||'').slice(0,300),reste,le}; });
+  ['booking','airbnb','vrbo','site'].forEach(k=>{ const v=obj&&obj[k]; if(!v)return; const etat=['ok','a_ouvrir','echec'].indexOf(v.etat)>=0?v.etat:'echec'; const reste=Array.isArray(v.reste)?v.reste.map(x=>{ if(x&&typeof x==='object'){const t=String(x.t||x.texte||'').trim().slice(0,180); const url=/^https:\/\//.test(String(x.url||''))?String(x.url).slice(0,300):''; return t?(url?{t,url}:t):null;} return String(x||'').trim().slice(0,180)||null; }).filter(Boolean).slice(0,10):[]; E[k]={etat,detail:String(v.detail||'').slice(0,300),reste,le}; });
   P.ota_etat=E;
   const up=await sb.from('bien').update({parametres:P}).eq('id',bienId);
   if(up.error) return {ok:false,error:up.error.message};
