@@ -3348,7 +3348,7 @@ function paintList(k){
       ${(m.table==='message'&&(r.canal==='email'||r.canal==='whatsapp'))?`<button class="btn g sm" data-send="${r.id}">${r.canal==='whatsapp'?'📱 Envoyer':'Envoyer'}</button>`:''}
       ${m.table==='reservation'?`${(r.statut==='demande'||r.statut==='en_attente')?`<button class="btn g sm resa-accept" data-accept="${r.id}" title="Valider la réservation">✅ Accepter</button><button class="btn d sm resa-refuse" data-refuse="${r.id}" title="Refuser la demande">❌ Refuser</button>`:`${r.statut==='confirmee'?`<span class="pill green" style="font-size:11px">✅ Confirmée</span>`:''}`}<button class="btn o sm" data-voir="${r.id}" title="Fiche complète">👁</button><button class="btn o sm" data-contrat="${r.id}" title="Contrat PDF">📄</button>`:''}
       ${m.table==='voyageur'?`<button class="btn o sm" data-voirvoy="${r.id}" title="Fiche voyageur">👁</button>`:''}
-      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">1 · 🌐 Beds24${(r.parametres&&r.parametres.beds24_verif)?(r.parametres.beds24_verif.ok?' 🟢':' 🔴'):''}</button><button class="btn sm" data-otafin="${r.id}" title="Finaliser les plateformes : photos, réglages manuels, envoi du contenu (actif quand Beds24 est au vert)" style="background:${(r.parametres&&r.parametres.beds24_verif&&r.parametres.beds24_verif.ok)?'#C9A227':'#d9d9d9'};color:#14352A;border-color:transparent">2 · 🚀 Plateformes</button><button class="btn sm" data-site="${r.id}" title="Publier / mettre à jour la page du bien sur le site DPM Conciergerie" style="background:#14352A;color:#fff;border-color:#14352A">3 · 🏠 Site</button>${otaCochesHtml(r)}`:''}
+      ${m.table==='bien'?`<button class="btn o sm" data-voirbien="${r.id}" title="Fiche bien">👁</button><button class="btn sm" data-otatout="${r.id}" title="Tout faire d'un coup avec Claude : textes, Beds24, photos, Airbnb, Booking, VRBO, vérifications et coches (skill diffuser-bien-ota-dpm). Les boutons 1, 2, 3 servent ensuite aux mises à jour partielles." style="background:#C9A227;color:#14352A;border-color:#C9A227;font-weight:700">🚀 Tout diffuser</button><button class="btn sm" data-b24maj="${r.id}" title="Mettre à jour sur Beds24 (contenu + photos + réglages)" style="background:#14352A;color:#C9A227;border-color:#14352A">1 · 🌐 Beds24${(r.parametres&&r.parametres.beds24_verif)?(r.parametres.beds24_verif.ok?' 🟢':' 🔴'):''}</button><button class="btn sm" data-otafin="${r.id}" title="Finaliser les plateformes : photos, réglages manuels, envoi du contenu (actif quand Beds24 est au vert)" style="background:${(r.parametres&&r.parametres.beds24_verif&&r.parametres.beds24_verif.ok)?'#C9A227':'#d9d9d9'};color:#14352A;border-color:transparent">2 · 🚀 Plateformes</button><button class="btn sm" data-site="${r.id}" title="Publier / mettre à jour la page du bien sur le site DPM Conciergerie" style="background:#14352A;color:#fff;border-color:#14352A">3 · 🏠 Site</button>${otaCochesHtml(r)}`:''}
       ${m.table==='partenaire'?`<button class="btn o sm" data-voirpart="${r.id}" title="Fiche partenaire">👁</button>`:''}
       ${m.table==='proprietaire'?`<button class="btn o sm" data-voirprop="${r.id}" title="Fiche propriétaire">👁</button>`:''}
       ${(m.table==='intervenant'&&(r.type==='menage'||r.type==='chef_service'))?`<button class="btn o sm" data-menbiens="${r.id}" title="Biens attribués à cette personne">🏠 Biens</button>`:''}
@@ -3409,6 +3409,7 @@ function paintList(k){
   document.querySelectorAll("[data-voirbien]").forEach(b=>b.onclick=()=>ficheBien(b.dataset.voirbien));
   document.querySelectorAll("[data-b24maj]").forEach(b=>b.onclick=()=>onBeds24Maj(b.dataset.b24maj));
   document.querySelectorAll("[data-otafin]").forEach(b=>b.onclick=()=>onPlateformes(b.dataset.otafin));
+  document.querySelectorAll("[data-otatout]").forEach(b=>b.onclick=()=>onToutDiffuser(b.dataset.otatout));
   document.querySelectorAll("[data-site]").forEach(b=>b.onclick=()=>onPublierSite(b.dataset.site,b));
   document.querySelectorAll("[data-voirpart]").forEach(b=>b.onclick=()=>fichePartenaire(b.dataset.voirpart));
   document.querySelectorAll("[data-voirprop]").forEach(b=>b.onclick=()=>ficheProprietaire(b.dataset.voirprop));
@@ -4257,6 +4258,20 @@ window.dpmPoserCoches=async function(bienId,obj){
   invalidate('bien'); try{ goRub(state.rub,state.sub); }catch(e){}
   return {ok:true,ota_etat:E};
 };
+/* Bouton « Tout diffuser » : ouvre Claude avec la consigne du skill chef d'orchestre (diffuser-bien-ota-dpm). */
+async function onToutDiffuser(bienId){
+  const {data:b}=await sb.from('bien').select('id,nom,type,parametres').eq('id',bienId).single();
+  if(!b) return;
+  const P=b.parametres||{};
+  const msg=`Claude, diffuse le bien « ${String(b.nom||'').trim()} » sur Airbnb, Booking et VRBO de bout en bout avec le skill diffuser-bien-ota-dpm.\n`
+    +`My Hostaway : bien_id ${b.id} (Supabase projet eztwwzzjzwmhfzmcafyu)`
+    +(P.beds24_prop_id?` · Beds24 propriété ${P.beds24_prop_id}, chambre ${P.beds24_room_id||'?'}`:` · pas encore dans Beds24`)+`.\n`
+    +`Enchaîne tout sans t'arrêter (fiche, textes FR+EN, push Beds24, photos, branchement et contenu des 3 plateformes, contrôle relu de chacune, coches). `
+    +`Donne-moi seulement à la toute fin la liste de ce que tu n'as pas pu faire et où je dois agir.`;
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText(msg); }catch(e){}
+  window.open('https://claude.ai/new?q='+encodeURIComponent(msg),'_blank','noopener');
+  toast('Claude ouvert avec la consigne — valide le message (il est aussi copié : Cmd/Ctrl+V si besoin)');
+}
 async function onPlateformes(bienId){
   const {data:b}=await sb.from('bien').select('*').eq('id',bienId).single();
   if(!b) return;
