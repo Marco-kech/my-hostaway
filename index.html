@@ -8307,7 +8307,8 @@ function b24Manques(b){
   if(nr>0){
     const labs=[]; tl.forEach(t=>{const l=String(t.chambre||'').trim().toLowerCase(); if(l&&labs.indexOf(l)<0)labs.push(l);});
     const nLits=tl.reduce((a,t)=>a+(Number(t.quantite)||1),0);
-    const couvertes=labs.length?Math.min(labs.length,nr):Math.min(nLits,nr);
+    /* Chaque ligne « + Ajouter une chambre » compte pour une chambre, même si deux lignes portent le même nom. */
+    const couvertes=(labs.length>=nr)?nr:Math.min(Math.max(nLits,labs.length),nr);
     if(!tl.length) out.push({k:'lits',t:"Lits par chambre à renseigner (section « Chambres & lits ») : Booking refuse une chambre sans lit (erreur Code 321)."});
     else if(couvertes<nr) out.push({k:'lits',t:"Lits renseignés pour "+couvertes+" chambre(s) sur "+nr+" : ajoute les lits des chambres manquantes (Booking refuse une chambre sans lit)."});
   }
@@ -8511,7 +8512,9 @@ function buildBeds24FromBien(d,P){
   const _groups=[];
   const _nr=b24Num(d.nb_chambres)||(_beds.length?1:0);
   for(let i=0;i<_nr;i++)_groups.push(['BEDROOM']);
-  if(_nr)_beds.forEach((b,i)=>_groups[(b.gi>=0&&b.gi<_nr)?b.gi:(i%_nr)].push(b.c));
+  /* Par nom de chambre seulement si la fiche nomme au moins autant de chambres qu'il y en a ; sinon un lit par chambre, dans l'ordre des lignes. */
+  const _parNom=_labs.length>=_nr;
+  if(_nr)_beds.forEach((b,i)=>_groups[(_parNom&&b.gi>=0&&b.gi<_nr)?b.gi:(i%_nr)].push(b.c));
   /* Salles de bain : douche + WC par défaut, + baignoire si l'équipement est présent */
   const _nsdb=b24Num(d.nb_sdb)||0;
   const _hasTub=(Array.isArray(P.equipements)?P.equipements:[]).some(e=>/baignoire/i.test(String(e)));
