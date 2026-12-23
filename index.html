@@ -831,6 +831,7 @@ const MODULES = {
       ["__textesBtn","",{textesBtn:1}],
       ["notes_redaction","💡 Infos pour la rédaction (lues par Claude, non envoyées aux plateformes)",{long:1,p:1,placeholder:"Notes libres pour enrichir les textes : points forts, ambiance, anecdotes, proximités réelles, clientèle visée, ce qu'il faut mettre en avant ou éviter. Claude les lit quand il rédige l'annonce."}],
       ["description","Description principale",{long:1,p:1,placeholder:"Description détaillée du bien (envoyée à toutes les plateformes)"}],
+      ["titre_annonce","Titre d'annonce 🌐 (20 à 80 caractères — titre VRBO / Beds24)",{p:1,placeholder:"Ex. Appartement 70 m² lumineux au calme – Marrakech (si vide : début du résumé court)"}],
       ["description_courte","Résumé court",{p:1,placeholder:"1-2 phrases d'accroche (Booking / VRBO)"}],
       ["description_secondaire","Description secondaire 🌐",{long:1,p:1,placeholder:"Texte complémentaire (Beds24 propertyDescription2)"}],
       ["description_espace","L'espace 🏷 Airbnb",{long:1,p:1,placeholder:"Décrivez les pièces, la disposition (champ Airbnb 'The Space')"}],
@@ -838,6 +839,7 @@ const MODULES = {
       ["description_transport","Transports 🏷 Airbnb",{p:1,placeholder:"Comment se rendre au logement (champ Airbnb 'Transit')"}],
       ["__s2en","Descriptions en anglais (EN) — poussées en + du français ; les OTA traduisent le reste 🌐",{section:1}],
       ["description_en","Description principale (EN)",{long:1,p:1,placeholder:"Version anglaise — laisser vide si non utilisée"}],
+      ["titre_annonce_en","Titre d'annonce (EN)",{p:1,placeholder:"20 to 80 characters"}],
       ["description_courte_en","Résumé court (EN)",{p:1}],
       ["description_secondaire_en","Description secondaire (EN)",{long:1,p:1}],
       ["description_espace_en","L'espace (EN)",{long:1,p:1}],
@@ -3743,7 +3745,7 @@ async function openForm(k,row,opts){
   const gv=(key,o)=> o.p ? P[key] : row[key];
   /* --- Repères "poussé vers Beds24 / OTA" sur la fiche bien (basé sur buildBeds24FromBien) --- */
   const B24_PUSH={
-    nom:'b24',type:'b24',description:'b24',description_courte:'b24',description_secondaire:'b24',
+    nom:'b24',type:'b24',titre_annonce:'b24',titre_annonce_en:'b24',description:'b24',description_courte:'b24',description_secondaire:'b24',
     description_en:'b24',description_courte_en:'b24',description_secondaire_en:'b24',description_espace_en:'airbnb',description_quartier_en:'airbnb',description_transport_en:'airbnb',
     description_espace:'airbnb',description_quartier:'airbnb',description_transport:'airbnb',
     reglement_interieur:'b24',conditions_generales:'b24',texte_annulation:'b24',
@@ -8228,6 +8230,15 @@ async function renderScoreASO(){
 function b24Country(p){const m={maroc:'MA',morocco:'MA',france:'FR',espagne:'ES',spain:'ES',portugal:'PT'};const v=String(p||'').trim();if(/^[A-Za-z]{2}$/.test(v))return v.toUpperCase();return m[v.toLowerCase()]||'MA';}
 function b24Type(t){const m={'Appartement':'apartment','Studio':'apartment','Villa':'villa','Maison':'house','Riad':'hotel','Chambre':'apartment'};return m[t]||'apartment';}
 function b24Time(v){if(!v)return undefined;const mm=String(v).match(/^(\d{1,2}):(\d{2})/);return mm?(mm[1].padStart(2,'0')+':'+mm[2]):undefined;}
+/* Titre d'annonce (headline Beds24, exigé par VRBO : 20 car. min). Priorité au champ dédié ;
+   sinon début du résumé court coupé proprement à un mot (jamais au milieu d'un mot). */
+function b24Titre(titre,courte){
+  const t=String(titre||'').trim(); if(t) return t.slice(0,100);
+  let c=String(courte||'').trim(); if(!c) return '';
+  if(c.length<=100) return c;
+  c=c.slice(0,100); const i=c.lastIndexOf(' '); if(i>=20) c=c.slice(0,i);
+  return c.replace(/[\s,;:(\-–—]+$/,'');
+}
 function b24Num(v){if(v==null||v==='')return undefined;const n=Number(v);return isFinite(n)?n:undefined;}
 const EQUIP_B24={'Wifi':'WIFI','Climatisation':'AIR_CONDITIONING','Chauffage':'HEATING','Piscine':'POOL','Cuisine équipée':'KITCHEN','Parking':'PARKING_POSSIBLE','Parking gratuit':'PARKING_INCLUDED','Lave-linge':'WASHER','Sèche-linge':'DRYER','TV':'TV','TV câble/satellite':'CABLE','Jacuzzi':'HOT_TUB','Balcon / Terrasse':'BALCONY','Jardin':'GARDEN','Animaux acceptés':'PETS_CONSIDERED','Petit-déjeuner':'BREAKFAST_POSSIBLE','Ménage inclus':'CLEANING_INCLUDED','Ascenseur':'ELEVATOR','Vue mer':'OCEAN_VIEW','Vue montagne':'MOUNTAIN_VIEW','Fer à repasser':'IRON_BOARD','Sèche-cheveux':'HAIR_DRYER','Machine à café':'COFFEE_MAKER','Micro-ondes':'MICROWAVE','Lave-vaisselle':'DISHWASHER','Barbecue':'GRILL','Coffre-fort':'SAFE','Détecteur fumée':'SMOKE_DETECTOR','Extincteur':'FIRE_EXTINGUISHER','Kit premiers secours':'FIRST_AID_KIT','Vue sur la ville':'CITY_VIEW','Essentiels':'ESSENTIALS','Draps fournis':'BED_LINENS','Shampoing':'SHAMPOO','Cintres':'HANGERS','Eau chaude':'HOT_WATER','Réfrigérateur':'REFRIGERATOR','Four':'OVEN','Plaque de cuisson':'STOVE','Vaisselle et couverts':'DISHES_AND_SILVERWARE','Ustensiles de cuisine':'COOKING_BASICS','Salle de sport':'GYM','Espace de travail':'WORKSPACE','Lit bébé':'CRIB','Chaise haute':'HIGH_CHAIR','Détecteur de CO':'CARBON_MONOXIDE_DETECTOR','Entrée privée':'PRIVATE_ENTRANCE','Arrivée autonome':'SELF_CHECK_IN','Serrure chambre':'LOCK_ON_BEDROOM_DOOR','Séjours longue durée':'LONG_TERM_STAYS_ALLOWED','Dépôt de bagages':'LUGGAGE_DROPOFF_ALLOWED','Borne recharge électrique':'EV_CHARGER'};
 function buildBeds24FromBien(d,P){
@@ -8296,7 +8307,7 @@ function buildBeds24FromBien(d,P){
   const ptxt={language:'fr'};
   if(P.description){ ptxt.propertyDescription=P.description; ptxt.propertyDescription1=P.description; }
   if(P.description_secondaire) ptxt.propertyDescription2=P.description_secondaire;
-  if(P.description_courte) ptxt.headline=String(P.description_courte).slice(0,100);
+  {const _h=b24Titre(P.titre_annonce,P.description_courte); if(_h) ptxt.headline=_h;}
   if(P.reglement_interieur) ptxt.houseRules=P.reglement_interieur;
   if(P.description_transport) ptxt.directions=P.description_transport;
   if(P.description_quartier) ptxt.locationDescription=P.description_quartier;
@@ -8307,7 +8318,7 @@ function buildBeds24FromBien(d,P){
   const ptxtEn={language:'en'};
   if(P.description_en){ ptxtEn.propertyDescription=P.description_en; ptxtEn.propertyDescription1=P.description_en; }
   if(P.description_secondaire_en) ptxtEn.propertyDescription2=P.description_secondaire_en;
-  if(P.description_courte_en) ptxtEn.headline=String(P.description_courte_en).slice(0,100);
+  {const _h=b24Titre(P.titre_annonce_en,P.description_courte_en); if(_h) ptxtEn.headline=_h;}
   if(P.description_transport_en) ptxtEn.directions=P.description_transport_en;
   if(P.description_quartier_en) ptxtEn.locationDescription=P.description_quartier_en;
   if(Object.keys(ptxtEn).length>1) ptxts.push(ptxtEn);
@@ -8353,12 +8364,12 @@ function buildBeds24FromBien(d,P){
   const _rtFr={language:'fr'};
   if(_roomDesc) _rtFr.roomDescription=_roomDesc;
   if(d.nom) _rtFr.displayName=String(d.nom);
-  if(P.description_courte) _rtFr.contentHeadline=String(P.description_courte).slice(0,100);
+  {const _h=b24Titre(P.titre_annonce,P.description_courte); if(_h) _rtFr.contentHeadline=_h;}
   if(Object.keys(_rtFr).length>1) _rtxts.push(_rtFr);
   const _rtEn={language:'en'};
   if(_roomDescEn) _rtEn.roomDescription=_roomDescEn;
   if(d.nom) _rtEn.displayName=String(d.nom);
-  if(P.description_courte_en) _rtEn.contentHeadline=String(P.description_courte_en).slice(0,100);
+  {const _h=b24Titre(P.titre_annonce_en,P.description_courte_en); if(_h) _rtEn.contentHeadline=_h;}
   if(Object.keys(_rtEn).length>1) _rtxts.push(_rtEn);
   if(_rtxts.length) room.texts=_rtxts;
   /* Règles de prix : base (slot 1, + prix pers. supp.) + remises durée-de-séjour (slots 2 et 3) */
