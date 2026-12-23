@@ -67,12 +67,11 @@
     const eq = (Array.isArray(d.equipements)&&d.equipements.length) ?
       ('<div class="dpm-fiche-eq-t">Équipements</div><div class="dpm-fiche-eq">' +
         d.equipements.map(e=>`<span>${esc(e)}</span>`).join('') + '</div>') : '';
-    el.innerHTML = gal +
-      `<div class="dpm-fiche-title">${esc(d.nom)}</div>` +
-      (loc?`<div class="dpm-fiche-loc">📍 ${esc(loc)}</div>`:'') +
-      (specs.length?('<div class="dpm-fiche-specs">'+specs.map(s=>`<div class="dpm-fiche-spec"><b>${esc(s[1])}</b><span>${esc(s[0])}</span></div>`).join('')+'</div>'):'') +
-      (d.description?`<div class="dpm-fiche-desc">${esc(d.description)}</div>`:'') +
-      eq;
+    // La fiche native du thème (titre, localisation, specs, description, équipements)
+    // suffit et est plus soignée : ce widget n'affiche plus QUE la galerie photos,
+    // pour éviter le doublon et laisser remonter la section « Disponibilités ».
+    void loc; void specs; void eq; // conservés pour compat., non affichés
+    el.innerHTML = gal;
     // lightbox
     if(photos.length){
       const lb = document.createElement('div'); lb.className='dpm-fiche-lb';
