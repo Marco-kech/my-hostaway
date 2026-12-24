@@ -4295,14 +4295,19 @@ function otaResteHtml(r,colspan){
     let fond,bord,txt;
     if(!st){ fond='#f3f4f6';bord='#d1d5db';txt='<span style="color:#6b7280">pas encore fait</span>'; }
     else if(st==='ok'&&!items.length){ fond='#eaf6ea';bord='#2a7d2a';txt='<b style="color:#2a7d2a">✓ 100 % fait et vérifié</b>'; }
-    else { const rouge=st==='echec'; const toutCoche=false;
+    else { const rouge=st==='echec';
+      /* Une ligne « en attente de … » n'est pas une action : personne n'a rien à faire, on attend la plateforme. Si toutes les lignes sont des attentes, le bloc passe en bleu « rien à faire ». */
+      const estAttente=t=>/en attente|on attend/i.test(t);
+      const nbAtt=items.filter(it=>estAttente(it.t)).length; const nbAct=items.length-nbAtt;
+      const toutCoche=!rouge&&nbAct===0&&nbAtt>0;
       fond=toutCoche?'#eaf1fb':(rouge?'#fdecea':'#fff5e6');bord=toutCoche?'#2f6fbf':(rouge?'#c0392b':'#e67e22');
-      const tete=toutCoche?'tout coché par toi — à confirmer (bouton 2)':((rouge?'échec — reste à faire':(st==='ok'?'en ligne — reste à faire':'pas encore en ligne — reste à faire'))+' ('+items.length+')');
+      const tete=toutCoche?((st==='ok'?'en ligne — ':'')+'rien à faire de ton côté, en attente de la plateforme ('+nbAtt+')'):((rouge?'échec — reste à faire':(st==='ok'?'en ligne — reste à faire':'pas encore en ligne — reste à faire'))+' ('+nbAct+')'+(nbAtt?' · en attente ('+nbAtt+')':''));
       txt='<b style="color:'+bord+'">'+tete+'</b><div style="margin-top:3px">'+items.map(it=>{
         const pourClaude=/—\s*Claude/i.test(it.t);
         const url=it.url||(pourClaude?'':(OTA_LIENS[k]||''));
         const lien=url?' <a href="'+esc(url)+'" target="_blank" rel="noopener" title="Ouvrir la page où faire cette action" style="white-space:nowrap;font-weight:600">ouvrir ↗</a>':(pourClaude?' <span class="muted" style="white-space:nowrap">(bouton 2)</span>':'');
-        return '<div style="display:flex;gap:6px;align-items:flex-start;margin:2px 0"><span>•</span><span>'+esc(it.t)+lien+'</span></div>'; }).join('')+'</div>'; }
+        const att=estAttente(it.t);
+        return '<div style="display:flex;gap:6px;align-items:flex-start;margin:2px 0'+(att?';color:#5b6b7f':'')+'"><span>'+(att?'⏳':'•')+'</span><span>'+esc(it.t)+(att?'':lien)+'</span></div>'; }).join('')+'</div>'; }
     const maj=(e&&e.le)?'<div class="muted" style="font-size:10.5px;margin-top:3px">relu par Claude le '+esc(String(e.le).slice(8,10)+'/'+String(e.le).slice(5,7)+' à '+new Date(e.le).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))+'</div>':'';
     return '<div style="flex:1 1 240px;min-width:220px;background:'+fond+';border-left:4px solid '+bord+';border-radius:6px;padding:6px 10px;font-size:12px;line-height:1.45;white-space:normal">'
       +'<span style="display:inline-block;background:'+coul+';color:#fff;font-weight:700;font-size:11px;border-radius:4px;padding:1px 7px;margin-right:6px">'+nom+'</span>'
