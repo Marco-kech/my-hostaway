@@ -3216,7 +3216,37 @@ function setLatLng(lat,lng){
   if(la){ la.value=Number(lat).toFixed(6); la.dispatchEvent(new Event('input',{bubbles:true})); la.dispatchEvent(new Event('change',{bubbles:true})); }
   if(lo){ lo.value=Number(lng).toFixed(6); lo.dispatchEvent(new Event('input',{bubbles:true})); lo.dispatchEvent(new Event('change',{bubbles:true})); }
 }
-function _bienMarkerDrag(){ if(_bienMarker){ const p=_bienMarker.getLatLng(); setLatLng(p.lat,p.lng); } }
+/* Adresse lue à l'endroit du repère (OpenStreetMap), affichée sous la carte : permet de voir tout de suite si le repère et l'adresse racontent la même chose.
+   Rien n'est écrit dans la fiche sans clic sur « Utiliser cette adresse ». */
+let _mapRevT=null, _mapRevLast=null;
+function mapReverse(lat,lng){
+  const box=document.getElementById('mapAdresse'); if(!box) return;
+  clearTimeout(_mapRevT);
+  box.innerHTML='Adresse au repère : recherche…';
+  _mapRevT=setTimeout(async()=>{
+    try{
+      const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=fr&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lng),{headers:{'Accept':'application/json'}});
+      const j=await r.json(); const A=(j&&j.address)||{};
+      if(!j||j.error||!j.display_name){ box.innerHTML='Adresse au repère : aucune adresse connue à cet endroit (GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+').'; _mapRevLast=null; return; }
+      const rue=[A.house_number,A.road||A.pedestrian||A.footway].filter(Boolean).join(' ');
+      const quartier=A.neighbourhood||A.quarter||A.suburb||A.city_district||'';
+      const ville=A.city||A.town||A.village||A.municipality||'';
+      const ligne=[A.amenity||A.building||A.residential||'',rue,quartier].filter(Boolean).join(', ');
+      _mapRevLast={adresse:ligne||j.display_name.split(',').slice(0,3).join(',').trim(),code_postal:A.postcode||'',ville:ville};
+      box.innerHTML='<b style="color:var(--ink,#14352A)">Adresse au repère :</b> '+esc(j.display_name)
+        +'<div style="margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+'</span>'
+        +'<button type="button" class="btn o sm" onclick="mapUtiliserAdresse()" title="Recopie cette adresse dans le champ Adresse de la fiche (et le code postal s\'il est vide)">Utiliser cette adresse</button>'
+        +'<a href="https://www.google.com/maps?q='+Number(lat).toFixed(6)+','+Number(lng).toFixed(6)+'" target="_blank" rel="noopener">voir sur Google Maps ↗</a></div>';
+    }catch(e){ box.innerHTML='Adresse au repère : recherche indisponible (connexion). GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+'.'; _mapRevLast=null; }
+  },600);
+}
+function mapUtiliserAdresse(){
+  if(!_mapRevLast) return;
+  const set=(id,v,seulementSiVide)=>{ const e=document.getElementById(id); if(!e||!v) return false; if(seulementSiVide&&String(e.value||'').trim()) return false; e.value=v; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return true; };
+  const ok=set('f_adresse',_mapRevLast.adresse,false); set('f_code_postal',_mapRevLast.code_postal,true); set('f_ville',_mapRevLast.ville,true);
+  if(typeof toast==='function') toast(ok?'Adresse recopiée dans la fiche — vérifiez-la puis enregistrez':'Champ Adresse introuvable');
+}
+function _bienMarkerDrag(){ if(_bienMarker){ const p=_bienMarker.getLatLng(); setLatLng(p.lat,p.lng); mapReverse(p.lat,p.lng); } }
 async function initBienMap(){
   const el=document.getElementById('f_map'); if(!el) return;
   try{ await loadLeaflet(); }catch(e){ el.innerHTML='<div style="padding:12px;font-size:13px;color:#A33A2A">Carte indisponible (connexion). Vous pouvez saisir Latitude/Longitude à la main.</div>'; return; }
@@ -3230,9 +3260,10 @@ async function initBienMap(){
   map.on('click',(e)=>{
     if(!_bienMarker){ _bienMarker=L.marker(e.latlng,{draggable:true}).addTo(map); _bienMarker.on('dragend',_bienMarkerDrag); }
     else _bienMarker.setLatLng(e.latlng);
-    setLatLng(e.latlng.lat,e.latlng.lng);
+    setLatLng(e.latlng.lat,e.latlng.lng); mapReverse(e.latlng.lat,e.latlng.lng);
   });
   _bienMap=map;
+  if(hasPt) mapReverse(la,lo);
   setTimeout(()=>{ try{map.invalidateSize();}catch(_){}}, 250);
 }
 async function mapGeocode(){
@@ -3248,7 +3279,7 @@ async function mapGeocode(){
       _bienMap.setView([lat,lng],16);
       if(_bienMarker) _bienMarker.setLatLng([lat,lng]); else { _bienMarker=L.marker([lat,lng],{draggable:true}).addTo(_bienMap); _bienMarker.on('dragend',_bienMarkerDrag); }
     }
-    setLatLng(lat,lng);
+    setLatLng(lat,lng); mapReverse(lat,lng);
     if(typeof toast==='function')toast('Repère placé — ajustez si besoin');
   }catch(e){ if(typeof toast==='function')toast('Recherche indisponible — placez le repère à la main'); }
 }
@@ -3821,7 +3852,7 @@ async function openForm(k,row,opts){
     }
     if(o.siteId){ return row.id?`<div class="field"><label>🔗 ID pour le site conciergerie</label><div style="display:flex;gap:6px;align-items:center"><input readonly value="${row.id}" style="flex:1;font-family:monospace;font-size:12px;background:#FBFAF6" onclick="this.select()"><button type="button" class="btn o" style="white-space:nowrap" onclick="navigator.clipboard.writeText('${row.id}').then(()=>{const b=this;b.textContent='✓ Copié';setTimeout(()=>b.textContent='📋 Copier',1500);})">📋 Copier</button></div><div class="muted" style="font-size:11px;margin-top:4px">Pour publier ce bien sur le site : dans WordPress, crée/ouvre la fiche du bien et colle cet ID dans « My Hostaway — ID Supabase ». Photos, calendrier, caractéristiques et upsells s'afficheront automatiquement.</div></div>`:''; }
     if(o.siteBtn){ return row.id?`<div class="field"><button type="button" class="btn" id="btnPubSite" style="width:100%;background:#14352A;color:#fff;font-weight:600;padding:10px" onclick="onPublierSite('${row.id}',this)">🚀 Publier / mettre à jour sur le site DPM Conciergerie</button><div class="muted" style="font-size:11px;margin-top:4px">Crée (ou retrouve) la page du bien sur dpmconciergerie-group.com. Les photos, équipements, prestations et tarifs s'affichent ensuite en direct. Enregistre le bien avant de cliquer.</div><div id="pubSiteOut" style="font-size:12.5px;margin-top:6px"></div></div>`:`<div class="muted" style="font-size:12px;margin:0 0 10px">💾 Enregistre d'abord le bien pour pouvoir le publier sur le site.</div>`; }
-    if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div></div>`; }
+    if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div><div id="mapAdresse" style="margin-top:6px;font-size:12.5px;line-height:1.45;background:#fcfbf7;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--muted)">Adresse au repère : placez le repère pour la voir.</div></div>`; }
     /* Support dotted keys: majoration_canaux.airbnb → row.majoration_canaux?.airbnb */
     const gvDot=(key,o)=>{
       if(key.includes('.')){const[parent,child]=key.split('.');const obj=o.p?P:row;return(obj[parent]||{})[child];}
