@@ -3219,11 +3219,64 @@ function setLatLng(lat,lng){
 /* Adresse lue à l'endroit du repère (OpenStreetMap), affichée sous la carte : permet de voir tout de suite si le repère et l'adresse racontent la même chose.
    Rien n'est écrit dans la fiche sans clic sur « Utiliser cette adresse ». */
 let _mapRevT=null, _mapRevLast=null;
+/* Google Maps (facultatif) : si une clé est enregistrée dans les réglages (cle « google_maps »), l'adresse au repère et la recherche passent par Google,
+   la même source que Booking. Sans clé, ou si Google ne répond pas, on reste sur OpenStreetMap. La clé est saisie par l'utilisateur, jamais écrite dans le code. */
+let _gmKey=null, _gmLoading=null, _gmKo=false;
+async function gmCle(){ if(_gmKey!==null) return _gmKey; try{ const v=await reglGet('google_maps'); _gmKey=String((v&&v.cle)||'').trim(); }catch(e){ _gmKey=''; } return _gmKey; }
+function gmCharger(cle){
+  if(window.google&&google.maps&&google.maps.Geocoder) return Promise.resolve();
+  if(_gmLoading) return _gmLoading;
+  _gmLoading=new Promise((resolve,reject)=>{
+    window.gm_authFailure=function(){ _gmKo=true; const b=document.getElementById('mapGoogleBox'); if(b) b.innerHTML='<span style="color:#A33A2A">Google a refusé la clé (clé invalide, facturation non activée ou site non autorisé). Adresse lue sur OpenStreetMap en attendant.</span> <a href="#" onclick="gmSaisir();return false">Changer la clé</a>'; };
+    const js=document.createElement('script'); js.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(cle)+'&language=fr&loading=async&callback=__gmPret';
+    window.__gmPret=()=>resolve(); js.onerror=()=>{ _gmLoading=null; reject(new Error('Google Maps indisponible')); };
+    document.head.appendChild(js);
+  });
+  return _gmLoading;
+}
+async function gmGeocoder(){ const cle=await gmCle(); if(!cle||_gmKo) return null; try{ await gmCharger(cle); const lib=google.maps.Geocoder?null:await google.maps.importLibrary('geocoding'); const G=google.maps.Geocoder||(lib&&lib.Geocoder); return G?new G():null; }catch(e){ return null; } }
+function gmComp(res,type){ const c=(res.address_components||[]).find(x=>(x.types||[]).indexOf(type)>=0); return c?c.long_name:''; }
+async function gmEtat(){
+  const b=document.getElementById('mapGoogleBox'); if(!b) return; const cle=await gmCle();
+  b.innerHTML=cle?('Adresses : <b>Google Maps</b> (clé enregistrée). <a href="#" onclick="gmSaisir();return false">Changer la clé</a>')
+    :('Adresses : OpenStreetMap. <a href="#" onclick="gmSaisir();return false">Brancher Google Maps</a> pour avoir la même adresse que Booking (clé Google à coller).');
+}
+function gmSaisir(){
+  const b=document.getElementById('mapGoogleBox'); if(!b) return;
+  b.innerHTML='<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input id="gmCleInput" type="password" autocomplete="off" placeholder="Collez ici votre clé Google Maps" style="flex:1;min-width:220px"><button type="button" class="btn g sm" onclick="gmEnregistrer()">Enregistrer la clé</button><button type="button" class="btn o sm" onclick="gmEtat()">Annuler</button></div><div style="margin-top:4px">Laisser vide puis Enregistrer pour revenir à OpenStreetMap.</div>';
+}
+async function gmEnregistrer(){
+  const v=String((document.getElementById('gmCleInput')||{}).value||'').trim();
+  const err=await reglSet('google_maps',{cle:v});
+  if(err){ if(typeof toast==='function') toast('Clé non enregistrée : '+(err.message||'erreur')); return; }
+  _gmKey=v; _gmKo=false; _gmLoading=null;
+  if(typeof toast==='function') toast(v?'Clé Google enregistrée':'Clé retirée — retour à OpenStreetMap');
+  await gmEtat();
+  if(_bienMarker){ const p=_bienMarker.getLatLng(); mapReverse(p.lat,p.lng); }
+}
 function mapReverse(lat,lng){
   const box=document.getElementById('mapAdresse'); if(!box) return;
   clearTimeout(_mapRevT);
   box.innerHTML='Adresse au repère : recherche…';
   _mapRevT=setTimeout(async()=>{
+    try{
+      const G=await gmGeocoder();
+      if(G){
+        const out=await G.geocode({location:{lat:Number(lat),lng:Number(lng)}});
+        const res=(out&&out.results||[]).find(x=>(x.types||[]).some(t=>['street_address','premise','subpremise','route','establishment','point_of_interest','plus_code'].indexOf(t)>=0)&&(x.types||[]).indexOf('plus_code')<0)||(out&&out.results||[])[0];
+        if(res&&!_gmKo){
+          const rue=[gmComp(res,'street_number'),gmComp(res,'route')].filter(Boolean).join(' ');
+          const quartier=gmComp(res,'sublocality')||gmComp(res,'neighborhood')||gmComp(res,'sublocality_level_1');
+          const ligne=[gmComp(res,'premise'),rue,quartier].filter(Boolean).join(', ');
+          _mapRevLast={adresse:ligne||String(res.formatted_address||'').split(',').slice(0,2).join(',').trim(),code_postal:gmComp(res,'postal_code'),ville:gmComp(res,'locality')};
+          box.innerHTML='<b style="color:var(--ink,#14352A)">Adresse au repère (Google) :</b> '+esc(res.formatted_address||'')
+            +'<div style="margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+'</span>'
+            +'<button type="button" class="btn o sm" onclick="mapUtiliserAdresse()" title="Recopie cette adresse dans le champ Adresse de la fiche (et le code postal s\'il est vide)">Utiliser cette adresse</button>'
+            +'<a href="https://www.google.com/maps?q='+Number(lat).toFixed(6)+','+Number(lng).toFixed(6)+'" target="_blank" rel="noopener">voir sur Google Maps ↗</a></div>';
+          return;
+        }
+      }
+    }catch(e){ /* Google indisponible : on continue sur OpenStreetMap */ }
     try{
       const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=fr&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lng),{headers:{'Accept':'application/json'}});
       const j=await r.json(); const A=(j&&j.address)||{};
@@ -3254,7 +3307,11 @@ async function initBienMap(){
   const hasPt=!isNaN(la)&&!isNaN(lo);
   const center=hasPt?[la,lo]:[31.6295,-7.9811];
   const map=L.map(el).setView(center, hasPt?15:12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  const _plan=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  /* Vue satellite (Esri World Imagery, sans clé) pour viser l'immeuble exact, comme sur Booking. */
+  try{ const _sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri, Maxar, Earthstar Geographics'});
+    L.control.layers({'Plan':_plan,'Satellite':_sat},null,{collapsed:false,position:'topright'}).addTo(map); }catch(_){}
+  gmEtat();
   _bienMarker=hasPt?L.marker(center,{draggable:true}).addTo(map):null;
   if(_bienMarker) _bienMarker.on('dragend',_bienMarkerDrag);
   map.on('click',(e)=>{
@@ -3271,8 +3328,10 @@ async function mapGeocode(){
           [ (document.getElementById('f_adresse')||{}).value, (document.getElementById('f_ville')||{}).value, (document.getElementById('f_pays')||{}).value ].filter(Boolean).join(', ');
   if(!q){ if(typeof toast==='function')toast('Tapez une adresse ou un lieu à rechercher'); return; }
   try{
-    const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q),{headers:{'Accept':'application/json'}});
-    const j=await r.json();
+    let j=null;
+    try{ const G=await gmGeocoder(); if(G){ const out=await G.geocode({address:q,region:'ma'}); const r0=out&&out.results&&out.results[0]; if(r0&&!_gmKo) j=[{lat:r0.geometry.location.lat(),lon:r0.geometry.location.lng()}]; } }catch(_){ j=null; }
+    if(!j){ const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q),{headers:{'Accept':'application/json'}});
+      j=await r.json(); }
     if(!j||!j.length){ if(typeof toast==='function')toast('Lieu introuvable — placez le repère à la main sur la carte'); return; }
     const lat=parseFloat(j[0].lat), lng=parseFloat(j[0].lon);
     if(_bienMap){
@@ -3852,7 +3911,7 @@ async function openForm(k,row,opts){
     }
     if(o.siteId){ return row.id?`<div class="field"><label>🔗 ID pour le site conciergerie</label><div style="display:flex;gap:6px;align-items:center"><input readonly value="${row.id}" style="flex:1;font-family:monospace;font-size:12px;background:#FBFAF6" onclick="this.select()"><button type="button" class="btn o" style="white-space:nowrap" onclick="navigator.clipboard.writeText('${row.id}').then(()=>{const b=this;b.textContent='✓ Copié';setTimeout(()=>b.textContent='📋 Copier',1500);})">📋 Copier</button></div><div class="muted" style="font-size:11px;margin-top:4px">Pour publier ce bien sur le site : dans WordPress, crée/ouvre la fiche du bien et colle cet ID dans « My Hostaway — ID Supabase ». Photos, calendrier, caractéristiques et upsells s'afficheront automatiquement.</div></div>`:''; }
     if(o.siteBtn){ return row.id?`<div class="field"><button type="button" class="btn" id="btnPubSite" style="width:100%;background:#14352A;color:#fff;font-weight:600;padding:10px" onclick="onPublierSite('${row.id}',this)">🚀 Publier / mettre à jour sur le site DPM Conciergerie</button><div class="muted" style="font-size:11px;margin-top:4px">Crée (ou retrouve) la page du bien sur dpmconciergerie-group.com. Les photos, équipements, prestations et tarifs s'affichent ensuite en direct. Enregistre le bien avant de cliquer.</div><div id="pubSiteOut" style="font-size:12.5px;margin-top:6px"></div></div>`:`<div class="muted" style="font-size:12px;margin:0 0 10px">💾 Enregistre d'abord le bien pour pouvoir le publier sur le site.</div>`; }
-    if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div><div id="mapAdresse" style="margin-top:6px;font-size:12.5px;line-height:1.45;background:#fcfbf7;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--muted)">Adresse au repère : placez le repère pour la voir.</div></div>`; }
+    if(o.mapPicker){ return `<div class="field"><label>${esc(label)}</label><div style="font-size:12px;color:var(--muted);margin:0 0 6px">Cliquez sur la carte pour placer le bien (remplit Latitude/Longitude), glissez le repère pour ajuster.</div><div style="display:flex;gap:6px;margin-bottom:6px"><input id="mapSearch" placeholder="Rechercher une adresse / un lieu…" style="flex:1"><button type="button" class="btn o" style="padding:6px 12px;white-space:nowrap" onclick="mapGeocode()">🔎 Chercher</button></div><div id="f_map" style="height:300px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#eef"></div><div id="mapAdresse" style="margin-top:6px;font-size:12.5px;line-height:1.45;background:#fcfbf7;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--muted)">Adresse au repère : placez le repère pour la voir.</div><div id="mapGoogleBox" style="margin-top:6px;font-size:12px;color:var(--muted)"></div></div>`; }
     /* Support dotted keys: majoration_canaux.airbnb → row.majoration_canaux?.airbnb */
     const gvDot=(key,o)=>{
       if(key.includes('.')){const[parent,child]=key.split('.');const obj=o.p?P:row;return(obj[parent]||{})[child];}
