@@ -1017,7 +1017,8 @@ const MODULES = {
         const t=money(v);if(!v||!r)return t;
         const a=r.arrivee?new Date(r.arrivee):null,d=r.depart?new Date(r.depart):null;
         if(a&&d){const nuits=Math.max(1,Math.round((d-a)/(86400000)));const pn=Math.round(v/nuits);
-          return t+'<br><span class="muted" style="font-size:11px">'+pn+' /nuit · '+nuits+' n.</span>';}
+          const pc=dpmPrixCanalHtml(r);
+          return t+'<br><span class="muted" style="font-size:11px">'+pn+' /nuit · '+nuits+' n.</span>'+(pc?'<br>'+pc:'');}
         return t;}],["statut_paiement","Paiement",v=>pill(v)]],
     fields:[["bien_id","Bien",{ref:"bien",req:1}],["voyageur_id","Voyageur",{ref:"voyageur"}],
       ["arrivee","Arrivée",{type:"date",req:1}],["depart","Départ",{type:"date",req:1}],
@@ -4289,6 +4290,13 @@ async function syncDispoBeds24(bienId,minD,maxD){
   }catch(e){ return {ok:false,error:String(e&&e.message||e)}; }
 }
 
+/* Prix demandé (catalogue, MAD) et prix réellement facturé par la plateforme (25 déc. 2026).
+   prix_total = hébergement facturé par la plateforme, converti en MAD ; prix_demande = prix catalogue avant remises ;
+   montant_canal = le même montant dans la devise de la plateforme (EUR). */
+function dpmPrixCanalHtml(r){ try{ if(!r||r.montant_canal==null) return '';
+    const eur=Number(r.montant_canal).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(r.devise_canal==='EUR'||!r.devise_canal?'€':r.devise_canal);
+    const ecart=(r.prix_demande&&Number(r.prix_demande)>0)?Math.round((1-Number(r.prix_total)/Number(r.prix_demande))*100):null;
+    return '<span class="muted" style="font-size:11px;white-space:nowrap">'+esc(String(r.canal||'plateforme'))+' : <b>'+eur+'</b></span>'+(r.prix_demande!=null?'<br><span class="muted" style="font-size:11px;white-space:nowrap">demandé : '+money(r.prix_demande)+(ecart?' (−'+ecart+' %)':'')+'</span>':''); }catch(e){ return ''; } }
 /* Lien direct vers la fiche de la réservation sur la plateforme (25 déc. 2026). Les demandes faites par bouton sur Booking
    (heure d'arrivée, demandes spéciales) n'arrivent pas dans Beds24, donc pas dans My Hostaway : il faut les lire sur Booking. */
 function dpmLienOta(r,bien){
@@ -5547,7 +5555,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-20h30';
+const DPM_BUILD='2026-12-25-21h10';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -12501,7 +12509,7 @@ async function ficheReservation(id){
           ${f('Nom',esc(voy.nom||'—'))}${f('Email',esc(voy.email||'—'))}${f('Tél.',esc(voy.tel||'—'))}
           ${f('Pays',esc(voy.pays||'—'))}
           <div class="fsec" style="margin-top:12px">Paiement</div>
-          ${f('Total',money(r.prix_total)+moIcon(r,'prix_total','reservation'))}${f('Payé',money(r.montant_paye||0))}
+          ${f('Total',money(r.prix_total)+moIcon(r,'prix_total','reservation'))}${r.montant_canal!=null?f('Facturé par '+esc(String(r.canal||'la plateforme')),Number(r.montant_canal).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'):''}${r.prix_demande!=null?f('Prix demandé (catalogue)',money(r.prix_demande)):''}${f('Payé',money(r.montant_paye||0))}
           ${f('Reste','<span style="color:'+(reste>0?'var(--danger)':'var(--ok)')+'">'+money(reste)+'</span>')}
           ${f('Statut paiement',pill(r.statut_paiement))}
           ${r.financier_fige?.fige_le?f('Figé le',fdate(r.financier_fige.fige_le)):''}
