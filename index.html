@@ -910,7 +910,8 @@ const MODULES = {
       ["nuits_max","Nuits maximum",{type:"number",p:1}],
       ["prix_personne_supp","Prix par personne supplémentaire / nuit",{type:"number"}],
       ["prix_enfant_supp","Prix par enfant supplémentaire / nuit 🌐",{type:"number",p:1}],
-      ["frais_menage","Frais de ménage",{type:"number"}],
+      ["frais_menage","Frais de ménage facturés au voyageur (par séjour)",{type:"number"}],
+      ["menage_cout","Ménage déduit au propriétaire (par séjour)",{type:"number",p:1,placeholder:"ex. 250 — repris dans la facture de l'espace propriétaire"}],
       ["taxe_sejour_nuit","Taxe de séjour / nuit",{type:"number"}],
       ["tva_propriete","TVA de la propriété (%) 🌐",{type:"number",p:1}],
       ["caution","Caution demandée",{type:"number",p:1}],
@@ -5810,7 +5811,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-22h00';
+const DPM_BUILD='2026-12-26-00h10';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
