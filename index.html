@@ -643,12 +643,15 @@ if(location.hash.startsWith('#checkin=')){
         <div class="row2"><div class="field"><label>Date de naissance</label><input class="ca_naiss" type="date"></div><div class="field"><label>Nationalité</label><input class="ca_nat" type="text"></div></div>
         <div class="field"><label>N° passeport / carte d'identité</label><input class="ca_piece" type="text"></div></div>`;
     box.innerHTML=`${sejour}
-      <h4 style="margin:4px 0 8px">Vous (personne qui a réservé)</h4>
+      <div style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:4px 0 8px"><h4 style="margin:0">Vous (personne qui a réservé)</h4><span class="sp"></span><div class="field" style="margin:0;min-width:160px"><label for="ci_langue" style="font-size:11px">Votre langue</label><select id="ci_langue"><option value="fr">Français</option><option value="en">English</option><option value="es">Español</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option><option value="ar">العربية</option></select></div></div>
       <div class="row2">${f('ci_nom','Nom *','text','Votre nom de famille')}${f('ci_prenom','Prénom *','text','Votre prénom')}</div>
       <div class="row2">${f('ci_naiss','Date de naissance','date','')}${f('ci_nat','Nationalité','text','Française')}</div>
       <div class="row2">${f('ci_pass','N° passeport / carte d\'identité','text','')}${f('ci_pays','Pays de résidence','text','France')}</div>
       <div class="row2">${f('ci_email','E-mail','email','vous@exemple.com')}${f('ci_tel','Téléphone (avec indicatif)','tel','+33 6 ...')}</div>
-      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:2px 0 14px;cursor:pointer"><input id="ci_wa" type="checkbox" style="margin-top:3px;width:auto"><span>J'accepte de recevoir les informations de mon séjour (guide, accès, rappels) par WhatsApp à ce numéro.</span></label>
+      <div class="field" style="margin:2px 0 6px"><label>WhatsApp</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;font-weight:400;color:var(--ink)"><input id="ci_wa_same" type="checkbox" checked style="width:auto"><span>Mon numéro WhatsApp est identique à mon téléphone</span></label>
+        <div id="ci_wa_wrap" style="display:none;margin-top:8px"><label for="ci_wa_num" style="font-size:11px">Numéro WhatsApp (avec indicatif)</label><input id="ci_wa_num" type="tel" placeholder="+33 6 ..."></div></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:2px 0 14px;cursor:pointer"><input id="ci_wa" type="checkbox" checked style="margin-top:3px;width:auto"><span>J'accepte de recevoir les informations de mon séjour (guide, accès, rappels) par WhatsApp.</span></label>
       <h4 style="margin:4px 0 4px">Les autres voyageurs</h4>
       <p class="muted" style="font-size:12.5px;margin:0 0 8px">Une ligne par personne qui séjourne avec vous, enfants compris.</p>
       <div id="ciAccs"></div>
@@ -666,18 +669,24 @@ if(location.hash.startsWith('#checkin=')){
     document.getElementById("ciAccAdd").onclick=ajouter;
     for(let i=1;i<nbResa;i++) ajouter();
     document.getElementById("ci_nb").value=nbResa;
+    const waSameEl=document.getElementById("ci_wa_same"), waWrapEl=document.getElementById("ci_wa_wrap");
+    if(waSameEl)waSameEl.onchange=()=>{waWrapEl.style.display=waSameEl.checked?'none':'block';};
     document.getElementById("ciPubSave").onclick=async()=>{
       const g=id=>document.getElementById(id).value.trim();
       const nom=g("ci_nom"),prenom=g("ci_prenom"),err=document.getElementById("ciPubErr");
       if(!nom||!prenom){err.textContent="Nom et prénom sont obligatoires.";return;}
       const tel=g("ci_tel"), wa=document.getElementById("ci_wa").checked;
-      if(wa&&!tel){err.textContent="Indiquez votre numéro de téléphone pour recevoir les informations par WhatsApp.";return;}
+      const waSame=document.getElementById("ci_wa_same").checked;
+      const waNum=waSame?tel:g("ci_wa_num");
+      const langue=document.getElementById("ci_langue").value||null;
+      if(wa&&waSame&&!tel){err.textContent="Indiquez votre numéro de téléphone (ou décochez « identique » et saisissez un numéro WhatsApp).";return;}
+      if(wa&&!waSame&&!waNum){err.textContent="Indiquez votre numéro WhatsApp, ou cochez « identique au téléphone ».";return;}
       const lignes=[...accs.querySelectorAll(".ciAcc")].map(d=>({nom:d.querySelector(".ca_nom").value.trim(),prenom:d.querySelector(".ca_prenom").value.trim(),
         date_naissance:d.querySelector(".ca_naiss").value||null,nationalite:d.querySelector(".ca_nat").value.trim()||null,num_piece:d.querySelector(".ca_piece").value.trim()||null}));
       if(lignes.some(l=>!l.nom&&(l.prenom||l.date_naissance||l.nationalite||l.num_piece))){err.textContent="Indiquez le nom de chaque voyageur ajouté, ou retirez la ligne.";return;}
       const voyageurs=lignes.filter(l=>l.nom);
       document.getElementById("ciPubSave").disabled=true; err.textContent="";
-      const upd={nom,prenom,email:g("ci_email")||null,telephone:tel||null,accord_whatsapp:wa,
+      const upd={nom,prenom,email:g("ci_email")||null,telephone:tel||null,accord_whatsapp:wa,whatsapp:(wa?(waNum||null):null),langue,
         nationalite:g("ci_nat")||null,num_passeport:g("ci_pass")||null,date_naissance:document.getElementById("ci_naiss").value||null,pays:g("ci_pays")||null,
         heure_arrivee:document.getElementById("ci_heure").value||null,
         nb_personnes:String(Number(document.getElementById("ci_nb").value)||(voyageurs.length+1)),
