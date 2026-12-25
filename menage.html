@@ -320,7 +320,6 @@ function render(D){
     const wa=p=>{const d=String(p||'').replace(/[^0-9]/g,'');return d?'https://wa.me/'+d:'';};
     const stMap={confirmee:['✅ Séjour confirmé','badge ok'],en_attente:['🕓 En attente','badge'],sejour_proprietaire:['🏠 Séjour propriétaire','badge']};
     h+=aVenir.map(s=>{
-      const turnover=arrSet.has(s.bien_id+'|'+String(s.depart).slice(0,10));
       const hc=hhmm(s.heure_checkout), hi=hhmm(s.heure_checkin);
       const st=stMap[s.statut]||[s.statut||'',''];
       const voyNum=s.whatsapp||s.tel, voyWa=wa(voyNum);
@@ -330,7 +329,6 @@ function render(D){
           +'<div class="pz"><div class="lbl">🛬 Arrivée</div><div class="val">'+dlabel(s.arrivee)+(hi?' · '+hi:'')+'</div></div>'
           +'<div class="pz"><div class="lbl">🧹 Départ (ménage)</div><div class="val">'+dlabel(s.depart)+(hc?' · '+hc:'')+'</div></div>'
         +'</div>'
-        +(turnover?'<div class="badge">⚡ Arrivée le jour même — ménage à faire entre les deux</div>':'')
         +'<div class="row" style="margin-top:8px;border-top:1px dashed #e7e3d8;padding-top:8px">'
           +'<div class="pz"><div class="lbl">🧳 Voyageur</div><div class="val">'+(s.voyageur?esc(s.voyageur):'—')+(s.nb_personnes?' ('+s.nb_personnes+' pers.)':'')+'</div></div>'
           +(voyNum?'<div class="pz"><div class="lbl">Téléphone</div><div class="val">'+esc(voyNum)+'</div></div>':'')
