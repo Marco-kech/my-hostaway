@@ -5555,7 +5555,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-20h05';
+const DPM_BUILD='2026-12-25-20h15';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -8251,11 +8251,11 @@ async function cgDroitsEspace(propId){
     ${liens.length?'':'<p class="err">Ce propriétaire n\'a pas encore de lien d\'espace : créez-le d\'abord (Liens propriétaires › « + Créer le lien »).</p>'}
     <h4 style="margin:10px 0 4px">Onglets visibles par le propriétaire</h4>
     <p class="phnote" style="margin:0 0 6px">« Mes biens » est toujours visible. Décochez un onglet pour le masquer. Les messages que vous écrivez restent enregistrés même si « Messages » est masqué.</p>
-    <div style="display:flex;gap:14px;flex-wrap:wrap">${CG_ESP_ONGLETS.map(([k,l])=>`<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="cgdOng" value="${k}" ${masq.includes(k)?'':'checked'}> ${l}</label>`).join('')}</div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap">${CG_ESP_ONGLETS.map(([k,l])=>`<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;flex:none" class="cgdOng" value="${k}" ${masq.includes(k)?'':'checked'}> ${l}</label>`).join('')}</div>
     <h4 style="margin:14px 0 4px">Modifications par le propriétaire</h4>
     <p class="phnote" style="margin:0 0 6px">Si vous l'autorisez, le propriétaire propose ses changements ; rien n'est appliqué tant que vous n'avez pas validé, et chaque version reste dans l'historique ci-dessous avec les anciennes valeurs.</p>
-    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cgdMF" ${o.modif_fiche?'checked':''}> Il peut proposer des modifications de sa fiche (coordonnées, interlocuteurs, règlement)</label>
-    <label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" id="cgdMB" ${o.modif_biens?'checked':''}> Il peut proposer des modifications de ses biens (Wi-Fi, codes d'accès, instructions, règles, présentation)</label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;flex:none" id="cgdMF" ${o.modif_fiche?'checked':''}> Il peut proposer des modifications de sa fiche (coordonnées, interlocuteurs, règlement)</label>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" style="width:auto;flex:none" id="cgdMB" ${o.modif_biens?'checked':''}> Il peut proposer des modifications de ses biens (Wi-Fi, codes d'accès, instructions, règles, présentation)</label>
     <div style="margin-top:12px"><button class="btn g" id="cgdSave" ${liens.length?'':'disabled'}>Enregistrer</button> <span class="err" id="cgdErr"></span></div>
     <h4 style="margin:18px 0 6px">Historique des modifications ${att?`<span class="pill gold">${att} à valider</span>`:''}</h4>
     ${hist||'<div class="muted">Aucune modification proposée pour l\'instant.</div>'}</div>`;

@@ -194,9 +194,7 @@ function renderPart(d,app){
       '<div class="card"><h3>Organisation &amp; règlement</h3><table><tbody>'+[['Ressources',ress.join(', ')],['Règlement',f.reglement],['Note',f.note]].filter(x=>x[1]).map(th).join('')+'</tbody></table></div>';
 
   } else if(cur==="Messages"){
-    body='<div style="margin-bottom:12px"><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Messages — DPM Conciergerie</h2></div>'+
-      '<div class="card"><div id="pMsgFil" style="min-height:220px;max-height:420px;overflow:auto;padding:4px 2px"><p class="muted">Chargement…</p></div>'+
-      '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px"><textarea id="pMsgTxt" rows="2" maxlength="4000" placeholder="Message à DPM Conciergerie…" style="flex:1;padding:8px;border:1px solid var(--ligne);border-radius:8px;font:inherit"></textarea><button onclick="pMsgEnvoyer()" id="pMsgBtn" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:10px 16px;cursor:pointer">Envoyer</button></div></div>';
+    body='<div class="card"><h3>Messages</h3><p class="muted" style="margin:0 0 6px">Échangez directement avec l\'équipe DPM.</p><p class="muted" style="font-size:12px">💬 La messagerie en temps réel arrive dans une prochaine version.</p></div>';
   }
 
   app.innerHTML=head('',f.nom||'Partenaire')+'<div class="wrap"><h1>Espace partenaire<span class="ro">lecture seule</span></h1>'+
@@ -404,7 +402,9 @@ function renderProp(d,app){
       '<div class="card"><h3>Règlement</h3><table><tbody><tr><th style="width:40%">Mode de règlement</th><td>'+esc(prop.paiement||'—')+'</td></tr><tr><th>Coordonnées de règlement (reversements DPM)</th><td style="white-space:pre-wrap">'+esc(prop.reglement||prop.rib||'—')+'</td></tr></tbody></table></div>';
 
   } else if(TAB===6){ /* MESSAGES */
-    body='<div class="card"><h3>Messages</h3><p class="muted" style="margin:0 0 6px">Échangez directement avec votre concierge DPM.</p><p class="muted" style="font-size:12px">💬 La messagerie en temps réel avec votre concierge arrive dans une prochaine version.</p></div>';
+    body='<div style="margin-bottom:12px"><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Messages — DPM Conciergerie</h2></div>'+
+      '<div class="card"><div id="pMsgFil" style="min-height:220px;max-height:420px;overflow:auto;padding:4px 2px"><p class="muted">Chargement…</p></div>'+
+      '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px"><textarea id="pMsgTxt" rows="2" maxlength="4000" placeholder="Message à DPM Conciergerie…" style="flex:1;padding:8px;border:1px solid var(--ligne);border-radius:8px;font:inherit"></textarea><button onclick="pMsgEnvoyer()" id="pMsgBtn" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:10px 16px;cursor:pointer">Envoyer</button></div></div>';
   }
 
   app.innerHTML=head('',prop.nom||'Propriétaire')+'<div class="wrap"><h1>Espace propriétaire<span class="ro">lecture seule</span></h1>'+
