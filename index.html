@@ -11952,7 +11952,7 @@ async function renderAutoMsg(){
 
 /* ---------- TACHES AUTOMATIQUES ---------- */
 /* Tâches à créer pour une règle : réservations confirmées/terminées (30 j passés → 60 j à venir), sans doublon */
-function tachesPourRegle(rule,resa,taches,today){
+function tachesPourRegle(rule,resa,taches,today,menageParBien){
   const has=(rid,type)=>(taches||[]).some(t=>t.reservation_id===rid&&(t.type===type));
   const out=[];
   (resa||[]).forEach(r=>{
@@ -11964,7 +11964,7 @@ function tachesPourRegle(rule,resa,taches,today){
     const date=isoD(d), heure=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
     let ech=date;
     if(rule.echeance==="prochaine_arrivee"){const nx=(resa||[]).filter(x=>x.bien_id===r.bien_id&&x.id!==r.id&&x.arrivee>=r.depart).map(x=>x.arrivee).sort()[0];ech=nx||null;}
-    out.push({tenant_id:state.tenant.id,bien_id:r.bien_id,reservation_id:r.id,intervenant_id:rule.intervenant_id||null,menage_id:rule.menage_id||null,superviseur_id:rule.superviseur_id||null,type:rule.type,titre:rule.nom,date_prevue:date,heure_prevue:heure,date_echeance:ech,statut:(date<today?"fait":"a_faire"),priorite:1,cout:rule.cout,tache_auto_id:rule.id});
+    out.push({tenant_id:state.tenant.id,bien_id:r.bien_id,reservation_id:r.id,intervenant_id:rule.intervenant_id||null,menage_id:rule.menage_id||(menageParBien&&menageParBien[r.bien_id])||null,superviseur_id:rule.superviseur_id||null,type:rule.type,titre:rule.nom,date_prevue:date,heure_prevue:heure,date_echeance:ech,statut:(date<today?"fait":"a_faire"),priorite:1,cout:rule.cout,tache_auto_id:rule.id});
   });
   return out;
 }
@@ -11975,15 +11975,21 @@ async function renderTachesAuto(){
   const today=isoD(new Date());
   const back=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
   const horizon=new Date(Date.now()+60*864e5).toISOString().slice(0,10);
-  const [{data:rules,error},{data:resa},{data:taches}]=await Promise.all([
+  const [{data:rules,error},{data:resa},{data:taches},{data:mb},{data:intv}]=await Promise.all([
     sb.from("tache_auto").select("*").order("cree_le"),
     sb.from("reservation").select("*").in("statut",["confirmee","terminee"]).gte("depart",back).lte("arrivee",horizon),
     sb.from("tache").select("reservation_id,type"),
+    sb.from("menage_bien").select("intervenant_id,bien_id,actif").eq("tenant_id",state.tenant.id),
+    sb.from("intervenant").select("id,type").eq("tenant_id",state.tenant.id),
   ]);
   if(error){$("#content").innerHTML=`<div class="panel"><div class="empty">Erreur : ${esc(error.message)}</div></div>`;return;}
+  /* Correspondance bien -> femme de ménage affectée (type menage), pour router la tâche/message vers la bonne personne */
+  const typeById={}; (intv||[]).forEach(i=>typeById[i.id]=i.type);
+  const menageParBien={};
+  (mb||[]).forEach(x=>{ if(!x.actif)return; if(typeById[x.intervenant_id]==='menage' && !menageParBien[x.bien_id]) menageParBien[x.bien_id]=x.intervenant_id; });
   state.cache=state.cache||{}; state.cache.taches_auto=rules||[];
   const todo={}; let total=0; const vus=[...(taches||[])];
-  (rules||[]).forEach(r=>{ if(!r.actif){todo[r.id]=[];return;} const l=tachesPourRegle(r,resa,vus,today); todo[r.id]=l; l.forEach(x=>vus.push({reservation_id:x.reservation_id,type:x.type})); total+=l.length; });
+  (rules||[]).forEach(r=>{ if(!r.actif){todo[r.id]=[];return;} const l=tachesPourRegle(r,resa,vus,today,menageParBien); todo[r.id]=l; l.forEach(x=>vus.push({reservation_id:x.reservation_id,type:x.type})); total+=l.length; });
   const rows=(rules||[]).map(r=>`<tr><td><b>${esc(r.nom)}</b>${r.description?'<div class="muted" style="font-size:11px">'+esc(r.description)+'</div>':''}</td><td>${pill(r.type)}</td>
     <td>${libEvenementAuto(r)}</td><td>${r.echeance==="prochaine_arrivee"?"Prochaine arrivée":"Même jour"}</td>
     <td>${r.canal?pill(r.canal):"Tous"}</td><td>${r.bien_id?refName("bien",r.bien_id):"Toutes"}</td>
