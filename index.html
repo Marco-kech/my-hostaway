@@ -1009,7 +1009,7 @@ const MODULES = {
       const nm=esc(voy.nom||'?');const em=voy.email?`<br><span class="muted" style="font-size:11px">📧 ${esc(voy.email)}</span>`:'';
       const ph=voy.tel?`<br><span class="muted" style="font-size:11px">📱 ${esc(voy.tel)}</span>`:'';
       return`<a href="#" onclick="event.preventDefault();event.stopPropagation();ficheVoyageur('${v}')" style="color:var(--dpm-vert);font-weight:600;text-decoration:none" title="Voir la fiche voyageur">${nm}</a>${em}${ph}`;}],
-      ["arrivee","Arrivée",v=>fdate(v)],["depart","Départ",v=>fdate(v)],["canal","Canal",v=>pill(v)],["unite_id","Unité",v=>v?refName("bien_unite",v):""],
+      ["arrivee","Séjour",(v,r)=>{ const d=r&&r.depart; const n=(v&&d)?Math.max(1,Math.round((new Date(d+'T12:00:00Z')-new Date(v+'T12:00:00Z'))/86400000)):0; return '<span style="white-space:nowrap">'+fdate(v)+' → '+fdate(d)+(n?' <span class="muted" style="font-size:11px">· '+n+' nuit'+(n>1?'s':'')+'</span>':'')+'</span>'; }],["canal","Canal",v=>pill(v)],["unite_id","Unité",v=>v?refName("bien_unite",v):""],
       ["statut","Statut",v=>pill(v)],["prix_total","Total",(v,r)=>{
         const t=money(v);if(!v||!r)return t;
         const a=r.arrivee?new Date(r.arrivee):null,d=r.depart?new Date(r.depart):null;
@@ -3494,7 +3494,11 @@ function paintList(k){
   if(isModeles&&!st.familleFilter)st.familleFilter='all';
   const familleFilterFn=r=>{if(!isModeles||st.familleFilter==='all')return true;return (r.destinataire||'voyageur')===st.familleFilter;};
   const inRange=d=>d&&(!st.from||d>=st.from)&&(!st.to||d<=st.to);
-  const extra=isResa&&!!(st.from||st.to||st.canal);
+  /* Réservations (25 déc. 2026) : filtres par bien, par mois, par canal, par dates, et archives (une réservation archivée n'est ni supprimée ni annulée). */
+  if(isResa&&!st.arch)st.arch='non';
+  const extra=isResa&&!!(st.from||st.to||st.canal||st.bien||st.mois||st.arch!=='non');
+  const _moisOk=r=>{ if(!st.mois)return true; const [yy,mm]=st.mois.split('-').map(Number); const deb=st.mois+'-01'; const fin=st.mois+'-'+String(new Date(yy,mm,0).getDate()).padStart(2,'0'); return !!r.arrivee&&!!r.depart&&r.arrivee<=fin&&r.depart>=deb; };
+  const _archOk=r=>st.arch==='tous'?true:(st.arch==='oui'?!!r.archivee:!r.archivee);
   /* Filtre prestations par type */
   if(isPresta&&!st.typeFilter)st.typeFilter="all";
   if(isPresta&&!st.fournFilter)st.fournFilter="";
@@ -3506,7 +3510,7 @@ function paintList(k){
     if(st.fournFilter){if(r.type==="externe"&&r.partenaire_id!==st.fournFilter)return false; if(r.type==="interne"&&r.proprietaire_id!==st.fournFilter)return false; if(r.type==="dpm")return false;}
     return true;
   };
-  const filtered=all.filter(r=>(!q||textOf(r).includes(q))&&prestaFilter(r)&&familleFilterFn(r)&&(!isResa||(((!st.from&&!st.to)||inRange(r.arrivee)||inRange(r.depart))&&(!st.canal||r.canal===st.canal))));
+  const filtered=all.filter(r=>(!q||textOf(r).includes(q))&&prestaFilter(r)&&familleFilterFn(r)&&(!isResa||(((!st.from&&!st.to)||inRange(r.arrivee)||inRange(r.depart))&&(!st.canal||r.canal===st.canal)&&(!st.bien||r.bien_id===st.bien)&&_moisOk(r)&&_archOk(r))));
   const total=filtered.length, size=st.size||20, pages=Math.max(1,Math.ceil(total/size));
   if(st.page>pages)st.page=pages; if(st.page<1)st.page=1;
   const start=(st.page-1)*size, pageRows=filtered.slice(start,start+size);
@@ -3520,6 +3524,7 @@ function paintList(k){
       ${m.table==='partenaire'?`<button class="btn o sm" data-voirpart="${r.id}" title="Fiche partenaire">👁</button>`:''}
       ${m.table==='proprietaire'?`<button class="btn o sm" data-voirprop="${r.id}" title="Fiche propriétaire">👁</button>`:''}
       ${(m.table==='intervenant'&&(r.type==='menage'||r.type==='chef_service'))?`<button class="btn o sm" data-menbiens="${r.id}" title="Biens attribués à cette personne">🏠 Biens</button>`:''}
+      ${m.table==='reservation'?`<button class="btn o sm" data-archiver="${r.id}" title="${r.archivee?'Sortir des archives':'Archiver (sans supprimer)'}">${r.archivee?'↩ Désarchiver':'📦'}</button>`:''}
       <button class="btn o sm" data-ed="${r.id}">✏️</button>
       <button class="btn d sm" data-del="${r.id}">×</button></div></td></tr>${m.table==='bien'?otaResteHtml(r,m.cols.length+1):''}`;
   }).join("");
@@ -3541,11 +3546,14 @@ function paintList(k){
       return `<div style="display:flex;gap:6px;align-items:center;padding:10px 14px 0;flex-wrap:wrap;font-size:13px" id="prestaFilters">
         ${tb("all","Toutes ("+cToutes+")")} ${tb("dpm","DPM ("+cDpm+")")} ${tb("externe","Partenaires ("+cPart+")")} ${tb("interne","Internes ("+cInt+")")}
         <select id="lsFourn" style="font-size:13px;padding:6px 8px;min-width:180px"><option value="">Tous les partenaires et propriétaires</option>${fOpts}</select></div>`;})():''}
-    ${isResa?`<div style="display:flex;gap:8px;align-items:center;padding:10px 14px 0;flex-wrap:wrap;font-size:12px">
-      <span class="muted">Arrivée ou départ du</span><input type="date" id="lsFrom" value="${st.from||''}">
-      <span class="muted">au</span><input type="date" id="lsTo" value="${st.to||''}">
+    ${isResa?`<div style="display:flex;gap:6px;align-items:center;padding:10px 14px 0;flex-wrap:nowrap;overflow-x:auto;font-size:12px;white-space:nowrap">
+      <select id="lsBien" style="max-width:210px"><option value="">Bien : tous</option>${(state.opts.bien||[]).map(b=>`<option value="${b.id}" ${st.bien===b.id?'selected':''}>${esc(String(b.nom||'').replace(/\s+/g,' ').trim())}</option>`).join("")}</select>
+      <input type="month" id="lsMois" value="${st.mois||''}" title="Mois du séjour" style="max-width:150px">
       <select id="lsCanal"><option value="">Canal : tous</option>${["direct","airbnb","booking","vrbo","expedia","abritel","autre"].map(c=>`<option value="${c}" ${st.canal===c?'selected':''}>${c}</option>`).join("")}</select>
-      ${extra?`<button class="btn o sm" id="lsReset">Réinitialiser les filtres</button>`:''}</div>`:''}
+      <span class="muted">du</span><input type="date" id="lsFrom" value="${st.from||''}" title="Arrivée ou départ à partir du" style="max-width:135px">
+      <span class="muted">au</span><input type="date" id="lsTo" value="${st.to||''}" title="Arrivée ou départ jusqu'au" style="max-width:135px">
+      <span style="display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden">${[['non','En cours'],['oui','Archivées'],['tous','Toutes']].map(([v,l])=>`<button data-arch-f="${v}" style="border:0;padding:5px 9px;font-size:12px;cursor:pointer;background:${st.arch===v?'#14352A':'transparent'};color:${st.arch===v?'#fff':'inherit'};font-weight:${st.arch===v?'700':'400'}">${l}${v==='oui'?' ('+all.filter(r=>r.archivee).length+')':''}</button>`).join('')}</span>
+      ${extra?`<button class="btn o sm" id="lsReset">Réinitialiser</button>`:''}</div>`:''}
     ${isModeles?(()=>{const cnt=v=>v==='all'?all.length:all.filter(r=>(r.destinataire||'voyageur')===v).length;const fb=(v,l)=>`<button class="btn sm ${st.familleFilter===v?'':'o'}" data-famf="${v}">${l} (${cnt(v)})</button>`;return `<div style="display:flex;gap:6px;align-items:center;padding:10px 14px 0;flex-wrap:wrap;font-size:13px" id="familleFilters"><span class="muted" style="font-size:12px">Famille :</span>${fb('all','Toutes')} ${FAMILLES.map(([v,l])=>fb(v,l)).join(' ')}</div>`;})():''}
     <div style="display:flex;gap:8px;align-items:center;padding:10px 14px;flex-wrap:wrap">
       <input id="lsQ" placeholder="Rechercher…" value="${esc(st.q||'')}" style="flex:1;min-width:160px">
@@ -3569,7 +3577,12 @@ function paintList(k){
   if(isModeles){document.querySelectorAll("[data-famf]").forEach(b=>b.onclick=()=>{st.familleFilter=b.dataset.famf;st.page=1;paintList(k);});}
   if(isResa){const f=document.getElementById('lsFrom'),t=document.getElementById('lsTo'),cn=document.getElementById('lsCanal'),rs=document.getElementById('lsReset');
     f.onchange=()=>{st.from=f.value;st.page=1;paintList(k);}; t.onchange=()=>{st.to=t.value;st.page=1;paintList(k);};
-    cn.onchange=()=>{st.canal=cn.value;st.page=1;paintList(k);}; if(rs)rs.onclick=()=>{st.from="";st.to="";st.canal="";st.page=1;paintList(k);};}
+    cn.onchange=()=>{st.canal=cn.value;st.page=1;paintList(k);}; if(rs)rs.onclick=()=>{st.from="";st.to="";st.canal="";st.bien="";st.mois="";st.arch="non";st.page=1;paintList(k);};
+    const lb=document.getElementById('lsBien'),lm=document.getElementById('lsMois');
+    if(lb)lb.onchange=()=>{st.bien=lb.value;st.page=1;paintList(k);}; if(lm)lm.onchange=()=>{st.mois=lm.value;st.page=1;paintList(k);};
+    document.querySelectorAll('[data-arch-f]').forEach(x=>x.onclick=()=>{st.arch=x.dataset.archF;st.page=1;paintList(k);});
+    document.querySelectorAll('[data-archiver]').forEach(x=>x.onclick=async(e)=>{ e.stopPropagation(); const id=x.dataset.archiver; const row=(state.cache[k]||[]).find(r=>r.id===id); if(!row)return; const val=!row.archivee;
+      const {error}=await sb.from('reservation').update({archivee:val}).eq('id',id); if(error){toast('Erreur : '+error.message);return;} row.archivee=val; toast(val?'📦 Réservation archivée':'Réservation sortie des archives'); paintList(k); });}
   document.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>openForm(k,(state.cache[k]||[]).find(x=>x.id===b.dataset.ed)));
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>delRow(k,b.dataset.del));
   document.querySelectorAll("[data-send]").forEach(b=>b.onclick=()=>sendMessageEmail(k,b.dataset.send));
@@ -5530,7 +5543,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-19h25';
+const DPM_BUILD='2026-12-25-19h45';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
