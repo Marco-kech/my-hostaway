@@ -247,7 +247,7 @@ function drawDay(){
   if(!it.dep.length&&!it.arr.length){h+='<div class="empty" style="padding:12px">Rien de prévu ce jour-là.</div>';}
   else{
     it.dep.forEach(s=>{const hc=hhmm(s.heure_checkout);const turn=it.arr.some(a=>a.bien_id===s.bien_id);
-      h+='<div class="di"><div class="ic">🧹</div><div><b>Ménage — '+esc(s.bien||'')+'</b><div class="semx">Départ'+(hc?' à '+hc:'')+(s.voyageur?' · '+esc(s.voyageur):'')+(turn?' · ⚡ arrivée le jour même':'')+'</div>'+((DATA.role==='chef_service'&&s.responsable)?'<div class="semx">Responsable : '+esc(s.responsable)+'</div>':'')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(bienById(s.bien_id))+'<button class="mbtn" data-menage="'+s.bien_id+'">🧽 Faire le ménage</button></div></div></div>';});
+      h+='<div class="di"><div class="ic">🧹</div><div><b>Ménage — '+esc(s.bien||'')+'</b><div class="semx">Départ'+(hc?' à '+hc:'')+(s.voyageur?' · '+esc(s.voyageur):'')+(turn?' · ⚡ arrivée le jour même':'')+'</div>'+((DATA.role==='chef_service'&&s.responsable)?'<div class="semx">Responsable : '+esc(s.responsable)+'</div>':'')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(bienById(s.bien_id))+menageBtn(s.bien_id)+'</div></div></div>';});
     it.arr.forEach(s=>{const hi=hhmm(s.heure_checkin);
       h+='<div class="di"><div class="ic">🛬</div><div><b>Arrivée — '+esc(s.bien||'')+'</b><div class="semx">'+(hi?'à '+hi:'heure à confirmer')+(s.nb_personnes?' · '+s.nb_personnes+' pers.':'')+(s.voyageur?' · '+esc(s.voyageur):'')+'</div></div></div>';});
   }
@@ -280,6 +280,11 @@ async function sendMsg(){
   if(btn)btn.disabled=false;
   if(!res||res.error){toast((res&&res.error)||'Erreur');return;}
   inp.value='';loadMsg();
+}
+function menageBtn(bienId, extraStyle){
+  const chef=(DATA&&DATA.role==='chef_service');
+  const label=chef?'👁 Voir la fiche ménage':'🧽 Faire le ménage';
+  return '<button class="mbtn"'+(extraStyle?' style="'+extraStyle+'"':'')+' data-menage="'+bienId+'">'+label+'</button>';
 }
 function render(D){
   DATA=D; SEL=null;
@@ -316,7 +321,7 @@ function render(D){
   const biens=D.biens||[];
   h+='<h2>🏠 Mes biens ('+biens.length+')</h2>';
   if(!biens.length){h+='<div class="card empty">Aucun bien ne t\'a encore été attribué. Le responsable va s\'en occuper.</div>';}
-  else{h+='<div class="card">'+biens.map(b=>'<div class="bienc"><b>'+esc(b.nom)+'</b>'+(b.adresse?'<div class="adr">'+esc(b.adresse)+'</div>':'')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(b)+'<button class="mbtn" data-menage="'+b.id+'">🧽 Faire le ménage</button></div></div>').join('')+'</div>';}
+  else{h+='<div class="card">'+biens.map(b=>'<div class="bienc"><b>'+esc(b.nom)+'</b>'+(b.adresse?'<div class="adr">'+esc(b.adresse)+'</div>':'')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+itiBtn(b)+menageBtn(b.id)+'</div></div>').join('')+'</div>';}
 
   // Tâches affectées
   const taches=D.taches||[];
@@ -388,7 +393,7 @@ function render(D){
           +(s.email?'<a class="mbtn" href="mailto:'+esc(s.email)+'">✉️ E-mail voyageur</a>':'<span class="mbtn" style="background:#e7e3d8;color:#9a948a;cursor:not-allowed" title="E-mail non renseigné">✉️ E-mail voyageur</span>')
         +'</div>'
         +((D.role==='chef_service'&&s.responsable)?'<div class="row" style="margin-top:6px"><div class="pz"><div class="lbl">Responsable</div><div class="val">'+esc(s.responsable)+'</div></div></div>':'')
-        +'<div style="margin-top:10px"><button class="mbtn" style="background:#14352A;color:#fff;font-weight:600" data-menage="'+s.bien_id+'">🧽 Faire le ménage</button></div>'
+        +'<div style="margin-top:10px">'+menageBtn(s.bien_id,'background:#14352A;color:#fff;font-weight:600')+'</div>'
         +'</div>';
     }).join('');
   }
