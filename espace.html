@@ -189,154 +189,8 @@ function renderPart(d,app){
     const inter=Array.isArray(f.interlocuteurs)?f.interlocuteurs:[];const ress=Array.isArray(f.ressources)?f.ressources:[];
     body='<div class="card"><h3>Identité</h3><table><tbody>'+[['Nom',f.nom],['Catégorie',f.categorie],['Responsable / contact',f.contact],['Ville',f.ville]].filter(x=>x[1]).map(th).join('')+'</tbody></table></div>'+
       '<div class="card"><h3>Coordonnées</h3><table><tbody>'+[['Téléphone',f.tel],['E-mail',f.email],['Site web',f.site],['ICE',f.ice],['Adresse',f.adresse]].filter(x=>x[1]).map(th).join('')+'</tbody></table></div>'+
-      (inter.length?'<div class="card"><h3>Interlocuteurs</h3><table><thead><tr><th>Nom</th><th>Rôle</th><th>Téléphone</th><th>E-mail</th></tr></thead><tbody>'+inter.map(i=>'<tr><td><b>'+esc(i.nom||'')+'</b></td><td>'+esc(i.role||'')+'</td><td>'+esc(i.tel||'—')+'</td><td>'+esc(i.email||'—')+'</td></tr>').join('')+'</tbody></table></div>':'')+
-      '<div class="card"><h3>Organisation &amp; règlement</h3><table><tbody>'+[['Ressources',ress.join(', ')],['Règlement',f.reglement],['Note',f.note]].filter(x=>x[1]).map(th).join('')+'</tbody></table></div>';
-
-  } else if(cur==="Messages"){
-    body='<div class="card"><h3>Messages</h3><p class="muted" style="margin:0 0 6px">Échangez directement avec l\'équipe DPM.</p><p class="muted" style="font-size:12px">💬 La messagerie en temps réel arrive dans une prochaine version.</p></div>';
-  }
-
-  app.innerHTML=head('',f.nom||'Partenaire')+'<div class="wrap"><h1>Espace partenaire<span class="ro">lecture seule</span></h1>'+
-    '<div class="sub">'+esc(f.nom||'')+(fin?' · accès complet':' · accès planning (employé)')+'</div>'+tabsBar(onglets)+body+'</div>'+
-    '<div class="foot">DPM Conciergerie — Marrakech</div>';
-}
-
-function pPartStats(d){
-  const resv=d.reservations||[];const kind=PST.statKind,off=PST.statOff;const p=pBornes(kind,off);
-  const ok=resv.filter(r=>P_CONF.has(r.statut)&&pDans(r.date,p));
-  const periodeAll=resv.filter(r=>pDans(r.date,p));
-  const net=ok.reduce((s,r)=>s+(r.reversement||0),0);
-  const parStatut=Object.fromEntries(P_STATUTS.map(([k])=>[k,periodeAll.filter(r=>r.statut===k).length]));
-  const topMap={};for(const r of ok){const k=r.prestation||'—';topMap[k]=topMap[k]||{nom:k,icone:r.icone||'',nb:0,net:0};topMap[k].nb++;topMap[k].net+=r.reversement||0;}
-  const top=Object.values(topMap).sort((a,b)=>b.net-a.net);
-  const serie=Array.from({length:12},(_,i)=>{const pm=pBornes('mois',off-11+i);const mOk=resv.filter(r=>P_CONF.has(r.statut)&&r.date>=pm.debut&&r.date<=pm.fin);const dd=new Date(pm.debut+'T00:00:00');return{label:P_MOIS[dd.getMonth()],net:mOk.reduce((s,r)=>s+(r.reversement||0),0),nb:mOk.length,courant:pm.debut===p.debut};});
-  const maxN=Math.max(1,...serie.map(x=>x.net));
-  const hdr='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Statistiques</h2><p class="muted" style="margin:2px 0 0">Période : '+p.label+' · '+periodeAll.length+' demande(s), '+ok.length+' confirmée(s).</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">'+pSeg([['mois','Mois'],['trimestre','Trimestre'],['annee','Année']],kind,'pStatKind')+'<span style="display:inline-flex;border:1px solid var(--ligne);border-radius:8px;overflow:hidden"><button onclick="pStatOff(-1)" style="border:none;padding:6px 12px;cursor:pointer;background:#fff">‹</button><button onclick="pStatOff(0)" style="border:none;padding:6px 12px;background:var(--vert);color:#fff;text-transform:capitalize">'+p.label+'</button><button onclick="pStatOff(1)" style="border:none;padding:6px 12px;cursor:pointer;background:#fff">›</button></span></div></div>';
-  const bars='<div style="display:flex;gap:4px;align-items:flex-end;height:120px">'+serie.map(mo=>'<div style="flex:1;text-align:center" title="'+mo.label+' : '+money(mo.net)+' · '+mo.nb+' résa(s)"><div style="height:90px;display:flex;align-items:flex-end"><div style="width:100%;background:'+(mo.courant?'var(--or)':'var(--vert)')+';height:'+Math.round((mo.net/maxN)*100)+'%;border-radius:4px 4px 0 0;min-height:2px"></div></div><div style="font-size:10px;color:var(--gris)">'+(mo.nb||'')+'</div><div style="font-size:10px">'+mo.label+'</div></div>').join('')+'</div>';
-  const statutLignes=periodeAll.length?P_STATUTS.map(([k,lib,col])=>'<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><span class="pill" style="min-width:90px">'+lib+'</span><div style="flex:1;height:8px;background:#eee;border-radius:4px;overflow:hidden"><div style="height:100%;width:'+Math.round(((parStatut[k]||0)/periodeAll.length)*100)+'%;background:'+col+'"></div></div><b>'+(parStatut[k]||0)+'</b></div>').join(''):'<p class="muted">Pas de demande sur la période.</p>';
-  const topTbl=top.length?'<table><thead><tr><th>Prestation</th><th class="r">Résas</th><th class="r">Votre net</th></tr></thead><tbody>'+top.map(l=>'<tr><td>'+esc(l.icone)+' '+esc(l.nom)+'</td><td class="r">'+l.nb+'</td><td class="r">'+money(l.net)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">Aucune réservation confirmée.</p>';
-  return hdr+'<div class="kpi" style="margin-bottom:14px">'+pTile(ok.length,'Réservations confirmées')+pTile(money(net),'Votre net',null,true)+pTile(ok.length?money(Math.round(net/ok.length)):'—','Net moyen / résa')+'</div>'+
-    '<div class="card"><h3>Évolution sur 12 mois</h3>'+bars+'<p class="muted" style="font-size:12px;margin-top:6px">Barres = votre net par mois · chiffre = nombre de réservations.</p></div>'+
-    '<div class="card"><h3>Répartition par statut</h3>'+statutLignes+'</div>'+
-    '<div class="card"><h3>Top prestations</h3>'+topTbl+'</div>';
-}
-
-/* ===== Espace propriétaire complet (7 onglets, reproduit de DPM Conciergerie) ===== */
-const P_AUJ=new Date().toISOString().slice(0,10);
-const P_J=86400000;
-const P_CONF=new Set(['confirme','fait','venu']);
-const P_MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
-const P_STATUTS=[['attente','En attente','#e8a23d'],['confirme','Confirmé','#2a7d2a'],['fait','Réalisé','#2d6cdf'],['venu','Venu','#2a7d2a'],['refuse','Refusé','#c0392b'],['annule','Annulé','#888']];
-function pISO(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function pDateFR(iso){if(!iso)return'';const d=new Date(iso.slice(0,10)+'T00:00:00');return isNaN(d)?iso:d.toLocaleDateString('fr-FR');}
-function pNuits(a,b){if(!a||!b)return 0;return Math.max(0,Math.round((new Date(b)-new Date(a))/P_J));}
-function pNuitsDans(s,deb,fin){if(!s.arrivee||!s.depart)return 0;const a=new Date(s.arrivee),d=new Date(s.depart),db=new Date(deb),fi=new Date(new Date(fin).getTime()+P_J);const st=a>db?a:db,en=d<fi?d:fi;return Math.max(0,Math.round((en-st)/P_J));}
-function pBornes(kind,off){const d=new Date(P_AUJ+'T00:00:00');
-  if(kind==='annee'){const yy=d.getFullYear()+off;return{debut:yy+'-01-01',fin:yy+'-12-31',label:String(yy),jours:365};}
-  if(kind==='trimestre'){const q=Math.floor(d.getMonth()/3)+off;const yy=d.getFullYear()+Math.floor(q<0?(q-2)/3:q/4);const qq=((q%4)+4)%4;const deb=new Date(yy,qq*3,1),fin=new Date(yy,qq*3+3,0);return{debut:pISO(deb),fin:pISO(fin),label:'T'+(qq+1)+' '+yy,jours:Math.round((fin-deb)/P_J)+1};}
-  const deb=new Date(d.getFullYear(),d.getMonth()+off,1),fin=new Date(d.getFullYear(),d.getMonth()+off+1,0);
-  return{debut:pISO(deb),fin:pISO(fin),label:deb.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),jours:fin.getDate()};}
-const pDans=(x,p)=>x&&x>=p.debut&&x<=p.fin;
-function pCanalIco(c){c=(c||'').toLowerCase();return c==='airbnb'?'🏠':c.startsWith('booking')?'🅱️':c==='direct'?'🌐':'📡';}
-function pModal(titre,html){let o=document.getElementById('pmodal');if(!o){o=document.createElement('div');o.id='pmodal';o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px';o.onclick=e=>{if(e.target===o)o.remove();};document.body.appendChild(o);}o.innerHTML='<div style="background:#fff;border-radius:14px;max-width:620px;width:100%;max-height:85vh;overflow:auto;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h3 style="margin:0;color:var(--vert);font-size:17px">'+titre+'</h3><button onclick="document.getElementById(\'pmodal\').remove()" style="border:none;background:none;font-size:22px;cursor:pointer;color:#888">×</button></div>'+html+'</div>';}
-function pTile(val,lab,hint,or){return '<div style="flex:1;min-width:120px;background:'+(or?'var(--vert)':'#fff')+';'+(or?'color:#fff;':'')+'border:1px solid var(--ligne);border-radius:12px;padding:14px"><div style="font-size:21px;font-weight:700;'+(or?'color:var(--or)':'color:var(--vert)')+'">'+val+'</div><div style="font-size:12px;'+(or?'opacity:.85':'color:var(--gris)')+'">'+esc(lab)+'</div>'+(hint?'<div style="font-size:11px;margin-top:3px;'+(or?'opacity:.75':'color:var(--gris)')+'">'+esc(hint)+'</div>':'')+'</div>';}
-function pSeg(opts,cur,fn){return '<span style="display:inline-flex;border:1px solid var(--ligne);border-radius:8px;overflow:hidden">'+opts.map(o=>'<button onclick="'+fn+'(\''+o[0]+'\')" style="border:none;padding:6px 12px;cursor:pointer;font-size:13px;background:'+(cur===o[0]?'var(--vert)':'#fff')+';color:'+(cur===o[0]?'#fff':'var(--gris)')+'">'+esc(o[1])+'</button>').join('')+'</span>';}
-
-// handlers d'état (globaux)
-window.PST=window.PST||{ym:{y:new Date().getFullYear(),m:new Date().getMonth()},revKind:'mois',statKind:'mois',statOff:0,statTab:'synthese',resaFiltre:'toutes'};
-function pPrevMonth(){const s=PST.ym;PST.ym=s.m===0?{y:s.y-1,m:11}:{y:s.y,m:s.m-1};render();}
-function pNextMonth(){const s=PST.ym;PST.ym=s.m===11?{y:s.y+1,m:0}:{y:s.y,m:s.m+1};render();}
-function pRevKind(k){PST.revKind=k;render();}
-function pStatKind(k){PST.statKind=k;PST.statOff=0;render();}
-function pStatOff(n){PST.statOff+=parseInt(n,10);render();}
-function pStatTab(t){PST.statTab=t;render();}
-function pResaFiltre(f){PST.resaFiltre=f;render();}
-function pSejFiltre(f){PST.sejFiltre=f;render();}
-/* Informations voyageur du bien (25 déc. 2026) : affichées au propriétaire en lecture seule, pour qu'il puisse les donner.
-   Elles se saisissent dans My Hostaway, fiche du bien › Arrivée & accès. */
-function pInfosVoy(b){
-  const L=[['📶 Wifi — réseau',b.wifi_nom],['🔑 Wifi — code',b.wifi_code],['🚪 Boîte à clés — entrée rez-de-chaussée',b.code_entree_rdc],['🗝 Boîte à clés — appartement',b.code_boite_appartement],['🚗 Code garage',b.code_garage],['🔢 Code de porte',b.code_porte],['🕒 Arrivée à partir de',b.checkin],['🕚 Départ avant',b.checkout],['☎ Contact d\'urgence',b.contact_urgence]];
-  return '<div style="margin-top:12px;border-top:1px solid var(--ligne);padding-top:10px"><div class="muted" style="font-size:12px;font-weight:600;margin-bottom:6px">Informations voyageur</div>'+
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'+L.map(x=>'<div style="font-size:13px"><div class="muted" style="font-size:11px">'+esc(x[0])+'</div><div style="font-weight:600">'+(x[1]?esc(String(x[1])):'<span class="muted" style="font-weight:400">non renseigné</span>')+'</div></div>').join('')+'</div>'+
-    (b.instructions_arrivee?'<div style="margin-top:8px;font-size:13px"><div class="muted" style="font-size:11px">Instructions d\'arrivée</div><div style="white-space:pre-wrap">'+esc(b.instructions_arrivee)+'</div></div>':'')+'</div>'; }
-function pVoirBien(i){const b=(DATA.biens||[])[i];if(!b)return;const eq=Array.isArray(b.equipements)?b.equipements:[];
-  pModal(esc(b.nom),(b.presentation?'<p class="muted" style="font-size:14px;margin:0 0 12px">'+esc(b.presentation)+'</p>':'')+
-   '<table><tbody>'+[['Adresse',b.adresse],['Capacité',(b.capacite||'—')+' personnes'],['Prix / nuit',money(b.prix_nuit)],['Surface',(b.surface||'—')+' m²'],['Chambres',b.nb_chambres||'—'],['Salles de bain',b.nb_sdb||'—'],['Check-in',b.checkin],['Check-out',b.checkout],['Wifi',(b.wifi_nom||'—')+(b.wifi_code?' · '+b.wifi_code:'')],['Boîte à clés — entrée rez-de-chaussée',b.code_entree_rdc||'—'],['Boîte à clés — appartement',b.code_boite_appartement||'—'],['Code garage',b.code_garage||'—'],['Code de porte',b.code_porte||'—'],['Contact sur place',b.contact_nom||'—'],['Tél. contact',b.contact_tel||'—'],['Commission DPM',(b.commission_pct||20)+' %']].map(x=>'<tr><th style="width:40%">'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table>'+
-   (eq.length?'<div style="margin-top:12px"><div class="muted" style="font-size:12px;margin-bottom:4px">Équipements</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+eq.map(e=>'<span class="pill">'+esc(e)+'</span>').join('')+'</div></div>':''));}
-function pVoirSejour(bnom,idx){const s=(DATA.sejours||[])[idx];if(!s)return;const wa='https://wa.me/'+String(s.tel||'').replace(/\D/g,'');
-  pModal('Séjour — '+esc(s.voyageur_nom),'<table><tbody>'+
-   [['Bien',bnom],['Voyageurs',(s.pers||'—')+' pers.'],['Arrivée',pDateFR(s.arrivee)],['Départ',pDateFR(s.depart)],['Durée',pNuits(s.arrivee,s.depart)+' nuits'],['Langue',s.langue||'—'],['Téléphone',s.tel||'—'],['Plateforme',s.canal||'—'],['Montant vendu',money(s.prix_total||0)],['Encaissé',money(s.encaisse||0)]].map(x=>'<tr><th style="width:40%">'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table>'+
-   (s.tel?'<div style="margin-top:12px;display:flex;gap:8px"><a class="pill" href="tel:'+esc(s.tel)+'">📞 Appeler</a><a class="pill" href="'+wa+'" target="_blank" rel="noopener">💬 WhatsApp</a></div>':''));}
-
-function renderProp(d,app){
-  const biens=d.biens||[]; const bien=d.bien||biens[0]||{}; const prop=d.proprietaire||{}; const sejours=d.sejours||[]; const demandes=d.demandes||[];
-  const onglets=['Mes biens','Planning & remplissage','Revenus','Réservations','Statistiques','Ma fiche','Messages'];
-  let body='';
-
-  if(TAB===0){ /* MES BIENS */
-    const sCur=sejours.find(s=>s.arrivee<=P_AUJ&&P_AUJ<s.depart);
-    const sNext=sejours.find(s=>s.arrivee>P_AUJ);
-    const cartes=biens.map((b,i)=>{const occ=sejours.find(s=>s.bien_id===b.id&&s.arrivee<=P_AUJ&&P_AUJ<s.depart);
-      return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><div><h3 style="margin:0">'+esc(b.nom)+'</h3><div class="muted">'+esc(b.adresse||'')+'</div></div>'+
-       (occ?'<span class="pill" style="background:#e9f5ea;color:#2a7d2a;height:fit-content">Occupé · '+esc(occ.voyageur_nom)+'</span>':'<span class="pill" style="height:fit-content">Libre</span>')+'</div>'+
-       '<div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-size:14px"><span>👥 '+(b.capacite||'—')+' pers.</span><span>🌙 '+(b.prix_nuit?money(b.prix_nuit)+' / nuit':'—')+'</span><span>📶 '+esc(b.wifi_nom||'—')+'</span></div>'+
-       pInfosVoy(b)+'<div style="margin-top:12px"><button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="pVoirBien('+i+')">Détails du bien</button></div></div>';}).join('');
-    const prochain=sNext?('<div class="card"><h3>Prochain séjour</h3><div style="font-size:14px"><b>'+esc(sNext.voyageur_nom)+'</b><div class="muted" style="margin-top:6px">'+pDateFR(sNext.arrivee)+' → '+pDateFR(sNext.depart)+' · '+pNuits(sNext.arrivee,sNext.depart)+' nuits · '+(sNext.pers||'—')+' pers.</div><div class="muted" style="margin-top:4px">'+pCanalIco(sNext.canal)+' '+esc(sNext.canal||'—')+'</div></div></div>'):'<div class="card"><h3>Prochain séjour</h3><p class="muted">Aucun séjour à venir.</p></div>';
-    body='<p class="muted" style="margin:0 0 10px">'+biens.length+' bien(s) en gestion'+(sCur?" · 1 occupé aujourd'hui.":'.')+'</p>'+(biens.length?cartes:'<div class="card"><p class="muted">Aucun bien.</p></div>')+prochain;
-
-  } else if(TAB===1){ /* PLANNING */
-    const y=PST.ym.y,m=PST.ym.m;const n=new Date(y,m+1,0).getDate();
-    const jours=Array.from({length:n},(_,i)=>{const dd=new Date(y,m,i+1);return{iso:pISO(dd),num:i+1,wd:(dd.getDay()+6)%7};});
-    const labelMois=new Date(y,m,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
-    const sejJour=(bid,j)=>sejours.find(s=>s.bien_id===bid&&s.arrivee<=j&&j<s.depart);
-    let occ=0;jours.forEach(j=>{if(biens.some(b=>sejJour(b.id,j.iso)))occ++;});
-    const taux=jours.length&&biens.length?Math.round((jours.reduce((t,j)=>t+biens.filter(b=>sejJour(b.id,j.iso)).length,0)/(jours.length*biens.length))*100):0;
-    const arrivees=sejours.filter(s=>jours.some(j=>j.iso===s.arrivee)).length;
-    const ini=nm=>(nm||'').split(/\s+/).map(x=>x[0]).join('').slice(0,3).toUpperCase();
-    const head1='<tr><th style="text-align:left;position:sticky;left:0;background:#fff">Bien</th>'+jours.map(j=>'<th style="padding:2px 4px;font-size:10px;'+(j.wd>=5?'color:#c0392b':'')+'"><div>'+'LMMJVSD'[j.wd]+'</div><div>'+j.num+'</div></th>').join('')+'</tr>';
-    const rows=biens.map(b=>'<tr><td style="position:sticky;left:0;background:#fff;font-weight:600;font-size:12px;white-space:nowrap;padding-right:8px">'+esc(b.nom)+'</td>'+jours.map(j=>{const s=sejJour(b.id,j.iso);const deb=s&&(s.arrivee===j.iso||j.num===1);const idx=sejours.indexOf(s);return '<td onclick="'+(s?'pVoirSejour(\''+esc(b.nom).replace(/'/g,"")+'\','+idx+')':'')+'" style="width:22px;height:26px;text-align:center;font-size:9px;border:1px solid #eee;'+(j.iso===P_AUJ?'outline:2px solid var(--or);outline-offset:-2px;':'')+(s?'background:#cfe8d4;cursor:pointer;color:#14352a;font-weight:700':'')+'">'+(deb?ini(s.voyageur_nom):'')+'</td>';}).join('')+'</tr>').join('');
-    body='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Planning &amp; remplissage</h2><p class="muted" style="margin:2px 0 0">Cliquez une case occupée pour voir le séjour.</p></div><div><button class="pill" style="cursor:pointer" onclick="pPrevMonth()">‹</button> <b style="text-transform:capitalize">'+labelMois+'</b> <button class="pill" style="cursor:pointer" onclick="pNextMonth()">›</button></div></div>'+
-      '<div class="kpi" style="margin-bottom:14px">'+pTile(taux+' %',"Taux d'occupation du mois",'',true)+pTile(occ,'Jours occupés')+pTile(arrivees,'Arrivées dans le mois')+'</div>'+
-      '<div class="card"><div style="overflow:auto"><table style="border-collapse:collapse">'+'<thead>'+head1+'</thead><tbody>'+(rows||'<tr><td class="muted">Aucun bien.</td></tr>')+'</tbody></table></div><div class="muted" style="font-size:12px;margin-top:8px">Case verte = nuit occupée · contour doré = aujourd\'hui ('+pDateFR(P_AUJ)+').</div></div>';
-
-  } else if(TAB===2){ /* REVENUS */
-    const kind=PST.revKind;const p=pBornes(kind,0),pp=pBornes(kind,-1);
-    const calc=per=>{let nuits=0,loc=0,ups=0;for(const b of biens){for(const s of sejours.filter(x=>x.bien_id===b.id)){const nn=pNuitsDans(s,per.debut,per.fin);nuits+=nn;loc+=nn*(b.prix_nuit||0);}}for(const dmd of demandes){if(dmd.date>=per.debut&&dmd.date<=per.fin&&P_CONF.has(dmd.statut))ups+=dmd.montant||0;}return{nuits,loc,ups,total:loc+ups};};
-    const cur=calc(p),prev=calc(pp);const delta=prev.total>0?Math.round(((cur.total-prev.total)/prev.total)*100):null;
-    const parBien=biens.map(b=>{let nuits=0,loc=0;for(const s of sejours.filter(x=>x.bien_id===b.id)){const nn=pNuitsDans(s,p.debut,p.fin);nuits+=nn;loc+=nn*(b.prix_nuit||0);}const ups=demandes.filter(dm=>dm.bien&&dm.bien.nom===b.nom&&dm.date>=p.debut&&dm.date<=p.fin&&P_CONF.has(dm.statut)).reduce((t,x)=>t+(x.montant||0),0);return{nom:b.nom,nuits,loc,ups,total:loc+ups};});
-    body='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Revenus</h2><p class="muted" style="margin:2px 0 0">Revenu consolidé — '+p.label+'. Location (nuits × prix) + services internes confirmés.</p></div>'+pSeg([['mois','Mois'],['annee','Année']],kind,'pRevKind')+'</div>'+
-      '<div class="kpi" style="margin-bottom:14px">'+pTile(money(cur.total),'Revenu total',delta!==null?(delta>=0?'+':'')+delta+' % vs '+pp.label:'',true)+pTile(money(cur.loc),'Location',cur.nuits+' nuit(s)')+pTile(money(cur.ups),'Services internes (marge 100 %)')+pTile(money(prev.total),'Période précédente ('+pp.label+')')+'</div>'+
-      '<div class="card"><h3>Détail par bien</h3><table><thead><tr><th>Bien</th><th class="r">Nuits</th><th class="r">Location</th><th class="r">Services</th><th class="r">Total</th></tr></thead><tbody>'+(parBien.map(l=>'<tr><td>'+esc(l.nom)+'</td><td class="r">'+l.nuits+'</td><td class="r">'+money(l.loc)+'</td><td class="r">'+money(l.ups)+'</td><td class="r"><b>'+money(l.total)+'</b></td></tr>').join('')||'<tr><td class="muted">Aucun bien.</td></tr>')+'</tbody></table><p class="muted" style="font-size:12px;margin-top:8px">Les prestations de partenaires (excursions…) n\'apparaissent pas ici : elles relèvent du partenaire et de DPM.</p></div>';
-
-  } else if(TAB===3){ /* RÉSERVATIONS (services internes) */
-    const filtre=PST.resaFiltre;const nbAtt=demandes.filter(r=>r.statut==='attente').length;
-    const vis=filtre==='attente'?demandes.filter(r=>r.statut==='attente'):demandes;
-    const lab={attente:'En attente',confirme:'Confirmé',refuse:'Refusé',fait:'Réalisé',venu:'Venu',annule:'Annulé'};
-    const rows=vis.map(r=>'<tr><td>'+(r.prestation&&r.prestation.ico?r.prestation.ico+' ':'')+esc((r.prestation&&r.prestation.nom)||'—')+(r.note?'<div class="muted" style="font-size:12px">'+esc(r.note)+'</div>':'')+'</td><td>'+esc((r.bien&&r.bien.nom)||'—')+'</td><td>'+pDateFR(r.date)+(r.heure?' · '+esc(r.heure):'')+'</td><td class="r">'+(r.qte||1)+'</td><td class="r">'+money(r.montant)+'</td><td><span class="pill">'+esc(lab[r.statut]||r.statut)+'</span></td></tr>').join('');
-    /* Séjours des voyageurs (25 déc. 2026) : arrivée, départ, nuits, source, statut, montant. Les services internes restent dessous. */
-    const _rl=(d.reservations||[]); const _f=PST.sejFiltre||'actives';
-    const _stL={confirmee:'Confirmée',terminee:'Terminée',en_attente:'En attente',demande:'Demande',annulee:'Annulée',no_show:'Non présenté',sejour_proprietaire:'Séjour propriétaire'};
-    const _stC={confirmee:'#e9f5ea;color:#1e8449',terminee:'#eee;color:#555',en_attente:'#fff3cd;color:#8a6d00',demande:'#fff3cd;color:#8a6d00',annulee:'#fdecea;color:#c0392b',no_show:'#fdecea;color:#c0392b'};
-    const _srcL={booking:'Booking.com',airbnb:'Airbnb',vrbo:'Vrbo',abritel:'Abritel',expedia:'Expedia',direct:'Réservation directe',autre:'Autre'};
-    const _etat=r=>{ if(r.statut==='confirmee'&&r.arrivee<=P_AUJ&&P_AUJ<r.depart) return ['En cours','#e3f0fb;color:#1f5f99']; if(r.statut==='confirmee'&&r.depart<=P_AUJ) return ['Terminée',_stC.terminee]; return [_stL[r.statut]||r.statut,_stC[r.statut]||'#eee;color:#555']; };
-    const _visS=_rl.filter(r=>_f==='toutes'?true:_f==='annulees'?(r.statut==='annulee'||r.statut==='no_show'):_f==='passees'?(r.statut!=='annulee'&&r.statut!=='no_show'&&r.depart<=P_AUJ):(r.statut!=='annulee'&&r.statut!=='no_show'&&r.depart>P_AUJ));
-    const _eur=v=>Number(v).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
-    const _mnt=r=>r.montant_canal_eur?('<b>'+_eur(r.montant_canal_eur)+'</b><div class="muted" style="font-size:11px">soit '+money(r.prix_total)+'</div>'):('<b>'+money(r.prix_total)+'</b>');
-    const _dem=r=>r.prix_demande!=null?(money(r.prix_demande)+(Number(r.prix_demande)>0&&r.montant_canal_eur?'<div class="muted" style="font-size:11px">remise plateforme −'+Math.round((1-Number(r.prix_total)/Number(r.prix_demande))*100)+' %</div>':'')):'—';
-    const _rowsS=_visS.map(r=>{const et=_etat(r);return '<tr><td>'+esc(r.bien||'—')+'</td><td>'+esc(r.voyageur_nom||'—')+'<div class="muted" style="font-size:11px">'+(r.pers||'—')+' pers.</div></td><td style="white-space:nowrap">'+pDateFR(r.arrivee)+'</td><td style="white-space:nowrap">'+pDateFR(r.depart)+'</td><td class="r">'+pNuits(r.arrivee,r.depart)+'</td><td>'+esc(_srcL[r.canal]||r.canal||'—')+(r.reference?'<div class="muted" style="font-size:11px">n° '+esc(r.reference)+'</div>':'')+'</td><td><span class="pill" style="background:'+et[1]+'">'+esc(et[0])+'</span></td><td class="r">'+_dem(r)+'</td><td class="r">'+_mnt(r)+'</td></tr>';}).join('');
-    const _sejHtml='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Réservations</h2><p class="muted" style="margin:2px 0 0">Séjours des voyageurs dans vos biens. '+_visS.length+' affiché(s) sur '+_rl.length+'.</p></div>'+pSeg([['actives','En cours & à venir'],['passees','Passées'],['annulees','Annulées'],['toutes','Toutes']],_f,'pSejFiltre')+'</div>'+
-      '<div class="card" style="margin-bottom:18px"><div style="overflow:auto">'+(_visS.length?'<table><thead><tr><th>Bien</th><th>Voyageur</th><th>Arrivée</th><th>Départ</th><th class="r">Nuits</th><th>Source</th><th>Statut</th><th class="r">Prix demandé</th><th class="r">Prix facturé</th></tr></thead><tbody>'+_rowsS+'</tbody></table>':'<p class="muted">Aucun séjour pour ce filtre.</p>')+'</div></div>';
-    body=_sejHtml+'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:18px">Services internes</h2><p class="muted" style="margin:2px 0 0">Services internes de vos biens. '+(nbAtt?nbAtt+' en attente.':'Aucune en attente.')+'</p></div>'+pSeg([['attente','À confirmer'],['toutes','Toutes']],filtre,'pResaFiltre')+'</div>'+
-      '<div class="card">'+(vis.length?'<table><thead><tr><th>Prestation</th><th>Bien</th><th>Date</th><th class="r">Qté</th><th class="r">Montant</th><th>Statut</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p class="muted">Aucune réservation pour ce filtre.</p>')+'</div>';
-
-  } else if(TAB===4){ /* STATISTIQUES */
-    body=pStatsHTML(biens,sejours,demandes);
-
-  } else if(TAB===5){ /* MA FICHE */
-    const inter=Array.isArray(prop.interlocuteurs)?prop.interlocuteurs:[];
-    body='<div class="card"><h3>Identité &amp; coordonnées</h3><table><tbody>'+
-      [['Nom / société',prop.nom],['Responsable',prop.contact||'—'],['Téléphone',prop.tel||'—'],['E-mail',prop.email||'—'],['Adresse',prop.adresse||'—'],['Ville',prop.ville||'—'],['ICE',prop.ice||'—'],['Règlement',prop.paiement||'—']].map(x=>'<tr><th style="width:40%">'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>'+
-      (inter.length?'<div class="card"><h3>Interlocuteurs</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Les personnes que DPM peut joindre pour vos biens.</p><table><thead><tr><th>Nom</th><th>Rôle</th><th>Téléphone</th><th>E-mail</th></tr></thead><tbody>'+inter.map(i=>'<tr><td><b>'+esc(i.nom||'')+'</b></td><td>'+esc(i.role||'')+'</td><td>'+esc(i.tel||'—')+'</td><td>'+esc(i.email||'—')+'</td></tr>').join('')+'</tbody></table></div>':'');
+      '<div class="card"><h3>Interlocuteurs</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Les personnes que DPM peut joindre pour vos biens.</p>'+(inter.length?'<table><thead><tr><th>Nom et prénom</th><th>Fonction</th><th>Téléphone / WhatsApp</th><th>E-mail</th></tr></thead><tbody>'+inter.map(i=>'<tr><td><b>'+esc(i.nom||'')+'</b></td><td>'+esc(i.role||i.fonction||'')+'</td><td>'+esc(i.tel||'—')+'</td><td>'+esc(i.email||'—')+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">Aucun interlocuteur supplémentaire.</p>')+'</div>'+
+      '<div class="card"><h3>Règlement</h3><table><tbody><tr><th style="width:40%">Mode de règlement</th><td>'+esc(prop.paiement||'—')+'</td></tr><tr><th>Coordonnées de règlement (reversements DPM)</th><td style="white-space:pre-wrap">'+esc(prop.reglement||prop.rib||'—')+'</td></tr></tbody></table></div>';
 
   } else if(TAB===6){ /* MESSAGES */
     body='<div class="card"><h3>Messages</h3><p class="muted" style="margin:0 0 6px">Échangez directement avec votre concierge DPM.</p><p class="muted" style="font-size:12px">💬 La messagerie en temps réel avec votre concierge arrive dans une prochaine version.</p></div>';
@@ -367,28 +221,41 @@ function pStatsHTML(biens,sejours,demandes){
     const hebEnc=sejB.reduce((t,s)=>t+(s.encaisse||0),0);const nuitsB=sejB.reduce((t,s)=>t+pNuits(s.arrivee,s.depart),0);
     const commLoc=Math.round(hebEnc*commPct/100);const menFact=sejB.reduce((t,s)=>t+((biens.find(b=>b.id===s.bien_id)||{}).menage_facture||0),0);const menCout=sejB.reduce((t,s)=>t+((biens.find(b=>b.id===s.bien_id)||{}).menage_cout||0),0);
     const prestEnc=ca;const commPrest=Math.round(prestEnc*0.2);const rentrees=hebEnc+menFact+prestEnc;const sorties=commLoc+menCout+commPrest;
-    return hdr+'<div class="kpi" style="margin-bottom:14px">'+pTile(money(rentrees),'Rentrées (encaissé)',nuitsB+' nuitée(s)')+pTile(money(sorties),'Sorties','Commission + ménage + prestations')+pTile(money(rentrees-sorties),'Ce qui vous reste',null,true)+'</div>'+
+    return hdr+'<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;border-bottom:2px solid var(--vert);padding-bottom:6px;margin-bottom:12px"><div style="font-family:\'Cormorant Garamond\',serif;font-size:20px;color:var(--vert);font-weight:700">DPM<span style="color:var(--or)">.</span> Conciergerie</div><div style="text-align:right"><div style="font-family:\'Cormorant Garamond\',serif;font-size:18px;color:var(--vert)">Reporting — '+p.label+'</div><div class="muted" style="font-size:11px">Du '+pDateFR(p.debut)+' au '+pDateFR(p.fin)+' · montants en DH · édité le '+pDateFR(P_AUJ)+'</div></div><button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="window.print()">🖨 Imprimer / PDF</button></div>'+
+      '<div class="kpi" style="margin-bottom:14px">'+pTile(money(rentrees),'Rentrées (encaissé)',nuitsB+' nuitée(s) · '+money(hebEnc)+' location + '+money(menFact)+' ménage + '+money(prestEnc)+' prestations (part proprio)')+pTile(money(sorties),'Sorties',money(commLoc)+' commission location + '+money(menCout)+' ménage + '+money(commPrest)+' commission prestations')+pTile(money(rentrees-sorties),'Ce qui vous reste',null,true)+'</div>'+
       '<div class="card"><h3>Rentrées / Sorties / Reste</h3><table><thead><tr><th>Poste</th><th class="r">Rentrées</th><th class="r">Sorties</th><th class="r">Reste</th></tr></thead><tbody>'+
       '<tr style="font-weight:600;background:var(--creme)"><td>LOCATION</td><td></td><td></td><td></td></tr>'+
       '<tr><td>Nuitées encaissées · '+nuitsB+' nuit(s)</td><td class="r">'+money(hebEnc)+'</td><td></td><td></td></tr>'+
-      '<tr><td>Commission DPM · '+commPct+' %</td><td></td><td class="r">'+money(commLoc)+'</td><td></td></tr>'+
+      '<tr><td>Commission DPM Conciergerie · '+commPct+' % (selon le bien)</td><td></td><td class="r">'+money(commLoc)+'</td><td></td></tr>'+
       '<tr><td>Ménage · '+sejB.length+' séjour(s)</td><td class="r">'+money(menFact)+'</td><td class="r">'+money(menCout)+'</td><td class="r">'+money(menFact-menCout)+'</td></tr>'+
-      '<tr style="font-weight:600;background:var(--creme)"><td>PRESTATIONS</td><td></td><td></td><td></td></tr>'+
+      '<tr style="font-weight:700"><td>Location nette</td><td class="r">'+money(hebEnc+menFact)+'</td><td class="r">'+money(commLoc+menCout)+'</td><td class="r">'+money(hebEnc+menFact-commLoc-menCout)+'</td></tr>'+
+      '<tr style="font-weight:600;background:var(--creme)"><td>PRESTATIONS DU PROPRIÉTAIRE (petits-déjeuners, dîners maison, extras…)</td><td></td><td></td><td></td></tr>'+
       (top.map(l=>'<tr><td>'+esc(l.ico)+' '+esc(l.nom)+' × '+l.nb+'</td><td class="r">'+money(l.ca)+'</td><td></td><td class="r">'+money(l.ca)+'</td></tr>').join('')||'<tr><td colspan="4" class="muted">Aucune prestation sur la période.</td></tr>')+
       '<tr><td>Commission DPM prestations · 20 %</td><td></td><td class="r">'+money(commPrest)+'</td><td></td></tr>'+
-      '</tbody><tfoot><tr style="font-weight:700;border-top:2px solid var(--vert)"><td>TOTAL — CE QUI VOUS RESTE</td><td class="r">'+money(rentrees)+'</td><td class="r">'+money(sorties)+'</td><td class="r">'+money(rentrees-sorties)+'</td></tr></tfoot></table></div>';
+      '<tr style="font-weight:700"><td>Prestations propriétaire nettes</td><td class="r">'+money(prestEnc)+'</td><td class="r">'+money(commPrest)+'</td><td class="r">'+money(prestEnc-commPrest)+'</td></tr>'+
+      '</tbody><tfoot><tr style="font-weight:700;border-top:2px solid var(--vert)"><td>TOTAL — CE QUI VOUS RESTE</td><td class="r">'+money(rentrees)+'</td><td class="r">'+money(sorties)+'</td><td class="r">'+money(rentrees-sorties)+'</td></tr></tfoot></table>'+
+      '<p class="muted" style="font-size:11px;margin-top:8px">Prestations DPM : la marge (prix − coût) revient au propriétaire. Prestations du propriétaire : DPM prend une commission (%). Prestations partenaires : la commission est partagée 50/50 entre DPM et le propriétaire.</p></div>'+
+      '<p class="muted" style="font-size:12px">Rentrées = montants encaissés (location + ménage facturé + prestations du propriétaire). Sorties = commission DPM + coût du ménage + coût des prestations. Reste = rentrées − sorties. Commission et ménage sont fixés par DPM sur la fiche du bien.<br>Réservations « confirmées » = confirmées, réalisées ou venues. Date de référence : '+pDateFR(P_AUJ)+'.</p>';
   }
   // synthèse
   const bars='<div style="display:flex;gap:4px;align-items:flex-end;height:120px">'+serie.map(mo=>'<div style="flex:1;text-align:center" title="'+mo.label+' : '+money(mo.ca)+' · '+mo.nb+' résa(s)"><div style="height:90px;display:flex;align-items:flex-end"><div style="width:100%;background:'+(mo.courant?'var(--or)':'var(--vert)')+';height:'+Math.round((mo.ca/maxCa)*100)+'%;border-radius:4px 4px 0 0;min-height:2px"></div></div><div style="font-size:10px;color:var(--gris)">'+(mo.nb||'')+'</div><div style="font-size:10px">'+mo.label+'</div></div>').join('')+'</div>';
   const statutLignes=periodeAll.length?P_STATUTS.map(([k,lib,col])=>'<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><span class="pill" style="min-width:90px">'+lib+'</span><div style="flex:1;height:8px;background:#eee;border-radius:4px;overflow:hidden"><div style="height:100%;width:'+Math.round(((parStatut[k]||0)/periodeAll.length)*100)+'%;background:'+col+'"></div></div><b>'+(parStatut[k]||0)+'</b></div>').join(''):'<p class="muted">Pas de demande sur la période.</p>';
   const topTbl=top.length?'<table><thead><tr><th>Prestation</th><th class="r">Résas</th><th class="r">CA</th><th class="r">Part</th></tr></thead><tbody>'+top.map(l=>'<tr><td>'+esc(l.ico)+' '+esc(l.nom)+'</td><td class="r">'+l.nb+'</td><td class="r">'+money(l.ca)+'</td><td class="r">'+(ca?Math.round((l.ca/ca)*100):0)+' %</td></tr>').join('')+'</tbody></table>':'<p class="muted">Aucune réservation confirmée.</p>';
+  /* Cartes de l'espace d'origine : jours les plus demandés, occupation par bien, prestations par bien */
+  const _jn=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];const _jc=[0,0,0,0,0,0,0];periodeAll.forEach(r=>{if(r.date){const w=(new Date(r.date+'T12:00:00').getDay()+6)%7;_jc[w]++;}});const _jm=Math.max(1,..._jc);
+  const joursTbl=periodeAll.length?_jn.map((n,i)=>'<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><span style="min-width:74px;font-size:13px">'+n+'</span><div style="flex:1;height:8px;background:#eee;border-radius:4px;overflow:hidden"><div style="height:100%;width:'+Math.round(_jc[i]/_jm*100)+'%;background:var(--or)"></div></div><b>'+_jc[i]+'</b></div>').join(''):'<p class="muted">Pas de données.</p>';
+  const occBienTbl=biens.length?'<table><thead><tr><th>Bien</th><th class="r">Taux</th><th class="r">Nuitées</th><th class="r">Arrivées</th></tr></thead><tbody>'+biens.map(b=>{const ss=sejours.filter(s=>s.bien_id===b.id);const n=ss.reduce((t,x)=>t+pNuitsDans(x,p.debut,p.fin),0);return '<tr><td>'+esc(b.nom)+'</td><td class="r">'+(p.jours?Math.round(n/p.jours*100):0)+' %</td><td class="r">'+n+'</td><td class="r">'+ss.filter(s=>pDans(s.arrivee,p)).length+'</td></tr>';}).join('')+'</tbody></table>':'<p class="muted">Aucun bien.</p>';
+  const _pb={};ok.forEach(r=>{const k=(r.bien&&r.bien.nom)||'—';_pb[k]=_pb[k]||{nb:0,ca:0};_pb[k].nb++;_pb[k].ca+=r.montant||0;});
+  const prestBienTbl=Object.keys(_pb).length?'<table><thead><tr><th>Bien</th><th class="r">Résas</th><th class="r">CA</th></tr></thead><tbody>'+Object.entries(_pb).sort((a,b)=>b[1].ca-a[1].ca).map(([k,v])=>'<tr><td>'+esc(k)+'</td><td class="r">'+v.nb+'</td><td class="r">'+money(v.ca)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">Aucune réservation.</p>';
   const platTbl=plateformes.length?'<table><thead><tr><th>Plateforme</th><th class="r">Séjours</th><th class="r">Part</th></tr></thead><tbody>'+plateformes.map(([pl,nb])=>'<tr><td>'+pCanalIco(pl)+' '+esc(pl)+'</td><td class="r">'+nb+'</td><td class="r">'+(sejP?Math.round((nb/sejP)*100):0)+' %</td></tr>').join('')+'</tbody></table>':'<p class="muted">Aucun séjour sur la période.</p>';
   return hdr+'<div class="kpi" style="margin-bottom:14px">'+pTile(ok.length,'Réservations confirmées')+pTile(money(ca),'Revenus prestations',null,true)+pTile(ok.length?money(Math.round(ca/ok.length)):'—','Panier moyen')+'</div>'+
-    '<div class="kpi" style="margin-bottom:14px">'+pTile(taux+' %',"Taux d'occupation",null,true)+pTile(nuits,'Nuitées')+pTile(arrivees,'Arrivées')+'</div>'+
-    '<div class="card"><h3>Évolution sur 12 mois</h3>'+bars+'<p class="muted" style="font-size:12px;margin-top:6px">Barres = CA prestations par mois · chiffre = nombre de réservations.</p></div>'+
-    '<div class="card"><h3>Répartition par statut</h3>'+statutLignes+'</div>'+
+    '<div class="kpi" style="margin-bottom:14px">'+pTile(taux+' %',"Taux d'occupation ("+biens.length+" bien"+(biens.length>1?'s':'')+")",null,true)+pTile(nuits,'Nuitées')+pTile(arrivees,'Arrivées')+'</div>'+
+    '<div class="card"><h3>Évolution sur 12 mois</h3>'+bars+'<p class="muted" style="font-size:12px;margin-top:6px">Barres = revenus prestations confirmé par mois · chiffre sous la barre = nombre de réservations · % = taux d\'occupation.</p></div>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px"><div class="card" style="margin:0"><h3>Répartition par statut</h3>'+statutLignes+'</div><div class="card" style="margin:0"><h3>Jours les plus demandés</h3>'+joursTbl+'</div></div><div style="height:14px"></div>'+
     '<div class="card"><h3>Top prestations</h3>'+topTbl+'</div>'+
-    '<div class="card"><h3>Réservations par plateforme</h3>'+platTbl+'</div>';
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px"><div class="card" style="margin:0"><h3>Occupation par bien</h3>'+occBienTbl+'</div><div class="card" style="margin:0"><h3>Prestations par bien</h3>'+prestBienTbl+'</div></div><div style="height:14px"></div>'+
+    '<div class="card"><h3>Réservations par plateforme</h3>'+platTbl+'</div>'+
+    '<p class="muted" style="font-size:12px">Réservations « confirmées » = confirmées, réalisées ou venues. Date de référence : '+pDateFR(P_AUJ)+'.</p>';
 }
 
 /* i18n repris de l'app d'origine */
