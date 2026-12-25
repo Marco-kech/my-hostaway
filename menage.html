@@ -128,7 +128,7 @@ function demoMenage(role){
   return {nom:chef?'Aperçu (chef d\'équipe)':'Aperçu',role:chef?'chef_service':'menage',today:iso(0),montant_menage:chef?null:150,chef:chef?null:'Khadija',
     equipe:chef?[{id:'f1',nom:'Fatima'},{id:'f2',nom:'Samira'}]:[],
     biens:[{id:'b1',nom:'Riad Jasmin — Ch.1',adresse:'Derb Sidi Bouloukat, Médina',lat:31.625,lng:-7.989},{id:'b2',nom:'Appartement Guéliz',adresse:'Rue de la Liberté, Guéliz'}],
-    sejours:[{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(-3),depart:iso(1),heure_checkin:'15:00',heure_checkout:'11:00',statut:'confirmee',voyageur:'M. Dupont',tel:'+33 6 12 34 56 78',whatsapp:'+33612345678',email:'dupont@example.com',nb_personnes:2,proprietaire:'Rachida Barakat',prop_tel:'+212611223344',prop_email:'rachida@example.com',responsable:chef?'Fatima':'Aperçu'},{bien_id:'b2',bien:'Appartement Guéliz',arrivee:iso(-1),depart:iso(2),heure_checkin:'16:00',heure_checkout:'10:00',statut:'confirmee',voyageur:'Sophie L.',whatsapp:'+33699887766',email:'sophie.l@example.com',nb_personnes:3,proprietaire:'M. El Idrissi',prop_tel:'+212622334455',responsable:chef?'Samira':'Aperçu'},{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(1),depart:iso(5),heure_checkin:'15:00',statut:'en_attente',voyageur:'Famille Bernard',whatsapp:'+212600112233',nb_personnes:3,proprietaire:'Rachida Barakat',prop_tel:'+212611223344',responsable:chef?'Fatima':'Aperçu'}],
+    sejours:[{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(-3),depart:iso(1),heure_checkin:'15:00',heure_checkout:'11:00',statut:'confirmee',voyageur:'M. Dupont',tel:'+33 6 12 34 56 78',whatsapp:'+33612345678',email:'dupont@example.com',nb_personnes:2,proprietaire:'Rachida Barakat',prop_tel:'+212611223344',prop_email:'rachida@example.com',responsable:chef?'Fatima':'Aperçu'},{bien_id:'b2',bien:'Appartement Guéliz',arrivee:iso(-1),depart:iso(2),heure_checkin:'16:00',heure_checkout:'10:00',statut:'confirmee',voyageur:'Sophie L.',whatsapp:'+33699887766',email:'sophie.l@example.com',nb_personnes:3,proprietaire:'M. El Idrissi',prop_tel:'+212622334455',responsable:chef?'Samira':'Aperçu'},{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(1),depart:iso(5),heure_checkin:'15:00',statut:'en_attente',voyageur:'Famille Bernard',email:'bernard@guest.booking.com',nb_personnes:3,proprietaire:'Rachida Barakat',prop_tel:'+212611223344',responsable:chef?'Fatima':'Aperçu'}],
     taches:[{id:'t1',titre:'Ménage départ',type:'menage',bien:'Riad Jasmin — Ch.1',date:iso(1),heure:'11:30',statut:'a_faire',qui:chef?'Fatima':null,description:'Changement draps + serviettes'},{id:'t2',titre:'Préparation arrivée',type:'checkin',bien:'Appartement Guéliz',date:iso(2),heure:'13:00',statut:'a_faire',qui:chef?'Samira':null,description:''}],
     alertes:chef?[{bien:'Appartement Guéliz',jour:iso(-1),qui:'Samira',problemes:[{piece:'Salle de bain',note:'Robinet qui fuit'}]}]:[]};
 }
@@ -274,6 +274,14 @@ function render(D){
     +(gain!=null?'<div class="gain"><div class="semx">Gain estimé</div><b>'+money(gain)+'</b></div>':'')
     +'</div></div>';
 
+  // En-tête : listing « À faire » (ménages à venir) sur 2 colonnes
+  const aFaireH=departs.filter(s=>{const d=dparse(s.depart);return d>=new Date(today.getFullYear(),today.getMonth(),today.getDate());}).sort((a,b)=>String(a.depart).localeCompare(String(b.depart)));
+  h+='<h2>📋 À faire ('+aFaireH.length+')</h2>';
+  if(!aFaireH.length){h+='<div class="card empty">Rien à faire pour le moment.</div>';}
+  else{h+='<div class="card"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+    +aFaireH.map(s=>'<div style="border:1px solid #e7e3d8;border-radius:10px;padding:8px 10px"><div style="font-weight:600;font-size:13px;line-height:1.3">'+esc(s.bien||'')+'</div><div class="semx" style="margin-top:2px">🧹 '+dlabel(s.depart)+(hhmm(s.heure_checkout)?' · '+hhmm(s.heure_checkout):'')+'</div></div>').join('')
+    +'</div></div>';}
+
   // Calendrier
   h+='<h2>📅 Mon calendrier</h2><div class="card" id="calWrap"></div><div id="dayBox"></div>';
 
@@ -334,10 +342,10 @@ function render(D){
           +(voyNum?'<div class="pz"><div class="lbl">Téléphone</div><div class="val">'+esc(voyNum)+'</div></div>':'')
           +(s.email?'<div class="pz"><div class="lbl">E-mail</div><div class="val">'+esc(s.email)+'</div></div>':'')
         +'</div>'
-        +((voyWa||s.email)?('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
-            +(voyWa?'<a class="mbtn" style="background:#25D366;color:#fff" href="'+voyWa+'" target="_blank" rel="noopener">💬 WhatsApp voyageur</a>':'')
-            +(s.email?'<a class="mbtn" href="mailto:'+esc(s.email)+'">✉️ E-mail voyageur</a>':'')
-          +'</div>'):'')
+        +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
+          +(voyWa?'<a class="mbtn" style="background:#25D366;color:#fff" href="'+voyWa+'" target="_blank" rel="noopener">💬 WhatsApp voyageur</a>':'<span class="mbtn" style="background:#e7e3d8;color:#9a948a;cursor:not-allowed" title="Numéro non renseigné — il arrivera quand le voyageur remplira sa fiche d\'information">💬 WhatsApp voyageur</span>')
+          +(s.email?'<a class="mbtn" href="mailto:'+esc(s.email)+'">✉️ E-mail voyageur</a>':'<span class="mbtn" style="background:#e7e3d8;color:#9a948a;cursor:not-allowed" title="E-mail non renseigné">✉️ E-mail voyageur</span>')
+        +'</div>'
         +((D.role==='chef_service'&&s.responsable)?'<div class="row" style="margin-top:6px"><div class="pz"><div class="lbl">Responsable</div><div class="val">'+esc(s.responsable)+'</div></div></div>':'')
         +'<div style="margin-top:10px"><button class="mbtn" style="background:#14352A;color:#fff;font-weight:600" data-menage="'+s.bien_id+'">🧽 Faire le ménage</button></div>'
         +'</div>';
