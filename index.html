@@ -1336,6 +1336,7 @@ const RUBRIQUES=[
     ["check","Modèles de checklist",{checklists:1}],
     ["inter","Intervenants",{m:"intervenants"}],
     ["meneq","Femmes de ménage",{menageequipe:1}],
+    ["chefeq","Chefs d'équipe",{chefsequipe:1}],
     ["etl","États des lieux ménage",{etatslieux:1}],
     ["arch","Archivé",{tachesarch:1}],
     ["cp","Champs personnalisés",{champperso:"tache"}]]},
@@ -2242,6 +2243,7 @@ function goRub(rk,sk){
   if(t.agendataches)return renderAgendaTaches();
   if(t.autotaches)return renderTachesAuto();
   if(t.menageequipe)return renderMenageEquipe();
+  if(t.chefsequipe)return renderChefsEquipe();
   if(t.etatslieux)return renderEtatsLieux();
   if(t.tachesarch)return renderTachesArch();
   if(t.iaconfig)return renderIaConfig();
@@ -3845,6 +3847,45 @@ async function renderMenageEquipe(){
     if(error){toast('Erreur : '+error.message);return;} toast('Chef d\'équipe enregistrée');
   });
   document.querySelectorAll('[data-copylien]').forEach(b=>b.onclick=()=>{const t=b.getAttribute('data-copylien');navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('Lien copié'),()=>toast('Copie impossible'));});
+}
+async function renderChefsEquipe(){
+  $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  let gens=[];
+  try{
+    const ri=await sb.from('intervenant').select('*').eq('tenant_id',state.tenant.id).in('type',['menage','chef_service']).order('nom');
+    gens=ri.data||[];
+  }catch(e){ $("#content").innerHTML=`<div class="panel"><div class="empty">Erreur : ${esc(e.message||'inconnue')}</div></div>`; return; }
+  const chefs=gens.filter(g=>g.type==='chef_service');
+  const femmes=gens.filter(g=>g.type==='menage');
+  const chefNom=id=>{const c=chefs.find(x=>x.id===id);return c?c.nom:null;};
+  const card=c=>{
+    const membres=femmes.filter(f=>f.chef_id===c.id);
+    return `<div class="panel" style="padding:14px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div><b style="font-size:15px">👱‍♀️ ${esc(c.nom||'—')}</b> <span class="pill gold" style="font-size:11px">Chef d'équipe</span>
+          <span class="muted" style="font-size:12.5px;margin-left:6px">${membres.length} femme(s) de ménage</span></div>
+        <button class="btn o sm" data-ed-interv="${c.id}">✏️ Fiche</button>
+      </div>
+      <div style="margin-top:10px"><span class="muted" style="font-size:12px">Coche les femmes de ménage de son équipe :</span>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+          ${femmes.length?femmes.map(f=>{const other=f.chef_id&&f.chef_id!==c.id?chefNom(f.chef_id):null;return `<label style="display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:9px;padding:7px 9px;font-size:13px"><input type="checkbox" data-assign="${f.id}" data-chef="${c.id}" ${f.chef_id===c.id?'checked':''}> <span>${esc(f.nom)}${other?` <span class="muted" style="font-size:11px">(actuellement ${esc(other)})</span>`:''}</span></label>`;}).join(''):'<span class="muted">Aucune femme de ménage enregistrée.</span>'}
+        </div>
+      </div>
+    </div>`;
+  };
+  $("#content").innerHTML=`<div class="phead" style="padding:4px 2px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <h3 style="margin:0">👱‍♀️ Chefs d'équipe</h3><span class="sp"></span></div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 12px">Pour chaque chef d'équipe, coche les femmes de ménage qui font partie de son équipe. Une femme de ménage n'a qu'un seul chef : la cocher ici la retire automatiquement de son chef précédent.</p>
+    ${chefs.length?chefs.map(card).join(''):'<div class="panel"><div class="empty">Aucun chef d\'équipe pour l\'instant. Ajoute d\'abord une personne de rôle « chef_service » dans « Femmes de ménage ».</div></div>'}`;
+  document.querySelectorAll('[data-ed-interv]').forEach(b=>b.onclick=()=>openForm('intervenants',gens.find(x=>x.id===b.dataset.edInterv)));
+  document.querySelectorAll('[data-assign]').forEach(cb=>cb.onchange=async()=>{
+    const fid=cb.getAttribute('data-assign'), cid=cb.getAttribute('data-chef');
+    const v=cb.checked?cid:null;
+    const {error}=await sb.from('intervenant').update({chef_id:v}).eq('id',fid);
+    if(error){toast('Erreur : '+error.message);cb.checked=!cb.checked;return;}
+    toast(cb.checked?'Rattachée à l\'équipe':'Retirée de l\'équipe');
+    renderChefsEquipe();
+  });
 }
 async function renderEtatsLieux(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
