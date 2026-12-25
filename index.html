@@ -3929,41 +3929,54 @@ async function ouvrirFicheChef(chefId){
   const base=location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'');
   const isNew=!chef;
   const g=k=>chef&&chef[k]!=null?esc(chef[k]):'';
-  let h=`<div style="max-width:560px;max-height:82vh;overflow:auto">
-    <h3 style="margin:0 0 2px">👱‍♀️ ${isNew?'Nouvelle chef d\'équipe':esc(chef.nom||'Chef d\'équipe')}</h3>
-    <p class="muted" style="font-size:12px;margin:0 0 12px">Fiche chef d'équipe — coordonnées, son équipe et ses biens.</p>
-    <div style="display:grid;gap:8px">
-      <label style="font-size:12px">Nom<br><input id="fcNom" value="${g('nom')}" style="width:100%"></label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <label style="font-size:12px;flex:1;min-width:140px">Téléphone<br><input id="fcTel" value="${g('tel')}" style="width:100%"></label>
-        <label style="font-size:12px;flex:1;min-width:140px">WhatsApp<br><input id="fcWa" value="${g('whatsapp')}" style="width:100%"></label>
+  const SEC='background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px';
+  const STITLE='font-family:var(--display);font-size:16px;font-weight:700;margin:0 0 10px;color:var(--ink);display:flex;align-items:center;gap:7px';
+  let h=`<div style="max-width:580px;max-height:84vh;overflow:auto">
+    <div style="display:flex;align-items:center;gap:12px">
+      <div style="width:44px;height:44px;border-radius:50%;background:var(--gold-soft);display:flex;align-items:center;justify-content:center;font-size:22px;flex:0 0 auto">👱‍♀️</div>
+      <div><div style="font-family:var(--display);font-size:21px;font-weight:700;line-height:1.1">${isNew?'Nouvelle chef d\'équipe':esc(chef.nom||'Chef d\'équipe')}</div>
+        <span class="pill" style="background:var(--gold-soft);color:var(--brand)">Chef d'équipe</span></div>
+    </div>
+    <div style="${SEC}">
+      <div style="${STITLE}">📇 Coordonnées</div>
+      <div style="display:grid;gap:10px">
+        <div><label>Nom</label><input id="fcNom" value="${g('nom')}"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <div style="flex:1;min-width:140px"><label>Téléphone</label><input id="fcTel" value="${g('tel')}"></div>
+          <div style="flex:1;min-width:140px"><label>WhatsApp</label><input id="fcWa" value="${g('whatsapp')}"></div>
+        </div>
+        <div><label>E-mail</label><input id="fcEmail" value="${g('email')}"></div>
+        <div><button class="btn g sm" id="fcSave">💾 Enregistrer la fiche</button></div>
       </div>
-      <label style="font-size:12px">E-mail<br><input id="fcEmail" value="${g('email')}" style="width:100%"></label>
-      <div><button class="btn g sm" id="fcSave">💾 Enregistrer la fiche</button></div>
     </div>`;
   if(isNew){
-    h+=`<p class="muted" style="font-size:12px;margin-top:12px">Enregistre d'abord la fiche pour pouvoir attribuer des femmes de ménage et des biens.</p>`;
+    h+=`<div style="${SEC}"><p class="muted" style="font-size:12.5px;margin:0">Enregistre d'abord la fiche pour pouvoir attribuer des femmes de ménage et des biens.</p></div>`;
   } else {
     const membres=femmes.filter(f=>f.chef_id===chef.id);
     const poolIds=[...new Set(links.filter(l=>l.intervenant_id===chef.id&&l.actif!==false).map(l=>l.bien_id))];
     const lien=base+'menage.html?i='+(chef.acces_jeton||'');
     const assignees=bid=>membres.filter(f=>links.some(l=>l.intervenant_id===f.id&&l.bien_id===bid&&l.actif!==false)).map(f=>esc(f.nom));
-    h+=`<div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px"><span class="muted" style="font-size:12px">🔗 Lien de la chef (espace + 💬 conversation équipe)</span>
-      <div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap"><a href="${esc(lien)}" target="_blank" rel="noopener" style="flex:1;min-width:200px;font-size:12px;word-break:break-all;color:#14352A;text-decoration:underline">${esc(lien)}</a><button class="btn o sm" data-copylien="${esc(lien)}">📋</button></div></div>`;
-    h+=`<div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px"><b style="font-size:13px">Femmes de ménage de l'équipe</b>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
-        ${femmes.length?femmes.map(f=>`<label style="display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:9px;padding:7px 9px;font-size:13px"><input type="checkbox" data-fcassign="${f.id}" ${f.chef_id===chef.id?'checked':''}> <span>${esc(f.nom)}</span></label>`).join(''):'<span class="muted">Aucune femme de ménage enregistrée.</span>'}
+    h+=`<div style="${SEC}">
+      <div style="${STITLE}">🔗 Lien de la chef</div>
+      <p class="muted" style="font-size:12px;margin:-4px 0 8px">Son espace mobile + 💬 la conversation avec son équipe.</p>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a href="${esc(lien)}" target="_blank" rel="noopener" style="flex:1;min-width:200px;font-size:12px;word-break:break-all">${esc(lien)}</a><button class="btn o sm" data-copylien="${esc(lien)}">📋 Copier</button></div></div>`;
+    h+=`<div style="${SEC}">
+      <div style="${STITLE}">👥 Femmes de ménage de l'équipe</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        ${femmes.length?femmes.map(f=>`<label style="display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13.5px;cursor:pointer"><input type="checkbox" data-fcassign="${f.id}" ${f.chef_id===chef.id?'checked':''} style="width:17px;height:17px;flex:0 0 auto"> <span>${esc(f.nom)}</span></label>`).join(''):'<span class="muted">Aucune femme de ménage enregistrée.</span>'}
       </div>
-      <div style="margin-top:8px"><button class="btn g sm" id="fcSaveTeam">💾 Enregistrer l'équipe</button></div></div>`;
-    h+=`<div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px"><b style="font-size:13px">Biens de la chef (${poolIds.length})</b>
-      <p class="muted" style="font-size:11.5px;margin:3px 0 6px">Coche les biens dont cette équipe a la charge. Chaque bien pourra ensuite être confié à une femme de ménage (via sa fiche).</p>
-      <div style="max-height:200px;overflow:auto;border:1px solid var(--bd);border-radius:8px;padding:2px 10px">
-        ${biens.length?biens.map(b=>{const inPool=poolIds.includes(b.id);const who=inPool?assignees(b.id):[];return `<label style="display:flex;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid var(--bd);font-size:13px"><input type="checkbox" data-fcpool="${b.id}" ${inPool?'checked':''} style="width:17px;height:17px;flex:0 0 auto"><span style="flex:1">${esc(b.nom)}</span>${inPool?(who.length?('<span class="muted" style="font-size:11px">🧹 '+who.join(', ')+'</span>'):'<span style="background:#fdecea;color:#b23b2e;border-radius:999px;font-size:10px;padding:1px 7px;font-weight:bold">⚠ non attribué</span>'):''}</label>`;}).join(''):'<span class="muted">Aucun bien.</span>'}
+      <div style="margin-top:10px"><button class="btn g sm" id="fcSaveTeam">💾 Enregistrer l'équipe</button></div></div>`;
+    h+=`<div style="${SEC}">
+      <div style="${STITLE}">🏠 Biens de la chef <span class="muted" style="font-family:var(--body);font-size:12px;font-weight:600">(${poolIds.length})</span></div>
+      <p class="muted" style="font-size:12px;margin:-4px 0 8px">Coche les biens dont l'équipe a la charge. Chaque bien pourra être confié à une femme de ménage via sa fiche.</p>
+      <div style="max-height:220px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px">
+        ${biens.length?biens.map((b,i)=>{const inPool=poolIds.includes(b.id);const who=inPool?assignees(b.id):[];return `<label style="display:flex;align-items:center;gap:10px;padding:9px 12px;${i<biens.length-1?'border-bottom:1px solid var(--line);':''}font-size:13.5px;cursor:pointer"><input type="checkbox" data-fcpool="${b.id}" ${inPool?'checked':''} style="width:17px;height:17px;flex:0 0 auto"><span style="flex:1">${esc(b.nom)}</span>${inPool?(who.length?('<span class="muted" style="font-size:11.5px">🧹 '+who.join(', ')+'</span>'):'<span class="pill" style="background:rgba(163,58,42,.12);color:var(--danger)">⚠ non attribué</span>'):''}</label>`;}).join(''):'<div class="muted" style="padding:12px">Aucun bien.</div>'}
       </div></div>`;
-    h+=`<div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px"><b style="font-size:13px">Fiches des femmes de ménage</b>
-      <div style="margin-top:6px">${membres.length?membres.map(f=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid var(--bd)"><span style="flex:1;min-width:120px">🧹 ${esc(f.nom)}</span><button class="btn o sm" data-fcfemme="${f.id}">Ouvrir sa fiche →</button></div>`).join(''):'<span class="muted" style="font-size:12.5px">Coche des femmes de ménage ci-dessus et enregistre pour les gérer ici.</span>'}</div></div>`;
+    h+=`<div style="${SEC}">
+      <div style="${STITLE}">🧹 Fiches des femmes de ménage</div>
+      ${membres.length?membres.map((f,i)=>`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 0;${i<membres.length-1?'border-bottom:1px solid var(--line);':''}"><span style="flex:1;min-width:120px">🧹 ${esc(f.nom)}</span><button class="btn o sm" data-fcfemme="${f.id}">Ouvrir sa fiche →</button></div>`).join(''):'<span class="muted" style="font-size:12.5px">Coche des femmes de ménage ci-dessus et enregistre pour les gérer ici.</span>'}</div>`;
   }
-  h+=`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn o" id="fcClose">Fermer</button></div></div>`;
+  h+=`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="btn o" id="fcClose">Fermer</button></div></div>`;
   ouvrir(h);
   document.getElementById('fcClose').onclick=fermer;
   document.querySelectorAll('[data-copylien]').forEach(b=>b.onclick=()=>{const t=b.getAttribute('data-copylien');navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('Lien copié'),()=>toast('Copie impossible'));});
@@ -4014,25 +4027,34 @@ async function ouvrirFicheFemme(femmeId, chefId){
   const mine=new Set(links.filter(l=>l.actif!==false).map(l=>l.bien_id));
   const poolIds=[...new Set(poolLinks.filter(l=>l.actif!==false).map(l=>l.bien_id))].sort((a,b)=>nameB(a).localeCompare(nameB(b)));
   const g=k=>femme&&femme[k]!=null?esc(femme[k]):'';
-  let h=`<div style="max-width:560px;max-height:82vh;overflow:auto">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button class="btn o sm" id="ffBack">← Retour à la chef</button></div>
-    <h3 style="margin:8px 0 2px">🧹 ${esc(femme&&femme.nom||'Femme de ménage')}</h3>
-    <p class="muted" style="font-size:12px;margin:0 0 12px">Fiche femme de ménage — coordonnées et biens confiés.</p>
-    <div style="display:grid;gap:8px">
-      <label style="font-size:12px">Nom<br><input id="ffNom" value="${g('nom')}" style="width:100%"></label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <label style="font-size:12px;flex:1;min-width:140px">Téléphone<br><input id="ffTel" value="${g('tel')}" style="width:100%"></label>
-        <label style="font-size:12px;flex:1;min-width:140px">WhatsApp<br><input id="ffWa" value="${g('whatsapp')}" style="width:100%"></label>
-      </div>
-      <label style="font-size:12px">E-mail<br><input id="ffEmail" value="${g('email')}" style="width:100%"></label>
-      <div><button class="btn g sm" id="ffSave">💾 Enregistrer la fiche</button></div>
+  const SEC='background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px';
+  const STITLE='font-family:var(--display);font-size:16px;font-weight:700;margin:0 0 10px;color:var(--ink);display:flex;align-items:center;gap:7px';
+  let h=`<div style="max-width:580px;max-height:84vh;overflow:auto">
+    <button class="btn o sm" id="ffBack" style="margin-bottom:10px">← Retour à la chef</button>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div style="width:44px;height:44px;border-radius:50%;background:var(--gold-soft);display:flex;align-items:center;justify-content:center;font-size:22px;flex:0 0 auto">🧹</div>
+      <div><div style="font-family:var(--display);font-size:21px;font-weight:700;line-height:1.1">${esc(femme&&femme.nom||'Femme de ménage')}</div>
+        <span class="pill" style="background:var(--gold-soft);color:var(--brand)">Femme de ménage</span></div>
     </div>
-    <div style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px"><b style="font-size:13px">Biens confiés à cette femme de ménage</b>
-      <p class="muted" style="font-size:11.5px;margin:3px 0 6px">Choisis parmi les biens de la chef ceux dont elle s'occupe.</p>
-      <div style="max-height:220px;overflow:auto;border:1px solid var(--bd);border-radius:8px;padding:2px 10px">
-        ${poolIds.length?poolIds.map(bid=>`<label style="display:flex;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid var(--bd);font-size:13px"><input type="checkbox" data-ffbien="${bid}" ${mine.has(bid)?'checked':''} style="width:17px;height:17px;flex:0 0 auto"><span>${esc(nameB(bid))}</span></label>`).join(''):'<span class="muted">La chef n\'a pas encore de biens. Ajoute-les dans la fiche de la chef.</span>'}
+    <div style="${SEC}">
+      <div style="${STITLE}">📇 Coordonnées</div>
+      <div style="display:grid;gap:10px">
+        <div><label>Nom</label><input id="ffNom" value="${g('nom')}"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <div style="flex:1;min-width:140px"><label>Téléphone</label><input id="ffTel" value="${g('tel')}"></div>
+          <div style="flex:1;min-width:140px"><label>WhatsApp</label><input id="ffWa" value="${g('whatsapp')}"></div>
+        </div>
+        <div><label>E-mail</label><input id="ffEmail" value="${g('email')}"></div>
+        <div><button class="btn g sm" id="ffSave">💾 Enregistrer la fiche</button></div>
+      </div>
+    </div>
+    <div style="${SEC}">
+      <div style="${STITLE}">🏠 Biens confiés</div>
+      <p class="muted" style="font-size:12px;margin:-4px 0 8px">Choisis parmi les biens de la chef ceux dont elle s'occupe.</p>
+      <div style="max-height:240px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px">
+        ${poolIds.length?poolIds.map((bid,i)=>`<label style="display:flex;align-items:center;gap:10px;padding:9px 12px;${i<poolIds.length-1?'border-bottom:1px solid var(--line);':''}font-size:13.5px;cursor:pointer"><input type="checkbox" data-ffbien="${bid}" ${mine.has(bid)?'checked':''} style="width:17px;height:17px;flex:0 0 auto"><span>${esc(nameB(bid))}</span></label>`).join(''):'<div class="muted" style="padding:12px">La chef n\'a pas encore de biens. Ajoute-les dans la fiche de la chef.</div>'}
       </div></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn o" id="ffClose">Fermer</button></div></div>`;
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="btn o" id="ffClose">Fermer</button></div></div>`;
   ouvrir(h);
   document.getElementById('ffBack').onclick=()=>ouvrirFicheChef(chefId);
   document.getElementById('ffClose').onclick=fermer;
