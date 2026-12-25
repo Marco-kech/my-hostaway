@@ -251,6 +251,7 @@ function pStatKind(k){PST.statKind=k;PST.statOff=0;render();}
 function pStatOff(n){PST.statOff+=parseInt(n,10);render();}
 function pStatTab(t){PST.statTab=t;render();}
 function pResaFiltre(f){PST.resaFiltre=f;render();}
+function pSejFiltre(f){PST.sejFiltre=f;render();}
 /* Informations voyageur du bien (25 déc. 2026) : affichées au propriétaire en lecture seule, pour qu'il puisse les donner.
    Elles se saisissent dans My Hostaway, fiche du bien › Arrivée & accès. */
 function pInfosVoy(b){
@@ -312,7 +313,19 @@ function renderProp(d,app){
     const vis=filtre==='attente'?demandes.filter(r=>r.statut==='attente'):demandes;
     const lab={attente:'En attente',confirme:'Confirmé',refuse:'Refusé',fait:'Réalisé',venu:'Venu',annule:'Annulé'};
     const rows=vis.map(r=>'<tr><td>'+(r.prestation&&r.prestation.ico?r.prestation.ico+' ':'')+esc((r.prestation&&r.prestation.nom)||'—')+(r.note?'<div class="muted" style="font-size:12px">'+esc(r.note)+'</div>':'')+'</td><td>'+esc((r.bien&&r.bien.nom)||'—')+'</td><td>'+pDateFR(r.date)+(r.heure?' · '+esc(r.heure):'')+'</td><td class="r">'+(r.qte||1)+'</td><td class="r">'+money(r.montant)+'</td><td><span class="pill">'+esc(lab[r.statut]||r.statut)+'</span></td></tr>').join('');
-    body='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Réservations</h2><p class="muted" style="margin:2px 0 0">Services internes de vos biens. '+(nbAtt?nbAtt+' en attente.':'Aucune en attente.')+'</p></div>'+pSeg([['attente','À confirmer'],['toutes','Toutes']],filtre,'pResaFiltre')+'</div>'+
+    /* Séjours des voyageurs (25 déc. 2026) : arrivée, départ, nuits, source, statut, montant. Les services internes restent dessous. */
+    const _rl=(d.reservations||[]); const _f=PST.sejFiltre||'actives';
+    const _stL={confirmee:'Confirmée',terminee:'Terminée',en_attente:'En attente',demande:'Demande',annulee:'Annulée',no_show:'Non présenté',sejour_proprietaire:'Séjour propriétaire'};
+    const _stC={confirmee:'#e9f5ea;color:#1e8449',terminee:'#eee;color:#555',en_attente:'#fff3cd;color:#8a6d00',demande:'#fff3cd;color:#8a6d00',annulee:'#fdecea;color:#c0392b',no_show:'#fdecea;color:#c0392b'};
+    const _srcL={booking:'Booking.com',airbnb:'Airbnb',vrbo:'Vrbo',abritel:'Abritel',expedia:'Expedia',direct:'Réservation directe',autre:'Autre'};
+    const _etat=r=>{ if(r.statut==='confirmee'&&r.arrivee<=P_AUJ&&P_AUJ<r.depart) return ['En cours','#e3f0fb;color:#1f5f99']; if(r.statut==='confirmee'&&r.depart<=P_AUJ) return ['Terminée',_stC.terminee]; return [_stL[r.statut]||r.statut,_stC[r.statut]||'#eee;color:#555']; };
+    const _visS=_rl.filter(r=>_f==='toutes'?true:_f==='annulees'?(r.statut==='annulee'||r.statut==='no_show'):_f==='passees'?(r.statut!=='annulee'&&r.statut!=='no_show'&&r.depart<=P_AUJ):(r.statut!=='annulee'&&r.statut!=='no_show'&&r.depart>P_AUJ));
+    const _eur=v=>Number(v).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+    const _mnt=r=>r.montant_canal_eur?('<b>'+_eur(r.montant_canal_eur)+'</b><div class="muted" style="font-size:11px">hébergement, montant '+esc(_srcL[r.canal]||r.canal||'')+'</div>'):('<b>'+money(r.prix_total)+'</b>');
+    const _rowsS=_visS.map(r=>{const et=_etat(r);return '<tr><td>'+esc(r.bien||'—')+'</td><td>'+esc(r.voyageur_nom||'—')+'<div class="muted" style="font-size:11px">'+(r.pers||'—')+' pers.</div></td><td style="white-space:nowrap">'+pDateFR(r.arrivee)+'</td><td style="white-space:nowrap">'+pDateFR(r.depart)+'</td><td class="r">'+pNuits(r.arrivee,r.depart)+'</td><td>'+esc(_srcL[r.canal]||r.canal||'—')+(r.reference?'<div class="muted" style="font-size:11px">n° '+esc(r.reference)+'</div>':'')+'</td><td><span class="pill" style="background:'+et[1]+'">'+esc(et[0])+'</span></td><td class="r">'+_mnt(r)+'</td></tr>';}).join('');
+    const _sejHtml='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Réservations</h2><p class="muted" style="margin:2px 0 0">Séjours des voyageurs dans vos biens. '+_visS.length+' affiché(s) sur '+_rl.length+'.</p></div>'+pSeg([['actives','En cours & à venir'],['passees','Passées'],['annulees','Annulées'],['toutes','Toutes']],_f,'pSejFiltre')+'</div>'+
+      '<div class="card" style="margin-bottom:18px"><div style="overflow:auto">'+(_visS.length?'<table><thead><tr><th>Bien</th><th>Voyageur</th><th>Arrivée</th><th>Départ</th><th class="r">Nuits</th><th>Source</th><th>Statut</th><th class="r">Montant</th></tr></thead><tbody>'+_rowsS+'</tbody></table>':'<p class="muted">Aucun séjour pour ce filtre.</p>')+'</div></div>';
+    body=_sejHtml+'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:18px">Services internes</h2><p class="muted" style="margin:2px 0 0">Services internes de vos biens. '+(nbAtt?nbAtt+' en attente.':'Aucune en attente.')+'</p></div>'+pSeg([['attente','À confirmer'],['toutes','Toutes']],filtre,'pResaFiltre')+'</div>'+
       '<div class="card">'+(vis.length?'<table><thead><tr><th>Prestation</th><th>Bien</th><th>Date</th><th class="r">Qté</th><th class="r">Montant</th><th>Statut</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p class="muted">Aucune réservation pour ce filtre.</p>')+'</div>';
 
   } else if(TAB===4){ /* STATISTIQUES */
