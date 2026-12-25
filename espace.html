@@ -439,7 +439,7 @@ function renderProp(d,app){
       '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px"><textarea id="pMsgTxt" rows="2" maxlength="4000" placeholder="Message à DPM Conciergerie…" style="flex:1;padding:8px;border:1px solid var(--ligne);border-radius:8px;font:inherit"></textarea><button onclick="pMsgEnvoyer()" id="pMsgBtn" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:10px 16px;cursor:pointer">Envoyer</button></div></div>';
   }
 
-  app.innerHTML=head('',prop.nom||'Propriétaire')+'<div class="wrap"><h1>Espace propriétaire<span class="ro">lecture seule</span></h1>'+
+  app.innerHTML=head('',prop.nom||'Propriétaire')+'<div class="wrap" style="max-width:1180px"><h1>Espace propriétaire<span class="ro">lecture seule</span></h1>'+
     '<div class="sub">'+esc(prop.nom||'')+'</div>'+tabsBar(onglets,cache)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
   if(TAB===6&&!cache[6])pMsgCharger();
   if(TAB===5&&!cache[5])pDocsCharger();
