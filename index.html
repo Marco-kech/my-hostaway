@@ -4223,15 +4223,17 @@ function calBloquerPeriode(){
     +'<button class="btn g sm" id="cbOk">🔒 Bloquer ces dates</button><button class="btn o sm" onclick="document.getElementById(\'calBlocForm\').innerHTML=\'\'">Annuler</button></div>';
   document.getElementById('cbOk').onclick=async()=>{
     const du=document.getElementById('cbDu').value, au=document.getElementById('cbAu').value, motif=(document.getElementById('cbMotif').value||'').trim()||'Blocage manuel';
-    if(!du||!au||au<du){ toast('Dates invalides : la fin doit être après le début'); return; }
+    const _msg=t=>{ let m=document.getElementById('cbMsg'); if(!m){ m=document.createElement('div'); m.id='cbMsg'; m.style.cssText='margin:0 14px 10px;padding:8px 12px;border-radius:8px;background:#fdecea;border:1px solid #c0392b;color:#8a2a1e;font-size:13px;font-weight:600'; z.appendChild(m);} m.textContent=t; };
+    if(!du||!au||au<du){ _msg('Dates invalides : la date de fin doit être égale ou postérieure à la date de début.'); return; }
     const fin=new Date(au+'T12:00:00Z'); fin.setUTCDate(fin.getUTCDate()+1); const finISO=fin.toISOString().slice(0,10);
-    const {data:rs}=await sb.from('reservation').select('id').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',finISO).gt('depart',du).limit(1);
-    if(rs&&rs.length){ toast('Impossible : une réservation existe déjà sur ces dates'); return; }
+    const {data:rs}=await sb.from('reservation').select('arrivee,depart,canal').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',finISO).gt('depart',du);
+    const _deja=(rs||[]).map(r=>String(r.canal||'réservation')+' du '+r.arrivee+' au '+r.depart).join(' ; ');
     const btn=document.getElementById('cbOk'); btn.disabled=true; btn.textContent='…';
     const {error}=await sb.from('blocage').insert({tenant_id:state.tenant.id,bien_id:bienId,debut:du,fin:finISO,motif});
-    if(error){ toast('Erreur : '+error.message); btn.disabled=false; btn.textContent='🔒 Bloquer ces dates'; return; }
+    if(error){ _msg('Blocage non enregistré : '+error.message); btn.disabled=false; btn.textContent='🔒 Bloquer ces dates'; return; }
     const r=await syncDispoBeds24(bienId,du,finISO);
-    toast(r.ok?'🔒 Dates bloquées, y compris sur Beds24 et les plateformes':'🔒 Bloqué dans My Hostaway — Beds24 non mis à jour : '+r.error);
+    toast((r.ok?'🔒 Dates bloquées, y compris sur Beds24 et les plateformes':'🔒 Bloqué dans My Hostaway — Beds24 non mis à jour : '+r.error)+(_deja?' — réservation déjà prise et conservée : '+_deja:''));
+    state.calBien=bienId; calMonth=new Date(Number(du.slice(0,4)),Number(du.slice(5,7))-1,1);
     renderCalendar();
   };
 }
@@ -5387,18 +5389,23 @@ async function renderCalendar(){
   await loadOpts("bien");
   const y=calMonth.getFullYear(),mo=calMonth.getMonth();
   const start=new Date(y,mo,1),end=new Date(y,mo+1,0);
-  const sISO=start.toISOString().slice(0,10),eISO=new Date(y,mo+1,0).toISOString().slice(0,10);
-  const [{data:resa},{data:blos}]=await Promise.all([
+  /* Dates écrites à la main (AAAA-MM-JJ) : toISOString() décalait chaque jour à la veille selon le fuseau, les réservations s'affichaient un jour trop tard. */
+  const _p2=n=>String(n).padStart(2,'0'); const _iso=(yy,mm,dd)=>yy+'-'+_p2(mm+1)+'-'+_p2(dd);
+  const sISO=_iso(y,mo,1),eISO=_iso(y,mo,end.getDate());
+  let [{data:resa},{data:blos}]=await Promise.all([
     sb.from("reservation").select("*").neq("statut","annulee").lte("arrivee",eISO).gte("depart",sISO),
     sb.from("blocage").select("*").lte("debut",eISO).gte("fin",sISO),
   ]);
+  /* Bien choisi dans le filtre : mémorisé d'un affichage à l'autre, et le calendrier ne montre alors que ce bien. */
+  const calBien=state.calBien||'';
+  if(calBien){ resa=(resa||[]).filter(r=>r.bien_id===calBien); blos=(blos||[]).filter(b=>b.bien_id===calBien); }
   const firstDow=(start.getDay()+6)%7;
   const days=end.getDate();
   let cells="";const dows=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
   cells+=dows.map(d=>`<div class="hd">${d}</div>`).join("");
   for(let i=0;i<firstDow;i++)cells+=`<div></div>`;
   for(let d=1;d<=days;d++){
-    const date=new Date(y,mo,d),iso=date.toISOString().slice(0,10);
+    const iso=_iso(y,mo,d);
     const evs=(resa||[]).filter(r=>iso>=r.arrivee&&iso<r.depart).map(r=>{
       const isConfirm=r.statut==='confirmee'||r.statut==='terminee';
       const isProp=r.statut==='sejour_proprietaire';
@@ -5407,15 +5414,17 @@ async function renderCalendar(){
       const prefix=isProp?'🏠 ':isDemande?'⏳ ':'';
       const prix=(state.calShowPrix&&r.prix_total)?` · ${money(r.prix_total)}`:'';
       const note=(state.calShowNotes&&r.notes)?` · <span class="muted" style="font-size:10px">${esc(r.notes.slice(0,30))}</span>`:'';
-      return `<div class="ev" style="background:${bg}20;border-left:3px solid ${bg};padding:1px 4px">${prefix}${esc(refName("bien",r.bien_id))}${prix}${note}</div>`;
+      const _lib=calBien?(esc(String(r.voyageur_nom||r.nom_voyageur||r.canal||'Réservé'))+' · '+esc(String(r.canal||''))):esc(refName("bien",r.bien_id));
+      return `<div class="ev" title="${esc(refName("bien",r.bien_id))} — du ${esc(r.arrivee)} au ${esc(r.depart)} (${esc(String(r.canal||''))}, ${esc(String(r.statut||''))})" style="background:${bg}33;border-left:3px solid ${bg};padding:1px 4px;color:#14352A;font-weight:600">${prefix}${_lib}${prix}${note}</div>`;
     }).join("");
     const bl=(blos||[]).filter(b=>iso>=b.debut&&iso<b.fin);
-    const blHtml=bl.map(b=>`<div class="ev b" data-unblock="${b.id}" style="cursor:pointer" title="Cliquer pour débloquer">🔒 ${esc(refName("bien",b.bien_id)||'Bloqué')}</div>`).join("");
+    const blHtml=bl.map(b=>`<div class="ev b" data-unblock="${b.id}" style="cursor:pointer;font-weight:700" title="Bloqué du ${esc(b.debut)} au ${esc(b.fin)} (fin exclue)${b.motif?' — '+esc(b.motif):''}. Cliquer pour débloquer toute la période.">🔒 Bloqué${calBien?'':' · '+esc(refName("bien",b.bien_id)||'')}${b.motif&&b.motif!=='Blocage manuel'?' — '+esc(b.motif):''}</div>`).join("");
     const hasResa=(resa||[]).some(r=>iso>=r.arrivee&&iso<r.depart);
     const freeClick=(!hasResa&&bl.length===0)?` data-block="${iso}" style="cursor:pointer" title="Cliquer pour bloquer cette date"`:'';
-    cells+=`<div class="d"${freeClick}><div class="n">${d}</div>${evs}${blHtml}</div>`;
+    const _fond=bl.length?' style="background:repeating-linear-gradient(135deg,#fdecea,#fdecea 8px,#f8d3cf 8px,#f8d3cf 16px);border-color:#c0392b"':'';
+    cells+=`<div class="d"${freeClick||_fond}><div class="n">${d}</div>${evs}${blHtml}</div>`;
   }
-  const bienSel=`<select id="calBienSel"><option value="">Tous les biens</option>${(state.opts.bien||[]).map(b=>`<option value="${b.id}">${esc(b.nom)}</option>`).join("")}</select>`;
+  const bienSel=`<select id="calBienSel"><option value="">Tous les biens</option>${(state.opts.bien||[]).map(b=>`<option value="${b.id}"${b.id===calBien?' selected':''}>${esc(b.nom)}</option>`).join("")}</select>`;
   const label=calMonth.toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
   $("#content").innerHTML=`<div class="panel"><div class="phead">
       <button class="btn o sm" id="calPrev">‹</button><h3 style="text-transform:capitalize">${label}</h3>
@@ -5426,6 +5435,7 @@ async function renderCalendar(){
     </div></div>
       <div id="calBlocForm"></div><div style="padding:14px"><div class="cal">${cells}</div></div></div>`;
   $("#calPrev").onclick=()=>{calMonth.setMonth(calMonth.getMonth()-1);renderCalendar();};
+  {const _cs=document.getElementById('calBienSel'); if(_cs)_cs.onchange=()=>{state.calBien=_cs.value;renderCalendar();};}
   const cpx=document.getElementById('calShowPrix');if(cpx)cpx.onchange=()=>{state.calShowPrix=cpx.checked;renderCalendar();};
   const cnt=document.getElementById('calShowNotes');if(cnt)cnt.onchange=()=>{state.calShowNotes=cnt.checked;renderCalendar();};
   $("#calNext").onclick=()=>{calMonth.setMonth(calMonth.getMonth()+1);renderCalendar();};
