@@ -661,7 +661,7 @@ const lnkBtn=(href,txt,tgt)=>'<a href="'+href+'"'+(tgt?' target="_blank" rel="no
 const orBtn=(id,onclick,txt)=>'<button '+(id?'id="'+id+'" ':'')+'onclick="'+onclick+'" style="margin-top:6px;background:var(--or);color:#3a2d00;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:700">'+txt+'</button>';
 const vertBtn=(id,onclick,txt)=>'<button '+(id?'id="'+id+'" ':'')+'onclick="'+onclick+'" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:6px 14px;cursor:pointer">'+txt+'</button>';
 const ghostBtn=(onclick,txt)=>'<button onclick="'+onclick+'" style="background:none;border:1px solid var(--ligne);border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--gris)">'+txt+'</button>';
-function voyTabs(labels){return '<div class="tabs">'+labels.map((l,i)=>'<button class="tab'+(i===TAB?' on':'')+'" onclick="TAB='+i+';VCAT=\'\';render()">'+esc(l)+'</button>').join('')+'</div>';}
+function voyTabs(pairs){return '<div class="tabs">'+pairs.map(p=>'<button class="tab'+(p.i===TAB?' on':'')+'" onclick="TAB='+p.i+';VCAT=\'\';render()">'+esc(p.label)+'</button>').join('')+'</div>';}
 function langVoy(){return (DATA&&DATA.sejour&&DATA.sejour.langue)||(DATA&&DATA.langue)||'Français';}
 async function annulerVoy(id){try{const r=await rpc('espace_annuler',{p_token:TOKEN,p_commande_id:id});if(r&&r.error){toast(r.error,true);}else{toast(tr(langVoy(),'st_annule'));await reload();}}catch(e){toast('Erreur ('+e.message+')',true);}}
 function payerVoy(id){toast(tr(langVoy(),'ligne_avenir'));}
@@ -670,7 +670,13 @@ function renderVoy(d,app){
   const b=d.bien||{}, s=d.sejour||{};
   const lang=s.langue||d.langue||'Français'; const L=k=>tr(lang,k); const dir=rtl(lang)?'rtl':'ltr';
   const nom=s.voyageur_nom||s.nom||s.nom_voyageur||'';
-  const onglets=[L('nav_monbien'),L('tab_surplace'),L('tab_exterieur'),L('nav_demandes'),L('nav_conversation')];
+  /* Onglets visibles par bien (parametres.onglets_voyageur) ; vide = tous. Les index du corps (0..4) restent fixes. */
+  const ONG_KEYS=['monbien','surplace','exterieur','demandes','conversation'];
+  const ONG_LBL={monbien:'nav_monbien',surplace:'tab_surplace',exterieur:'tab_exterieur',demandes:'nav_demandes',conversation:'nav_conversation'};
+  let selOng=Array.isArray(b.onglets_voyageur)?b.onglets_voyageur.filter(k=>ONG_KEYS.includes(k)):[];
+  if(!selOng.length) selOng=ONG_KEYS.slice();
+  const onglets=ONG_KEYS.map((k,i)=>({i:i,key:k,label:L(ONG_LBL[k])})).filter(o=>selOng.indexOf(o.key)>=0);
+  if(!onglets.some(o=>o.i===TAB)) TAB=onglets[0].i;
   const presentation=bget(b,['presentation','description']);
   const wifiNom=bget(b,['wifi_nom','wifi_reseau']), wifiCode=bget(b,['wifi_code','wifi_mdp','wifi_password']);
   const codePortail=bget(b,['code_portail','code_porte','code_acces']);
