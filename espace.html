@@ -247,7 +247,14 @@ function pSeg(opts,cur,fn){return '<span style="display:inline-flex;border:1px s
 window.PST=window.PST||{ym:{y:new Date().getFullYear(),m:new Date().getMonth()},revKind:'mois',statKind:'mois',statOff:0,statTab:'synthese',resaFiltre:'toutes'};
 function pPrevMonth(){const s=PST.ym;PST.ym=s.m===0?{y:s.y-1,m:11}:{y:s.y,m:s.m-1};render();}
 function pNextMonth(){const s=PST.ym;PST.ym=s.m===11?{y:s.y+1,m:0}:{y:s.y,m:s.m+1};render();}
-function pRevKind(k){PST.revKind=k;render();}
+function pRevKind(k){PST.revKind=k;PST.revOff=0;render();}
+function pRevOff(d){PST.revOff=d===0?0:(PST.revOff||0)+d;render();}
+/* Période des revenus : mois, 3 mois glissants (à partir du mois affiché), année civile, ou total depuis la première réservation. */
+function pRevPer(kind,off,dates){const t=new Date(P_AUJ+'T00:00:00');const y=t.getFullYear(),m=t.getMonth();const ml=(d,o)=>d.toLocaleDateString('fr-FR',o);const fr=s=>{const x=String(s).slice(0,10).split('-');return x[2]+'/'+x[1]+'/'+x[0];};
+  if(kind==='total'){let a=null,b=null;(dates||[]).forEach(x=>{if(!x)return;x=String(x).slice(0,10);if(!a||x<a)a=x;if(!b||x>b)b=x;});if(!a){a=P_AUJ;b=P_AUJ;}return{debut:a,fin:b,label:'total, du '+fr(a)+' au '+fr(b)};}
+  if(kind==='annee'){const yy=y+off;return{debut:yy+'-01-01',fin:yy+'-12-31',label:String(yy)};}
+  const n=kind==='trim'?3:1;const d1=new Date(y,m+off,1),d2=new Date(y,m+off+n,0);
+  return{debut:pISO(d1),fin:pISO(d2),label:n===1?ml(d1,{month:'long',year:'numeric'}):ml(d1,{month:'short',year:'numeric'})+' → '+ml(d2,{month:'short',year:'numeric'})};}
 function pStatKind(k){PST.statKind=k;PST.statOff=0;render();}
 function pStatOff(n){PST.statOff+=parseInt(n,10);render();}
 function pStatTab(t){PST.statTab=t;render();}
@@ -298,6 +305,22 @@ async function pMsgCharger(){const f=document.getElementById('pMsgFil');if(!f)re
 async function pMsgEnvoyer(){const t=document.getElementById('pMsgTxt');const b=document.getElementById('pMsgBtn');if(!t||!t.value.trim())return;b.disabled=true;
   try{const r=await rpc('espace_envoyer_message',{p_token:TOKEN,p_contenu:t.value});if(r&&r.error)toast(r.error,true);else{t.value='';await pMsgCharger();}}catch(e){toast('Erreur ('+e.message+')',true);}
   b.disabled=false;}
+/* --- Documents déposés par le propriétaire (Ma fiche) --- */
+function pTaille(n){return n>1048576?(n/1048576).toFixed(1).replace('.',',')+' Mo':Math.max(1,Math.round(n/1024))+' Ko';}
+async function pDocsCharger(){let r;try{r=await rpc('espace_documents',{p_token:TOKEN});}catch(e){return;}
+  if(!r||r.error)return;const docs=r.documents||[];if(!r.autorise&&!docs.length)return;
+  const w=document.querySelector('.wrap');if(!w||TAB!==5)return;const old=document.getElementById('pDocsCard');if(old)old.remove();
+  w.insertAdjacentHTML('beforeend','<div class="card" id="pDocsCard"><h3>Mes documents</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Les documents que vous transmettez à DPM (pièce d\'identité, titre de propriété, facture, attestation…).</p>'+
+    (docs.length?'<table><thead><tr><th>Document</th><th>Déposé le</th><th class="r">Taille</th><th></th></tr></thead><tbody>'+docs.map(x=>'<tr><td><b>'+esc(x.nom)+'</b></td><td>'+new Date(x.cree_le).toLocaleDateString('fr-FR')+'</td><td class="r">'+pTaille(x.taille||0)+'</td><td class="r"><button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="pDocOuvrir(\''+x.id+'\')">Télécharger</button></td></tr>').join('')+'</tbody></table>':'<p class="muted">Aucun document déposé.</p>')+
+    (r.autorise?'<div style="margin-top:10px"><input type="file" id="pDocFile" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt" style="font-size:13px"> <button id="pDocBtn" onclick="pDocDeposer()" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer">Déposer</button><div class="muted" style="font-size:12px;margin-top:4px">PDF, image, Word ou Excel — 3 Mo maximum par fichier.</div></div>':'')+'</div>');}
+function pB64(file){return new Promise((ok,ko)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=()=>ko(new Error('lecture impossible'));fr.readAsDataURL(file);});}
+async function pDocDeposer(){const i=document.getElementById('pDocFile');const f=i&&i.files&&i.files[0];if(!f){toast('Choisissez un fichier.',true);return;}
+  if(f.size>3*1048576){toast('Fichier trop lourd (3 Mo maximum).',true);return;}const b=document.getElementById('pDocBtn');b.disabled=true;b.textContent='Envoi…';
+  try{const r=await rpc('espace_deposer_document',{p_token:TOKEN,p_nom:f.name,p_type:f.type||'',p_b64:await pB64(f)});if(r&&r.error)toast(r.error,true);else{toast('Document déposé ✓');await pDocsCharger();return;}}catch(e){toast('Erreur ('+e.message+')',true);}
+  b.disabled=false;b.textContent='Déposer';}
+function pB64Blob(b64,type){const bin=atob(b64);const u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);return new Blob([u],{type:type||'application/octet-stream'});}
+async function pDocOuvrir(id){try{const r=await rpc('espace_document_contenu',{p_token:TOKEN,p_id:id});if(!r||r.error){toast(r&&r.error||'Indisponible',true);return;}
+    const a=document.createElement('a');a.href=URL.createObjectURL(pB64Blob(r.b64,'application/octet-stream'));a.download=r.nom;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);}catch(e){toast('Erreur ('+e.message+')',true);}}
 /* --- Modifications proposées par le propriétaire : jamais appliquées sans validation DPM --- */
 function pModifAttente(objet,id){const ms=((DATA.cpl||{}).modifs||[]).filter(m=>m.objet===objet&&(!id||m.objet_id===id));const att=ms.filter(m=>m.statut==='en_attente');const der=ms.find(m=>m.statut!=='en_attente');
   let h='';if(att.length)h+='<div style="margin-top:8px;background:#fdf6e3;border:1px solid var(--or);border-radius:8px;padding:8px 10px;font-size:13px">⏳ '+att.length+' modification(s) envoyée(s), en attente de validation par DPM.</div>';
@@ -361,12 +384,13 @@ function renderProp(d,app){
       pComparatifHTML(biens,sejours,y,m)+'<div class="card"><div style="overflow:auto"><table style="border-collapse:collapse">'+'<thead>'+head1+'</thead><tbody>'+(rows||'<tr><td class="muted">Aucun bien.</td></tr>')+'</tbody></table></div><div class="muted" style="font-size:12px;margin-top:8px">Case verte = nuit occupée · contour doré = aujourd\'hui ('+pDateFR(P_AUJ)+') · <b>cliquez sur le nom d\'un bien</b> pour ses indicateurs et un comparatif.</div></div>';
 
   } else if(TAB===2){ /* REVENUS */
-    const kind=PST.revKind;const p=pBornes(kind,0),pp=pBornes(kind,-1);
+    const kind=PST.revKind;const off=PST.revOff||0;const toutes=[].concat(sejours.map(s=>s.arrivee),sejours.map(s=>s.depart),demandes.map(x=>x.date));
+    const p=pRevPer(kind,off,toutes),pp=kind==='total'?null:pRevPer(kind,off-(kind==='trim'?3:1),toutes);
     const calc=per=>{let nuits=0,loc=0,ups=0;for(const b of biens){for(const s of sejours.filter(x=>x.bien_id===b.id)){const nn=pNuitsDans(s,per.debut,per.fin);nuits+=nn;loc+=nn*(b.prix_nuit||0);}}for(const dmd of demandes){if(dmd.date>=per.debut&&dmd.date<=per.fin&&P_CONF.has(dmd.statut))ups+=dmd.montant||0;}return{nuits,loc,ups,total:loc+ups};};
-    const cur=calc(p),prev=calc(pp);const delta=prev.total>0?Math.round(((cur.total-prev.total)/prev.total)*100):null;
+    const cur=calc(p),prev=pp?calc(pp):{total:0};const delta=pp&&prev.total>0?Math.round(((cur.total-prev.total)/prev.total)*100):null;
     const parBien=biens.map(b=>{let nuits=0,loc=0;for(const s of sejours.filter(x=>x.bien_id===b.id)){const nn=pNuitsDans(s,p.debut,p.fin);nuits+=nn;loc+=nn*(b.prix_nuit||0);}const ups=demandes.filter(dm=>dm.bien&&dm.bien.nom===b.nom&&dm.date>=p.debut&&dm.date<=p.fin&&P_CONF.has(dm.statut)).reduce((t,x)=>t+(x.montant||0),0);return{nom:b.nom,nuits,loc,ups,total:loc+ups};});
-    body='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Revenus</h2><p class="muted" style="margin:2px 0 0">Revenu consolidé — '+p.label+'. Location (nuits × prix) + services internes confirmés.</p></div>'+pSeg([['mois','Mois'],['annee','Année']],kind,'pRevKind')+'</div>'+
-      '<div class="kpi" style="margin-bottom:14px">'+pTile(money(cur.total),'Revenu total',delta!==null?(delta>=0?'+':'')+delta+' % vs '+pp.label:'',true)+pTile(money(cur.loc),'Location',cur.nuits+' nuit(s)')+pTile(money(cur.ups),'Services internes (marge 100 %)')+pTile(money(prev.total),'Période précédente ('+pp.label+')')+'</div>'+
+    body='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><div><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Revenus</h2><p class="muted" style="margin:2px 0 0">Revenu consolidé — '+p.label+'. Location (nuits × prix) + services internes confirmés.</p></div>'+'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+(kind==='total'?'':'<span style="display:inline-flex;align-items:center;gap:6px"><button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="pRevOff(-1)" title="Période précédente">‹</button><b style="min-width:120px;text-align:center;font-size:13px">'+esc(p.label)+'</b><button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="pRevOff(1)" title="Période suivante">›</button>'+(off?'<button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="pRevOff(0)">Aujourd\'hui</button>':'')+'</span>')+pSeg([['mois','Mois'],['trim','3 mois'],['annee','Année'],['total','Total']],kind,'pRevKind')+'</div></div>'+
+      '<div class="kpi" style="margin-bottom:14px">'+pTile(money(cur.total),'Revenu total',delta!==null?(delta>=0?'+':'')+delta+' % vs '+pp.label:'',true)+pTile(money(cur.loc),'Location',cur.nuits+' nuit(s)')+pTile(money(cur.ups),'Services internes (marge 100 %)')+(pp?pTile(money(prev.total),'Période précédente ('+pp.label+')'):pTile(biens.length,'Bien(s)','depuis la première réservation'))+'</div>'+
       '<div class="card"><h3>Détail par bien</h3><table><thead><tr><th>Bien</th><th class="r">Nuits</th><th class="r">Location</th><th class="r">Services</th><th class="r">Total</th></tr></thead><tbody>'+(parBien.map(l=>'<tr><td>'+esc(l.nom)+'</td><td class="r">'+l.nuits+'</td><td class="r">'+money(l.loc)+'</td><td class="r">'+money(l.ups)+'</td><td class="r"><b>'+money(l.total)+'</b></td></tr>').join('')||'<tr><td class="muted">Aucun bien.</td></tr>')+'</tbody></table><p class="muted" style="font-size:12px;margin-top:8px">Les prestations de partenaires (excursions…) n\'apparaissent pas ici : elles relèvent du partenaire et de DPM.</p></div>';
 
   } else if(TAB===3){ /* RÉSERVATIONS (services internes) */
@@ -410,6 +434,7 @@ function renderProp(d,app){
   app.innerHTML=head('',prop.nom||'Propriétaire')+'<div class="wrap"><h1>Espace propriétaire<span class="ro">lecture seule</span></h1>'+
     '<div class="sub">'+esc(prop.nom||'')+'</div>'+tabsBar(onglets,cache)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
   if(TAB===6&&!cache[6])pMsgCharger();
+  if(TAB===5&&!cache[5])pDocsCharger();
 }
 
 function pStatsHTML(biens,sejours,demandes){

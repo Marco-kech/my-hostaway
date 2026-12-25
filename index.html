@@ -5621,7 +5621,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-20h15';
+const DPM_BUILD='2026-12-25-22h00';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -8297,11 +8297,12 @@ const CG_ESP_ONGLETS=[['planning','Planning & remplissage'],['revenus','Revenus'
 const CG_ESP_LIB={nom:'Nom / société',contact:'Responsable / contact',tel:'Téléphone',email:'E-mail',site:'Site web',adresse:'Adresse',ville:'Ville',reglement:'Coordonnées de règlement',interlocuteurs:'Interlocuteurs',wifi_nom:'Wifi — réseau',wifi_mdp:'Wifi — code',code_porte:'Code portail',code_boite_appartement:'Boîte à clés — appartement',code_entree_rdc:'Boîte à clés — entrée rez-de-chaussée',code_garage:'Code garage',instructions_arrivee:"Instructions d'arrivée",contact_nom:'Contact sur place',contact_tel:'Téléphone contact',reglement_interieur:'Règles',description:'Présentation',heure_arrivee:'Check-in',heure_depart:'Check-out'};
 async function cgDroitsEspace(propId){
   const ex=document.getElementById('cgDroitsOv'); if(ex)ex.remove();
-  const [rp,rl,rm,rb]=await Promise.all([sb.from('proprietaire').select('id,nom').eq('id',propId).maybeSingle(),
+  const [rp,rl,rm,rb,rd]=await Promise.all([sb.from('proprietaire').select('id,nom').eq('id',propId).maybeSingle(),
     sb.from('acces_lien').select('id,actif,options').eq('role','proprietaire').eq('cible_id',propId),
     sb.from('espace_modification').select('*').eq('proprietaire_id',propId).order('propose_le',{ascending:false}).limit(100),
-    sb.from('bien').select('id,nom').eq('proprietaire_id',propId)]);
-  const liens=rl.data||[]; const modifs=rm.data||[]; const nomB={}; (rb.data||[]).forEach(b=>nomB[b.id]=b.nom);
+    sb.from('bien').select('id,nom').eq('proprietaire_id',propId),
+    sb.from('espace_document').select('id,nom,type_mime,taille,depose_par,cree_le').eq('proprietaire_id',propId).order('cree_le',{ascending:false})]);
+  const docs=(rd&&rd.data)||[]; const liens=rl.data||[]; const modifs=rm.data||[]; const nomB={}; (rb.data||[]).forEach(b=>nomB[b.id]=b.nom);
   const o=(liens.find(l=>l.actif)||liens[0]||{}).options||{}; const masq=Array.isArray(o.onglets_masques)?o.onglets_masques:['messages'];
   const val=v=>v==null||v===''?'<span class="muted">vide</span>':esc(typeof v==='object'?(Array.isArray(v)?v.map(x=>[x.nom,x.role,x.tel,x.email].filter(Boolean).join(' · ')).join(' / ')||'aucun':JSON.stringify(v)):String(v));
   const dt=d=>d?new Date(d).toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'})+' '+new Date(d).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
@@ -8322,7 +8323,10 @@ async function cgDroitsEspace(propId){
     <p class="phnote" style="margin:0 0 6px">Si vous l'autorisez, le propriétaire propose ses changements ; rien n'est appliqué tant que vous n'avez pas validé, et chaque version reste dans l'historique ci-dessous avec les anciennes valeurs.</p>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;flex:none" id="cgdMF" ${o.modif_fiche?'checked':''}> Il peut proposer des modifications de sa fiche (coordonnées, interlocuteurs, règlement)</label>
     <label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" style="width:auto;flex:none" id="cgdMB" ${o.modif_biens?'checked':''}> Il peut proposer des modifications de ses biens (Wi-Fi, codes d'accès, instructions, règles, présentation)</label>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" style="width:auto;flex:none" id="cgdDD" ${o.depot_documents?'checked':''}> Il peut déposer des documents dans sa fiche (PDF, images, Word, Excel — 3 Mo par fichier)</label>
     <div style="margin-top:12px"><button class="btn g" id="cgdSave" ${liens.length?'':'disabled'}>Enregistrer</button> <span class="err" id="cgdErr"></span></div>
+    <h4 style="margin:18px 0 6px">Documents déposés par le propriétaire</h4>
+    ${docs.length?`<table style="font-size:13px"><thead><tr><th>Document</th><th>Déposé le</th><th>Taille</th><th></th></tr></thead><tbody>${docs.map(d=>`<tr><td><b>${esc(d.nom)}</b></td><td>${dt(d.cree_le)}</td><td>${d.taille>1048576?(d.taille/1048576).toFixed(1)+' Mo':Math.max(1,Math.round(d.taille/1024))+' Ko'}</td><td><button class="btn o sm" data-doc="${d.id}">Télécharger</button></td></tr>`).join('')}</tbody></table>`:'<div class="muted">Aucun document déposé.</div>'}
     <h4 style="margin:18px 0 6px">Historique des modifications ${att?`<span class="pill gold">${att} à valider</span>`:''}</h4>
     ${hist||'<div class="muted">Aucune modification proposée pour l\'instant.</div>'}</div>`;
   document.body.appendChild(ov);
@@ -8330,13 +8334,17 @@ async function cgDroitsEspace(propId){
   ov.addEventListener('click',ev=>{if(ev.target===ov)ov.remove();});
   document.getElementById('cgdSave').onclick=async()=>{
     const m=[...ov.querySelectorAll('.cgdOng')].filter(c=>!c.checked).map(c=>c.value);
-    const opt={...o,onglets_masques:m,modif_fiche:document.getElementById('cgdMF').checked,modif_biens:document.getElementById('cgdMB').checked};
+    const opt={...o,onglets_masques:m,modif_fiche:document.getElementById('cgdMF').checked,modif_biens:document.getElementById('cgdMB').checked,depot_documents:document.getElementById('cgdDD').checked};
     const {data,error}=await sb.from('acces_lien').update({options:opt}).eq('role','proprietaire').eq('cible_id',propId).select('id');
     if(error||!data||!data.length){document.getElementById('cgdErr').textContent=error?error.message:'Enregistrement refusé.';return;}
     toast('Réglages enregistrés');cgDroitsEspace(propId);};
   const traiter=async(id,ok)=>{const {data,error}=await sb.rpc('espace_valider_modif',{p_id:id,p_ok:ok,p_note:null});
     if(error||(data&&data.error)){toast(error?error.message:data.error);return;}
     toast(ok?'Modification validée et appliquée':'Modification refusée');cgDroitsEspace(propId);};
+  ov.querySelectorAll('[data-doc]').forEach(b=>b.onclick=async()=>{const {data,error}=await sb.from('espace_document').select('nom,contenu').eq('id',b.dataset.doc).maybeSingle();
+    if(error||!data){toast(error?error.message:'Document introuvable');return;}
+    const bin=atob(data.contenu);const u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'application/octet-stream'}));a.download=data.nom;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);});
   ov.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>traiter(b.dataset.mv,true));
   ov.querySelectorAll('[data-mr]').forEach(b=>b.onclick=()=>traiter(b.dataset.mr,false));
 }
