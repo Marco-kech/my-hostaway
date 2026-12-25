@@ -4210,6 +4210,15 @@ async function syncDispoBeds24(bienId,minD,maxD){
   }catch(e){ return {ok:false,error:String(e&&e.message||e)}; }
 }
 
+/* Lien direct vers la fiche de la réservation sur la plateforme (25 déc. 2026). Les demandes faites par bouton sur Booking
+   (heure d'arrivée, demandes spéciales) n'arrivent pas dans Beds24, donc pas dans My Hostaway : il faut les lire sur Booking. */
+function dpmLienOta(r,bien){
+  try{ const canal=String(r.canal||'').toLowerCase(); const ref=String(r.reference_canal||'').trim(); const P=(bien&&bien.parametres)||{};
+    if(canal==='booking'&&ref){ const h=String(P.booking_hotel_id||'').trim();
+      const url=h?('https://admin.booking.com/hotel/hoteladmin/extranet_ng/manage/booking.html?res_id='+encodeURIComponent(ref)+'&hotel_id='+encodeURIComponent(h)+'&lang=fr'):'https://admin.booking.com/';
+      return '<div style="margin-top:8px;padding:8px 10px;border:1px solid #C9A227;border-radius:8px;background:#fff8e1;font-size:12px"><a href="'+url+'" target="_blank" rel="noopener" style="font-weight:700;color:#14352A">Ouvrir cette réservation sur Booking ↗</a><div class="muted" style="margin-top:3px">À vérifier sur Booking : heure d\'arrivée demandée et demandes spéciales. Booking ne les transmet pas à Beds24, elles n\'arrivent donc pas ici.'+(h?'':' (Identifiant Booking du bien non renseigné : le lien ouvre l\'accueil Booking, cherchez le n° '+esc(ref)+'.)')+'</div></div>'; }
+    if(canal==='airbnb'&&ref){ return '<div style="margin-top:8px;font-size:12px"><a href="https://www.airbnb.fr/hosting/reservations/details/'+encodeURIComponent(ref)+'" target="_blank" rel="noopener" style="font-weight:700;color:#14352A">Ouvrir cette réservation sur Airbnb ↗</a></div>'; }
+    return ''; }catch(e){ return ''; } }
 /* ===== Blocage de dates, commun aux vues Mensuel et Annuel (25 déc. 2026) =====
    Deux clics : premier jour, puis dernier jour. Le bien choisi reste sélectionné (state.calBien).
    Chaque blocage / déblocage est envoyé à Beds24 (donc Airbnb, Booking, VRBO) puis RELU dans Beds24 :
@@ -5458,7 +5467,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-17h55';
+const DPM_BUILD='2026-12-25-18h20';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -12405,6 +12414,7 @@ async function ficheReservation(id){
           ${f('Nuits',nuits)}${f('Personnes',r.nb_personnes||'—')}
           ${f('Canal',pill(r.canal))}${f('Statut',pill(r.statut))}
           ${f('Réf. canal',r.reference_canal||'—')}
+          ${dpmLienOta(r,bien)}
         </div>
         <div>
           <div class="fsec">Voyageur</div>
