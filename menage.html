@@ -254,6 +254,33 @@ function drawDay(){
   h+='</div>';box.innerHTML=h;
   box.querySelectorAll('[data-menage]').forEach(b=>b.onclick=()=>openEtat(b.dataset.menage));
 }
+function msgTime(s){const d=new Date(s);if(isNaN(d))return '';return d.toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
+function msgBubble(m,mine){return '<div style="align-self:'+(mine?'flex-end':'flex-start')+';max-width:82%;background:'+(mine?'#14352A':'#efece3')+';color:'+(mine?'#fff':'#2a2a2a')+';padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.35"><div>'+esc(m.contenu).replace(/\n/g,'<br>')+'</div><div style="font-size:10px;opacity:.7;margin-top:3px;text-align:right">'+msgTime(m.cree_le)+'</div></div>';}
+function demoThread(){const chef=(DATA.role==='chef_service');const now=Date.now();const items=[{de_chef:true,contenu:'Bonjour, peux-tu confirmer le ménage de ce matin ?',cree_le:new Date(now-7200000).toISOString()},{de_chef:false,contenu:'Oui c\'est fait, tout est OK ✅',cree_le:new Date(now-3600000).toISOString()},{de_chef:true,contenu:'Parfait, merci 🙏',cree_le:new Date(now-1800000).toISOString()}];return items.map(m=>msgBubble(m,chef?m.de_chef:!m.de_chef)).join('');}
+async function loadMsg(){
+  const box=document.getElementById('msgBox');if(!box)return;
+  const chef=(DATA.role==='chef_service');
+  if(DEMO){box.innerHTML=demoThread();box.scrollTop=box.scrollHeight;return;}
+  const member=chef?((document.getElementById('msgMember')||{}).value||null):null;
+  if(chef&&!member){box.innerHTML='<div class="empty" style="padding:8px">Aucun membre.</div>';return;}
+  box.innerHTML='<div style="text-align:center;padding:10px"><span class="spin"></span></div>';
+  let res;try{res=await rpc('menage_msg_liste',chef?{p_jeton:TOKEN,p_menage:member}:{p_jeton:TOKEN});}catch(e){res={error:'Connexion impossible'};}
+  if(!res||res.error){box.innerHTML='<div class="empty" style="padding:8px">'+esc((res&&res.error)||'Erreur')+'</div>';return;}
+  const msgs=res.messages||[];
+  if(!msgs.length){box.innerHTML='<div class="empty" style="padding:8px">Aucun message pour l\'instant.</div>';return;}
+  box.innerHTML=msgs.map(m=>msgBubble(m,chef?m.de_chef:!m.de_chef)).join('');box.scrollTop=box.scrollHeight;
+}
+async function sendMsg(){
+  const inp=document.getElementById('msgInput');if(!inp)return;const t=inp.value.trim();if(!t)return;
+  if(DEMO){toast('Mode aperçu — envoi désactivé');return;}
+  const chef=(DATA.role==='chef_service');const member=chef?((document.getElementById('msgMember')||{}).value||null):null;
+  if(chef&&!member){toast('Choisis un membre');return;}
+  const btn=document.getElementById('msgSend');if(btn)btn.disabled=true;
+  let res;try{res=await rpc('menage_msg_envoyer',chef?{p_jeton:TOKEN,p_contenu:t,p_menage:member}:{p_jeton:TOKEN,p_contenu:t});}catch(e){res={error:'Connexion impossible'};}
+  if(btn)btn.disabled=false;
+  if(!res||res.error){toast((res&&res.error)||'Erreur');return;}
+  inp.value='';loadMsg();
+}
 function render(D){
   DATA=D; SEL=null;
   { const t0=dparse(D.today)||new Date(); CAL_Y=t0.getFullYear(); CAL_M=t0.getMonth(); }
@@ -319,6 +346,20 @@ function render(D){
     h+='<div class="card" style="padding:10px 12px"><span class="semx">Chef d\'équipe : <b>'+esc(D.chef)+'</b></span></div>';
   }
 
+  // Conversation femme de ménage <-> chef d'équipe
+  h+='<h2>💬 '+(D.role==='chef_service'?'Messages de l\'équipe':'Conversation avec mon chef d\'équipe')+'</h2>';
+  if(D.role==='chef_service'){
+    const eq2=D.equipe||[];
+    if(!eq2.length){h+='<div class="card empty" style="padding:12px">Aucune femme de ménage rattachée pour discuter.</div>';}
+    else{h+='<div class="card"><select id="msgMember" style="width:100%;padding:10px;border:1px solid #e7e3d8;border-radius:10px;margin-bottom:10px;font:inherit">'+eq2.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.nom)+'</option>').join('')+'</select>'
+      +'<div id="msgBox" style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;padding:4px 0"></div>'
+      +'<div style="display:flex;gap:8px;margin-top:10px"><textarea id="msgInput" rows="2" placeholder="Écris à ce membre…" style="flex:1;border:1px solid #e7e3d8;border-radius:10px;padding:8px;font:inherit;resize:vertical"></textarea><button class="mbtn" id="msgSend" style="background:#14352A;color:#fff;align-self:flex-end">Envoyer</button></div></div>';}
+  } else {
+    h+='<div class="card">'+(D.chef?'<div class="semx" style="margin-bottom:8px">Avec <b>'+esc(D.chef)+'</b></div>':'')
+      +'<div id="msgBox" style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;padding:4px 0"></div>'
+      +'<div style="display:flex;gap:8px;margin-top:10px"><textarea id="msgInput" rows="2" placeholder="Écris à ton chef d\'équipe…" style="flex:1;border:1px solid #e7e3d8;border-radius:10px;padding:8px;font:inherit;resize:vertical"></textarea><button class="mbtn" id="msgSend" style="background:#14352A;color:#fff;align-self:flex-end">Envoyer</button></div></div>';
+  }
+
   // Ménages à venir (par départ)
   const aVenir=departs.filter(s=>{const d=dparse(s.depart);return d>=new Date(today.getFullYear(),today.getMonth(),today.getDate()-1);})
                       .sort((a,b)=>String(a.depart).localeCompare(String(b.depart)));
@@ -356,6 +397,9 @@ function render(D){
   document.getElementById('app').innerHTML=h;
   document.querySelectorAll('[data-menage]').forEach(b=>b.onclick=()=>openEtat(b.dataset.menage));
   document.querySelectorAll('[data-frise]').forEach(b=>b.onclick=()=>{FRISE_MODE=b.dataset.frise;document.querySelectorAll('[data-frise]').forEach(x=>x.classList.toggle('on',x.dataset.frise===FRISE_MODE));drawFrise();});
+  const _ms=document.getElementById('msgSend'); if(_ms)_ms.onclick=sendMsg;
+  const _mm=document.getElementById('msgMember'); if(_mm)_mm.onchange=loadMsg;
+  loadMsg();
   drawCal(); drawFrise();
 }
 
