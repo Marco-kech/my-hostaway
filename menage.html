@@ -129,7 +129,7 @@ function demoMenage(role){
     equipe:chef?[{id:'f1',nom:'Fatima'},{id:'f2',nom:'Samira'}]:[],
     biens:[{id:'b1',nom:'Riad Jasmin — Ch.1',adresse:'Derb Sidi Bouloukat, Médina',lat:31.625,lng:-7.989},{id:'b2',nom:'Appartement Guéliz',adresse:'Rue de la Liberté, Guéliz'}],
     sejours:[{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(-3),depart:iso(1),heure_checkin:'15:00',heure_checkout:'11:00',statut:'confirmee',voyageur:'M. Dupont',tel:'+33 6 12 34 56 78',whatsapp:'+33612345678',email:'dupont@example.com',nb_personnes:2,proprietaire:'Rachida Barakat',prop_tel:'+212611223344',prop_email:'rachida@example.com',responsable:chef?'Fatima':'Aperçu'},{bien_id:'b2',bien:'Appartement Guéliz',arrivee:iso(-1),depart:iso(2),heure_checkin:'16:00',heure_checkout:'10:00',statut:'confirmee',voyageur:'Sophie L.',whatsapp:'+33699887766',email:'sophie.l@example.com',nb_personnes:3,proprietaire:'M. El Idrissi',prop_tel:'+212622334455',responsable:chef?'Samira':'Aperçu'},{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(1),depart:iso(5),heure_checkin:'15:00',statut:'en_attente',voyageur:'Famille Bernard',email:'bernard@guest.booking.com',nb_personnes:3,proprietaire:'Rachida Barakat',prop_tel:'+212611223344',responsable:chef?'Fatima':'Aperçu'}],
-    taches:[{id:'t1',titre:'Ménage départ',type:'menage',bien:'Riad Jasmin — Ch.1',date:iso(1),heure:'11:30',statut:'a_faire',qui:chef?'Fatima':null,description:'Changement draps + serviettes'},{id:'t2',titre:'Préparation arrivée',type:'checkin',bien:'Appartement Guéliz',date:iso(2),heure:'13:00',statut:'a_faire',qui:chef?'Samira':null,description:''}],
+    taches:[{id:'t1',titre:'Ménage départ',type:'menage',bien:'Riad Jasmin — Ch.1',date:iso(1),heure:'11:30',statut:'a_faire',qui:chef?'Fatima':null,description:'Changement draps + serviettes'},{id:'t2',titre:'Préparation arrivée',type:'checkin',bien:'Appartement Guéliz',date:iso(2),heure:'13:00',statut:'accepte',qui:chef?'Samira':null,accuse_le:iso(0)+'T09:00:00Z',accuse_par:chef?'Samira':null,description:''}],
     alertes:chef?[{bien:'Appartement Guéliz',jour:iso(-1),qui:'Samira',problemes:[{piece:'Salle de bain',note:'Robinet qui fuit'}]}]:[]};
 }
 function drawFrise(){
@@ -166,6 +166,16 @@ function drawFrise(){
 }
 function toast(msg){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t);}t.textContent=msg;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.opacity='0';},2600);}
 function fileToData(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=rej;fr.onload=()=>{const img=new Image();img.onerror=rej;img.onload=()=>{let w=img.width,h=img.height;const s=Math.min(1,1000/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.6));};img.src=fr.result;};fr.readAsDataURL(file);});}
+async function confirmerTache(id,btn){
+  if(DEMO){toast('Mode aperçu — action désactivée');return;}
+  if(btn){btn.disabled=true;btn.textContent='…';}
+  try{
+    const r=await rpc('menage_tache_confirmer',{p_jeton:TOKEN,p_tache:id,p_canal:'app'});
+    if(r&&r.error){toast(r.error);if(btn){btn.disabled=false;btn.textContent='✓ Pris en compte';}return;}
+    const t=(DATA.taches||[]).find(x=>x.id===id); if(t){t.accuse_le=new Date().toISOString();t.statut='accepte';}
+    toast('Confirmé ✓'); render(DATA);
+  }catch(e){toast('Échec — réessaie');if(btn){btn.disabled=false;btn.textContent='✓ Pris en compte';}}
+}
 async function openEtat(bienId){
   if(DEMO){toast('Mode aperçu — enregistrement désactivé');return;}
   const b=bienById(bienId); if(!b){toast('Bien introuvable');return;}
@@ -327,11 +337,16 @@ function render(D){
   const taches=D.taches||[];
   h+='<h2>✅ '+(D.role==='chef_service'?'Tâches de l\'équipe':'Mes tâches')+' ('+taches.length+')</h2>';
   if(!taches.length){h+='<div class="card empty">Aucune tâche affectée pour le moment.</div>';}
-  else{h+='<div class="card">'+taches.map(t=>{
+  else{const chef=D.role==='chef_service'; h+='<div class="card">'+taches.map(t=>{
     const dd=t.date?dlabel(t.date):'';const hr=hhmm(t.heure);
+    const confLine = t.accuse_le
+      ? '<div class="semx" style="color:#1f7a44;font-weight:600;margin-top:3px">✓ Pris en compte'+(chef&&t.accuse_par?' par '+esc(t.accuse_par):'')+' · '+dlabel(String(t.accuse_le).slice(0,10))+'</div>'
+      : (chef ? '<div class="semx" style="color:#9a6b00;margin-top:3px">⏳ En attente de confirmation</div>' : '');
+    const confBtn = (!chef && !t.accuse_le) ? '<button class="mbtn" style="background:#C9A227;color:#3a2e05;margin-top:6px" data-conf="'+t.id+'">✓ Pris en compte</button>' : '';
     return '<div class="bienc"><b>'+esc(t.titre||t.type||'Tâche')+'</b>'+(t.bien?' <span class="semx">· '+esc(t.bien)+'</span>':'')
-      +'<div class="semx">'+(dd||'date à définir')+(hr?' · '+hr:'')+' · '+esc(({a_faire:'À faire',accepte:'Accepté',en_cours:'En cours',fait:'Fait'})[t.statut]||t.statut||'')+((D.role==='chef_service'&&t.qui)?' · 🧹 '+esc(t.qui):'')+'</div>'
+      +'<div class="semx">'+(dd||'date à définir')+(hr?' · '+hr:'')+' · '+esc(({a_faire:'À faire',accepte:'Accepté',en_cours:'En cours',fait:'Fait'})[t.statut]||t.statut||'')+((chef&&t.qui)?' · 🧹 '+esc(t.qui):'')+'</div>'
       +(t.description?'<div class="semx" style="margin-top:3px">'+esc(t.description)+'</div>':'')
+      +confLine+confBtn
       +'</div>';
   }).join('')+'</div>';}
 
@@ -401,6 +416,7 @@ function render(D){
   h+='<div class="foot">DPM Conciergerie — espace ménage · mis à jour en direct</div>';
   document.getElementById('app').innerHTML=h;
   document.querySelectorAll('[data-menage]').forEach(b=>b.onclick=()=>openEtat(b.dataset.menage));
+  document.querySelectorAll('[data-conf]').forEach(b=>b.onclick=()=>confirmerTache(b.dataset.conf,b));
   document.querySelectorAll('[data-frise]').forEach(b=>b.onclick=()=>{FRISE_MODE=b.dataset.frise;document.querySelectorAll('[data-frise]').forEach(x=>x.classList.toggle('on',x.dataset.frise===FRISE_MODE));drawFrise();});
   const _ms=document.getElementById('msgSend'); if(_ms)_ms.onclick=sendMsg;
   const _mm=document.getElementById('msgMember'); if(_mm)_mm.onchange=loadMsg;
