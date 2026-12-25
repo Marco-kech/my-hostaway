@@ -787,7 +787,12 @@ sb.auth.onAuthStateChange((_e,session)=>{ route(session); });
 async function init(){ const {data}=await sb.auth.getSession(); route(data.session); }
 function show(id){ for(const s of ["auth","onboard","app"]) $("#"+s).hidden = (s!==id); }
 
+/* Pages publiques ouvertes par lien (fiche voyageur, contrat) : elles s'affichent TOUJOURS, même dans un navigateur
+   connecté à l'administration (25 déc. 2026 : le lien de fiche ouvrait le tableau de bord chez Marc, connecté). */
+const DPM_PAGE_PUBLIQUE=/^#(checkin|contrat)=/.test(location.hash);
+window.addEventListener('hashchange',()=>{ if(/^#(checkin|contrat)=/.test(location.hash)||DPM_PAGE_PUBLIQUE) location.reload(); });
 async function route(session){
+  if(DPM_PAGE_PUBLIQUE){ show("auth"); return; }
   if(!session){ state.user=null; show("auth"); return; }
   state.user=session.user; await boot();
 }
@@ -5525,7 +5530,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-19h10';
+const DPM_BUILD='2026-12-25-19h25';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
