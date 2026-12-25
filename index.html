@@ -4180,6 +4180,60 @@ async function openForm(k,row,opts){
     goRub(state.rub,state.sub);
   };
 }
+/* Disponibilité d'un bien poussée à Beds24 sur une plage [minD, maxD) : une nuit est fermée (numAvail 0) si un blocage My Hostaway
+   ou une réservation directe active la couvre, ouverte (numAvail 1) sinon. Beds24 répercute sur Airbnb, Booking et VRBO.
+   Les réservations venues des plateformes ne sont pas comptées ici : Beds24 les connaît déjà et les déduit lui-même.
+   Renvoie {ok, fermes, ouverts} ou {ok:false, error}. */
+async function syncDispoBeds24(bienId,minD,maxD){
+  try{
+    if(!bienId||!minD||!maxD||minD>=maxD) return {ok:false,error:'plage vide'};
+    const {data:b}=await sb.from('bien').select('parametres').eq('id',bienId).single();
+    const roomId=b&&b.parametres&&b.parametres.beds24_room_id; if(!roomId) return {ok:false,error:'bien non relié à Beds24'};
+    const OTA=['airbnb','booking','vrbo','expedia','abritel','agoda','trip','google'];
+    const [rs,bs]=await Promise.all([
+      sb.from('reservation').select('arrivee,depart,canal').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',maxD).gt('depart',minD),
+      sb.from('blocage').select('debut,fin').eq('bien_id',bienId).lt('debut',maxD).gt('fin',minD)]);
+    const occ={}; const marque=(de,a)=>{ let d=new Date(de+'T00:00:00'); const e=new Date(a+'T00:00:00'); while(d<e){ occ[d.toISOString().slice(0,10)]=1; d.setDate(d.getDate()+1); } };
+    (rs.data||[]).filter(r=>OTA.indexOf(String(r.canal||'').toLowerCase())<0).forEach(r=>marque(r.arrivee,r.depart));
+    (bs.data||[]).forEach(x=>marque(x.debut,x.fin));
+    const entries=[]; let d=new Date(minD+'T00:00:00'); const end=new Date(maxD+'T00:00:00'); let runStart=null,runVal=null,prevK=null,fermes=0,ouverts=0;
+    while(d<end){ const k=d.toISOString().slice(0,10); const avail=occ[k]?0:1; if(avail)ouverts++; else fermes++;
+      if(runVal===null){runStart=k;runVal=avail;} else if(avail!==runVal){entries.push({from:runStart,to:prevK,numAvail:runVal});runStart=k;runVal=avail;}
+      prevK=k; d.setDate(d.getDate()+1); }
+    if(runStart!=null)entries.push({from:runStart,to:prevK,numAvail:runVal});
+    if(!entries.length) return {ok:false,error:'plage vide'};
+    const r=await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId), calendar:entries}])});
+    if(!r||!r.ok) return {ok:false,error:(r&&(r.error||r.message))||'Beds24 n\'a pas répondu'};
+    return {ok:true,fermes,ouverts};
+  }catch(e){ return {ok:false,error:String(e&&e.message||e)}; }
+}
+/* Bloquer une période (travaux, séjour du propriétaire…) : enregistre le blocage puis ferme les dates sur Beds24 et les plateformes. */
+function calBloquerPeriode(){
+  const sel=document.getElementById('calBienSel'); const bienId=sel&&sel.value;
+  if(!bienId){ toast("Sélectionnez d'abord un bien dans le filtre du calendrier"); return; }
+  const z=document.getElementById('calBlocForm'); if(!z) return;
+  if(z.innerHTML){ z.innerHTML=''; return; }
+  const auj=new Date().toISOString().slice(0,10);
+  z.innerHTML='<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;background:#fcfbf7;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 14px 10px">'
+    +'<div><label style="font-size:11px;display:block">Bien</label><b>'+esc(refName('bien',bienId)||'')+'</b></div>'
+    +'<div><label style="font-size:11px;display:block">Du (première nuit bloquée)</label><input type="date" id="cbDu" value="'+auj+'"></div>'
+    +'<div><label style="font-size:11px;display:block">Au (dernière nuit bloquée, incluse)</label><input type="date" id="cbAu" value="'+auj+'"></div>'
+    +'<div style="flex:1;min-width:160px"><label style="font-size:11px;display:block">Motif</label><input id="cbMotif" placeholder="Travaux, séjour propriétaire…" style="width:100%"></div>'
+    +'<button class="btn g sm" id="cbOk">🔒 Bloquer ces dates</button><button class="btn o sm" onclick="document.getElementById(\'calBlocForm\').innerHTML=\'\'">Annuler</button></div>';
+  document.getElementById('cbOk').onclick=async()=>{
+    const du=document.getElementById('cbDu').value, au=document.getElementById('cbAu').value, motif=(document.getElementById('cbMotif').value||'').trim()||'Blocage manuel';
+    if(!du||!au||au<du){ toast('Dates invalides : la fin doit être après le début'); return; }
+    const fin=new Date(au+'T00:00:00'); fin.setDate(fin.getDate()+1); const finISO=fin.toISOString().slice(0,10);
+    const {data:rs}=await sb.from('reservation').select('id').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',finISO).gt('depart',du).limit(1);
+    if(rs&&rs.length){ toast('Impossible : une réservation existe déjà sur ces dates'); return; }
+    const btn=document.getElementById('cbOk'); btn.disabled=true; btn.textContent='…';
+    const {error}=await sb.from('blocage').insert({tenant_id:state.tenant.id,bien_id:bienId,debut:du,fin:finISO,motif});
+    if(error){ toast('Erreur : '+error.message); btn.disabled=false; btn.textContent='🔒 Bloquer ces dates'; return; }
+    const r=await syncDispoBeds24(bienId,du,finISO);
+    toast(r.ok?'🔒 Dates bloquées, y compris sur Beds24 et les plateformes':'🔒 Bloqué dans My Hostaway — Beds24 non mis à jour : '+r.error);
+    renderCalendar();
+  };
+}
 /* Synchro dispo Beds24 pour une réservation directe : recalcule l'occupation réelle (toutes résas actives)
    sur la plage concernée et pousse numAvail à Beds24 → bloque/rouvre Airbnb/Booking/VRBO. Les résas OTA sont
    ignorées (déjà connues de Beds24). Hypothèse : location du bien entier (1 unité). */
@@ -4193,8 +4247,10 @@ async function syncResaBeds24(resa, prevRow){
     const bornes=[]; if(resa.arrivee&&resa.depart)bornes.push(resa.arrivee,resa.depart);
     if(prevRow&&prevRow.arrivee&&prevRow.depart)bornes.push(prevRow.arrivee,prevRow.depart);
     bornes.sort(); const minD=bornes[0], maxD=bornes[bornes.length-1]; if(!minD||!maxD) return;
-    const {data:actives}=await sb.from('reservation').select('arrivee,depart')
+    const {data:actives0}=await sb.from('reservation').select('arrivee,depart')
       .eq('bien_id',resa.bien_id).not('statut','in','(annulee,no_show)').lt('arrivee',maxD).gt('depart',minD);
+    const {data:blocs}=await sb.from('blocage').select('debut,fin').eq('bien_id',resa.bien_id).lt('debut',maxD).gt('fin',minD);
+    const actives=(actives0||[]).concat((blocs||[]).map(x=>({arrivee:x.debut,depart:x.fin})));
     const occ={}; (actives||[]).forEach(r=>{ let d=new Date(r.arrivee+'T00:00:00'); const e=new Date(r.depart+'T00:00:00'); while(d<e){occ[d.toISOString().slice(0,10)]=(occ[d.toISOString().slice(0,10)]||0)+1; d.setDate(d.getDate()+1);} });
     const entries=[]; let d=new Date(minD+'T00:00:00'); const end=new Date(maxD+'T00:00:00');
     let runStart=null, runVal=null, prevK=null;
@@ -5362,12 +5418,12 @@ async function renderCalendar(){
   const label=calMonth.toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
   $("#content").innerHTML=`<div class="panel"><div class="phead">
       <button class="btn o sm" id="calPrev">‹</button><h3 style="text-transform:capitalize">${label}</h3>
-      <button class="btn o sm" id="calNext">›</button><span class="sp"></span><button class="btn o sm" onclick="listesDisponibles()">🔎 Listes disponibles</button>${bienSel}<span class="muted" style="margin-left:8px">Cliquez une date libre pour bloquer</span>
+      <button class="btn o sm" id="calNext">›</button><span class="sp"></span><button class="btn o sm" onclick="listesDisponibles()">🔎 Listes disponibles</button>${bienSel}<button class="btn o sm" style="margin-left:8px" onclick="calBloquerPeriode()" title="Bloquer plusieurs jours d'un coup (travaux, séjour du propriétaire…) : ferme aussi les dates sur Airbnb, Booking et VRBO">🔒 Bloquer une période</button><span class="muted" style="margin-left:8px">ou cliquez une date libre pour bloquer un jour</span>
     <span class="sp"></span><div style="display:flex;gap:6px;align-items:center;font-size:11px">
       <label><input type="checkbox" id="calShowPrix" ${state.calShowPrix?'checked':''}>Prix</label>
       <label><input type="checkbox" id="calShowNotes" ${state.calShowNotes?'checked':''}>Notes</label>
     </div></div>
-      <div style="padding:14px"><div class="cal">${cells}</div></div></div>`;
+      <div id="calBlocForm"></div><div style="padding:14px"><div class="cal">${cells}</div></div></div>`;
   $("#calPrev").onclick=()=>{calMonth.setMonth(calMonth.getMonth()-1);renderCalendar();};
   const cpx=document.getElementById('calShowPrix');if(cpx)cpx.onchange=()=>{state.calShowPrix=cpx.checked;renderCalendar();};
   const cnt=document.getElementById('calShowNotes');if(cnt)cnt.onchange=()=>{state.calShowNotes=cnt.checked;renderCalendar();};
@@ -5380,14 +5436,17 @@ async function renderCalendar(){
     const fin=new Date(iso);fin.setDate(fin.getDate()+1);
     const{error}=await sb.from("blocage").insert({tenant_id:state.tenant.id,bien_id:bienId,debut:iso,fin:fin.toISOString().slice(0,10),motif:'Blocage manuel'});
     if(error){toast("Erreur: "+error.message);return;}
-    toast("🔒 Date bloquée");renderCalendar();
+    const _r=await syncDispoBeds24(bienId,iso,fin.toISOString().slice(0,10));
+    toast(_r.ok?"🔒 Date bloquée, y compris sur Beds24 et les plateformes":"🔒 Bloquée dans My Hostaway — Beds24 non mis à jour : "+_r.error);renderCalendar();
   });
   /* Débloquer */
   document.querySelectorAll("[data-unblock]").forEach(el=>el.onclick=async(e)=>{
     e.stopPropagation();
+    const{data:_bl}=await sb.from("blocage").select("bien_id,debut,fin").eq("id",el.dataset.unblock).maybeSingle();
     const{error}=await sb.from("blocage").delete().eq("id",el.dataset.unblock);
     if(error){toast("Erreur: "+error.message);return;}
-    toast("🔓 Date débloquée");renderCalendar();
+    const _r=_bl?await syncDispoBeds24(_bl.bien_id,_bl.debut,_bl.fin):{ok:false,error:'blocage introuvable'};
+    toast(_r.ok?"🔓 Dates débloquées, y compris sur Beds24 et les plateformes":"🔓 Débloqué dans My Hostaway — Beds24 non mis à jour : "+_r.error);renderCalendar();
   });
 }
 
