@@ -3874,9 +3874,10 @@ async function renderChefsEquipe(){
     </div>`;
   };
   $("#content").innerHTML=`<div class="phead" style="padding:4px 2px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <h3 style="margin:0">👱‍♀️ Chefs d'équipe</h3><span class="sp"></span></div>
+      <h3 style="margin:0">👱‍♀️ Chefs d'équipe</h3><span class="sp"></span><button class="btn g sm" id="chefAdd">+ Ajouter un chef d'équipe</button></div>
     <p class="muted" style="font-size:12.5px;margin:0 0 12px">Pour chaque chef d'équipe, coche les femmes de ménage qui font partie de son équipe. Une femme de ménage n'a qu'un seul chef : la cocher ici la retire automatiquement de son chef précédent.</p>
     ${chefs.length?chefs.map(card).join(''):'<div class="panel"><div class="empty">Aucun chef d\'équipe pour l\'instant. Ajoute d\'abord une personne de rôle « chef_service » dans « Femmes de ménage ».</div></div>'}`;
+  const cAdd=document.getElementById('chefAdd'); if(cAdd)cAdd.onclick=()=>openForm('intervenants',{type:'chef_service'});
   document.querySelectorAll('[data-ed-interv]').forEach(b=>b.onclick=()=>openForm('intervenants',gens.find(x=>x.id===b.dataset.edInterv)));
   document.querySelectorAll('[data-assign]').forEach(cb=>cb.onchange=async()=>{
     const fid=cb.getAttribute('data-assign'), cid=cb.getAttribute('data-chef');
