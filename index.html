@@ -3530,7 +3530,7 @@ function paintList(k){
   }).join("");
   const showing=total?`${start+1}–${Math.min(start+size,total)} sur ${total}`:'0';
   /* Liste des biens : toute la largeur de l'écran, pour voir boutons et coches sans défiler vers la droite. */
-  try{ document.getElementById('content').style.maxWidth=(m.table==='bien')?'none':''; }catch(_){}
+  try{ document.getElementById('content').style.maxWidth=(m.table==='bien'||m.table==='reservation')?'none':''; }catch(_){}
   $("#content").innerHTML=`<div class="panel">
     <div class="phead"><h3>${m.title}</h3><span class="sp"></span><span class="muted">${showing}${(q||extra)?' (filtré, '+all.length+' au total)':''}</span></div>
     ${k==='comptes_ota'?`<p class="muted" style="font-size:12px;padding:2px 14px 0;margin:0">Enregistrez ici chaque compte OTA : le vôtre (DPM), celui d'un hôtel, ou d'un propriétaire. Reliez ensuite chaque bien à son compte dans <b>Gestionnaire de canaux → Biens ↔ Comptes OTA</b>. La connexion technique à la plateforme se fait dans le dashboard Beds24.</p>`:''}
@@ -3547,9 +3547,9 @@ function paintList(k){
         ${tb("all","Toutes ("+cToutes+")")} ${tb("dpm","DPM ("+cDpm+")")} ${tb("externe","Partenaires ("+cPart+")")} ${tb("interne","Internes ("+cInt+")")}
         <select id="lsFourn" style="font-size:13px;padding:6px 8px;min-width:180px"><option value="">Tous les partenaires et propriétaires</option>${fOpts}</select></div>`;})():''}
     ${isResa?`<div style="display:flex;gap:6px;align-items:center;padding:10px 14px 0;flex-wrap:nowrap;overflow-x:auto;font-size:12px;white-space:nowrap">
-      <select id="lsBien" style="max-width:210px"><option value="">Bien : tous</option>${(state.opts.bien||[]).map(b=>`<option value="${b.id}" ${st.bien===b.id?'selected':''}>${esc(String(b.nom||'').replace(/\s+/g,' ').trim())}</option>`).join("")}</select>
-      <input type="month" id="lsMois" value="${st.mois||''}" title="Mois du séjour" style="max-width:150px">
-      <select id="lsCanal"><option value="">Canal : tous</option>${["direct","airbnb","booking","vrbo","expedia","abritel","autre"].map(c=>`<option value="${c}" ${st.canal===c?'selected':''}>${c}</option>`).join("")}</select>
+      <select id="lsBien" style="max-width:210px;flex:0 0 auto"><option value="">Bien : tous</option>${(state.opts.bien||[]).map(b=>`<option value="${b.id}" ${st.bien===b.id?'selected':''}>${esc(String(b.nom||'').replace(/\s+/g,' ').trim())}</option>`).join("")}</select>
+      <input type="month" id="lsMois" value="${st.mois||''}" title="Mois du séjour" style="max-width:150px;flex:0 0 auto">
+      <select id="lsCanal" style="max-width:130px;flex:0 0 auto"><option value="">Canal : tous</option>${["direct","airbnb","booking","vrbo","expedia","abritel","autre"].map(c=>`<option value="${c}" ${st.canal===c?'selected':''}>${c}</option>`).join("")}</select>
       <span class="muted">du</span><input type="date" id="lsFrom" value="${st.from||''}" title="Arrivée ou départ à partir du" style="max-width:135px">
       <span class="muted">au</span><input type="date" id="lsTo" value="${st.to||''}" title="Arrivée ou départ jusqu'au" style="max-width:135px">
       <span style="display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden">${[['non','En cours'],['oui','Archivées'],['tous','Toutes']].map(([v,l])=>`<button data-arch-f="${v}" style="border:0;padding:5px 9px;font-size:12px;cursor:pointer;background:${st.arch===v?'#14352A':'transparent'};color:${st.arch===v?'#fff':'inherit'};font-weight:${st.arch===v?'700':'400'}">${l}${v==='oui'?' ('+all.filter(r=>r.archivee).length+')':''}</button>`).join('')}</span>
@@ -5543,7 +5543,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-19h45';
+const DPM_BUILD='2026-12-25-19h55';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
