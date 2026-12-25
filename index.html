@@ -140,8 +140,9 @@ td .act{display:flex;gap:6px}
 @keyframes s{to{transform:rotate(360deg)}}
 .center{display:grid;place-items:center;padding:60px}
 .muted{color:var(--muted)}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
-.cal .d{background:#fbfaf6;border:1px solid var(--line);border-radius:7px;min-height:64px;padding:5px 6px;font-size:12px}
+/* minmax(0,1fr) + min-width:0 : un libellé long ne doit jamais élargir une colonne (25 déc. 2026 : les jours de fin de semaine sortaient de l'encart). Le texte est coupé, le nom complet est dans l'infobulle. */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.cal .d{background:#fbfaf6;border:1px solid var(--line);border-radius:7px;min-height:52px;min-width:0;overflow:hidden;padding:4px 5px;font-size:12px}
 .cal .d .n{font-weight:700;color:var(--muted)}
 .cal .ev{margin-top:3px;background:var(--brand);color:#fff;border-radius:5px;padding:2px 5px;font-size:10.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .cal .ev.dem{background:#e67e22;opacity:0.7;border:1px dashed #c0392b}
@@ -5457,7 +5458,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-17h20';
+const DPM_BUILD='2026-12-25-17h55';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
