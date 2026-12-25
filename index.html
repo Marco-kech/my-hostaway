@@ -5555,7 +5555,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-21h10';
+const DPM_BUILD='2026-12-25-19h40b';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -8217,6 +8217,32 @@ const AP_CONF=new Set(['confirme','confirmee','fait','venu','paye']);
 
 async function cgApercuEspace(role,fid){
   const ex=document.getElementById('apercuEsp'); if(ex)ex.remove();
+  /* Propriétaire : on affiche le VRAI espace (espace.html, celui du lien envoyé), pas un résumé. */
+  if(role==='proprietaire'){
+    try{
+      const {data:ls}=await sb.from('acces_lien').select('id,actif').eq('role','proprietaire').eq('cible_id',fid);
+      const l=(ls||[]).find(x=>x.actif!==false);
+      if(l){
+        const url=location.origin+location.pathname.replace(/[^\/]*$/,'')+'espace.html?t='+l.id;
+        const ov=document.createElement('div'); ov.id='apercuEsp';
+        ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:stretch;justify-content:center;padding:14px';
+        ov.innerHTML=`<div style="background:#FBFAF6;max-width:1280px;width:100%;border-radius:14px;overflow:hidden;box-shadow:0 12px 44px rgba(0,0,0,.35);display:flex;flex-direction:column">
+          <div style="background:#14352A;color:#FBFAF6;padding:10px 16px;display:flex;align-items:center;gap:10px">
+            <div style="font-family:'Cormorant Garamond',Georgia,serif;font-size:1.2em;font-weight:700">Espace propriétaire</div>
+            <span style="background:#C9A227;color:#14352A;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700">Exactement ce que voit le propriétaire</span>
+            <span style="flex:1"></span>
+            <a href="${url}" target="_blank" rel="noopener" style="color:#FBFAF6;font-size:13px">Ouvrir dans un onglet ↗</a>
+            <button id="apClose" style="background:none;border:none;color:#FBFAF6;font-size:24px;cursor:pointer;line-height:1">×</button>
+          </div>
+          <iframe src="${url}" title="Espace propriétaire" style="flex:1;width:100%;border:0;background:#FBFAF6"></iframe></div>`;
+        document.body.appendChild(ov);
+        document.getElementById('apClose').onclick=()=>ov.remove();
+        ov.addEventListener('click',ev=>{if(ev.target===ov)ov.remove();});
+        return;
+      }
+      toast("Ce propriétaire n'a pas encore de lien d'accès actif : aperçu simplifié affiché. Créez son lien pour voir son vrai espace.");
+    }catch(err){}
+  }
   const tabs=AP_TABS[role]||[]; state._apercu={role,fid,tab:tabs[0][0]};
   const ov=document.createElement('div'); ov.id='apercuEsp';
   ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;padding:18px;overflow:auto';
