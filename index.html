@@ -4184,6 +4184,7 @@ async function openForm(k,row,opts){
    ou une réservation directe active la couvre, ouverte (numAvail 1) sinon. Beds24 répercute sur Airbnb, Booking et VRBO.
    Les réservations venues des plateformes ne sont pas comptées ici : Beds24 les connaît déjà et les déduit lui-même.
    Renvoie {ok, fermes, ouverts} ou {ok:false, error}. */
+/* Dates : toujours à midi UTC, pour qu'un jour ne glisse pas à la veille selon le fuseau de l'ordinateur (constaté le 25 déc. 2026 : blocage décalé d'un jour). */
 async function syncDispoBeds24(bienId,minD,maxD){
   try{
     if(!bienId||!minD||!maxD||minD>=maxD) return {ok:false,error:'plage vide'};
@@ -4193,13 +4194,13 @@ async function syncDispoBeds24(bienId,minD,maxD){
     const [rs,bs]=await Promise.all([
       sb.from('reservation').select('arrivee,depart,canal').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',maxD).gt('depart',minD),
       sb.from('blocage').select('debut,fin').eq('bien_id',bienId).lt('debut',maxD).gt('fin',minD)]);
-    const occ={}; const marque=(de,a)=>{ let d=new Date(de+'T00:00:00'); const e=new Date(a+'T00:00:00'); while(d<e){ occ[d.toISOString().slice(0,10)]=1; d.setDate(d.getDate()+1); } };
+    const occ={}; const marque=(de,a)=>{ let d=new Date(de+'T12:00:00Z'); const e=new Date(a+'T12:00:00Z'); while(d<e){ occ[d.toISOString().slice(0,10)]=1; d.setUTCDate(d.getUTCDate()+1); } };
     (rs.data||[]).filter(r=>OTA.indexOf(String(r.canal||'').toLowerCase())<0).forEach(r=>marque(r.arrivee,r.depart));
     (bs.data||[]).forEach(x=>marque(x.debut,x.fin));
-    const entries=[]; let d=new Date(minD+'T00:00:00'); const end=new Date(maxD+'T00:00:00'); let runStart=null,runVal=null,prevK=null,fermes=0,ouverts=0;
+    const entries=[]; let d=new Date(minD+'T12:00:00Z'); const end=new Date(maxD+'T12:00:00Z'); let runStart=null,runVal=null,prevK=null,fermes=0,ouverts=0;
     while(d<end){ const k=d.toISOString().slice(0,10); const avail=occ[k]?0:1; if(avail)ouverts++; else fermes++;
       if(runVal===null){runStart=k;runVal=avail;} else if(avail!==runVal){entries.push({from:runStart,to:prevK,numAvail:runVal});runStart=k;runVal=avail;}
-      prevK=k; d.setDate(d.getDate()+1); }
+      prevK=k; d.setUTCDate(d.getUTCDate()+1); }
     if(runStart!=null)entries.push({from:runStart,to:prevK,numAvail:runVal});
     if(!entries.length) return {ok:false,error:'plage vide'};
     const r=await channelBridge('pushCal',{body:JSON.stringify([{roomId:Number(roomId), calendar:entries}])});
@@ -4223,7 +4224,7 @@ function calBloquerPeriode(){
   document.getElementById('cbOk').onclick=async()=>{
     const du=document.getElementById('cbDu').value, au=document.getElementById('cbAu').value, motif=(document.getElementById('cbMotif').value||'').trim()||'Blocage manuel';
     if(!du||!au||au<du){ toast('Dates invalides : la fin doit être après le début'); return; }
-    const fin=new Date(au+'T00:00:00'); fin.setDate(fin.getDate()+1); const finISO=fin.toISOString().slice(0,10);
+    const fin=new Date(au+'T12:00:00Z'); fin.setUTCDate(fin.getUTCDate()+1); const finISO=fin.toISOString().slice(0,10);
     const {data:rs}=await sb.from('reservation').select('id').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',finISO).gt('depart',du).limit(1);
     if(rs&&rs.length){ toast('Impossible : une réservation existe déjà sur ces dates'); return; }
     const btn=document.getElementById('cbOk'); btn.disabled=true; btn.textContent='…';
@@ -4251,13 +4252,13 @@ async function syncResaBeds24(resa, prevRow){
       .eq('bien_id',resa.bien_id).not('statut','in','(annulee,no_show)').lt('arrivee',maxD).gt('depart',minD);
     const {data:blocs}=await sb.from('blocage').select('debut,fin').eq('bien_id',resa.bien_id).lt('debut',maxD).gt('fin',minD);
     const actives=(actives0||[]).concat((blocs||[]).map(x=>({arrivee:x.debut,depart:x.fin})));
-    const occ={}; (actives||[]).forEach(r=>{ let d=new Date(r.arrivee+'T00:00:00'); const e=new Date(r.depart+'T00:00:00'); while(d<e){occ[d.toISOString().slice(0,10)]=(occ[d.toISOString().slice(0,10)]||0)+1; d.setDate(d.getDate()+1);} });
-    const entries=[]; let d=new Date(minD+'T00:00:00'); const end=new Date(maxD+'T00:00:00');
+    const occ={}; (actives||[]).forEach(r=>{ let d=new Date(r.arrivee+'T12:00:00Z'); const e=new Date(r.depart+'T12:00:00Z'); while(d<e){occ[d.toISOString().slice(0,10)]=(occ[d.toISOString().slice(0,10)]||0)+1; d.setUTCDate(d.getUTCDate()+1);} });
+    const entries=[]; let d=new Date(minD+'T12:00:00Z'); const end=new Date(maxD+'T12:00:00Z');
     let runStart=null, runVal=null, prevK=null;
     while(d<end){ const k=d.toISOString().slice(0,10); const avail=(occ[k]||0)>0?0:1;
       if(runVal===null){runStart=k;runVal=avail;}
       else if(avail!==runVal){entries.push({from:runStart,to:prevK,numAvail:runVal});runStart=k;runVal=avail;}
-      prevK=k; d.setDate(d.getDate()+1);
+      prevK=k; d.setUTCDate(d.getUTCDate()+1);
     }
     if(runStart!=null)entries.push({from:runStart,to:prevK,numAvail:runVal});
     if(!entries.length) return;
