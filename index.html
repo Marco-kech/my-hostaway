@@ -3863,8 +3863,13 @@ async function renderChefsEquipe(){
   const chefNom=id=>{const c=chefs.find(x=>x.id===id);return c?c.nom:null;};
   const nbBiens=id=>links.filter(l=>l.intervenant_id===id&&l.actif!==false).length;
   const base=location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'');
+  try{ if(!state.opts.bien) await loadOpts('bien'); }catch(e){}
+  const nameB=id=>{const b=(state.opts.bien||[]).find(x=>x.id===id);return b?b.nom:'(bien)';};
   const card=c=>{
     const membres=femmes.filter(f=>f.chef_id===c.id);
+    const team=[c.id,...membres.map(f=>f.id)];
+    const bienIds=[...new Set(links.filter(l=>team.includes(l.intervenant_id)&&l.actif!==false).map(l=>l.bien_id))].sort((a,b)=>nameB(a).localeCompare(nameB(b)));
+    const biensHtml=bienIds.length?bienIds.map(bid=>{const who=membres.filter(f=>links.some(l=>l.intervenant_id===f.id&&l.bien_id===bid&&l.actif!==false)).map(f=>esc(f.nom));return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed var(--bd)"><span style="min-width:150px">🏠 ${esc(nameB(bid))}</span>${who.length?('<span class="muted" style="font-size:12px">🧹 '+who.join(', ')+'</span>'):'<span style="background:#fdecea;color:#b23b2e;border-radius:999px;font-size:10.5px;padding:1px 8px;font-weight:bold">⚠ non attribué à une femme de ménage</span>'}</div>`;}).join(''):'<span class="muted" style="font-size:12.5px">Aucun bien attribué à cette équipe.</span>';
     return `<div class="panel" style="padding:14px;margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div><b style="font-size:15px">👱‍♀️ ${esc(c.nom||'—')}</b> <span class="pill gold" style="font-size:11px">Chef d'équipe</span>
@@ -3872,9 +3877,11 @@ async function renderChefsEquipe(){
         <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn o sm" data-menbiens="${c.id}">🏠 Biens de la chef (${nbBiens(c.id)})</button><button class="btn o sm" data-ed-interv="${c.id}">✏️ Fiche</button></div>
       </div>
       <div style="margin-top:10px"><span class="muted" style="font-size:12px">🔗 Lien de la chef (son espace + 💬 conversation avec son équipe)</span>
-        <div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap"><input type="text" readonly value="${esc(base+'menage.html?i='+(c.acces_jeton||''))}" style="flex:1;min-width:220px;font-size:12px"><button class="btn o sm" data-copylien="${esc(base+'menage.html?i='+(c.acces_jeton||''))}">📋 Copier</button></div></div>
+        <div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap"><a href="${esc(base+'menage.html?i='+(c.acces_jeton||''))}" target="_blank" rel="noopener" style="flex:1;min-width:220px;font-size:12px;word-break:break-all;color:#14352A;text-decoration:underline">${esc(base+'menage.html?i='+(c.acces_jeton||''))}</a><button class="btn o sm" data-copylien="${esc(base+'menage.html?i='+(c.acces_jeton||''))}">📋 Copier</button></div></div>
       <div style="margin-top:12px"><b style="font-size:13px">Son équipe (${membres.length})</b>
-        <div style="margin-top:4px">${membres.length?membres.map(f=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid var(--bd)"><span style="min-width:120px">🧹 ${esc(f.nom)}</span><input type="text" readonly value="${esc(base+'menage.html?i='+(f.acces_jeton||''))}" style="flex:1;min-width:150px;font-size:11px"><button class="btn o sm" data-copylien="${esc(base+'menage.html?i='+(f.acces_jeton||''))}">📋</button><button class="btn o sm" data-menbiens="${f.id}">🏠 ${nbBiens(f.id)}</button></div>`).join(''):'<span class="muted" style="font-size:12.5px">Aucune femme de ménage rattachée pour l\'instant.</span>'}</div></div>
+        <div style="margin-top:4px">${membres.length?membres.map(f=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid var(--bd)"><span style="min-width:120px">🧹 ${esc(f.nom)}</span><a href="${esc(base+'menage.html?i='+(f.acces_jeton||''))}" target="_blank" rel="noopener" style="flex:1;min-width:150px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#14352A;text-decoration:underline">${esc(base+'menage.html?i='+(f.acces_jeton||''))}</a><button class="btn o sm" data-copylien="${esc(base+'menage.html?i='+(f.acces_jeton||''))}">📋</button><button class="btn o sm" data-menbiens="${f.id}">🏠 ${nbBiens(f.id)}</button></div>`).join(''):'<span class="muted" style="font-size:12.5px">Aucune femme de ménage rattachée pour l\'instant.</span>'}</div></div>
+      <div style="margin-top:12px"><b style="font-size:13px">Biens de l'équipe (${bienIds.length})</b>
+        <div style="margin-top:4px">${biensHtml}</div></div>
       <div style="margin-top:12px"><span class="muted" style="font-size:12px">Rattacher / détacher des femmes de ménage :</span>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
           ${femmes.length?femmes.map(f=>{const other=f.chef_id&&f.chef_id!==c.id?chefNom(f.chef_id):null;return `<label style="display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:9px;padding:7px 9px;font-size:13px"><input type="checkbox" data-assign="${f.id}" data-chef="${c.id}" ${f.chef_id===c.id?'checked':''}> <span>${esc(f.nom)}${other?` <span class="muted" style="font-size:11px">(actuellement ${esc(other)})</span>`:''}</span></label>`;}).join(''):'<span class="muted">Aucune femme de ménage enregistrée.</span>'}
