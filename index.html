@@ -1580,7 +1580,7 @@ async function renderInbox(){
   const _ibEtat=m=>m.statut==='brouillon'?'<span style="background:#c0392b;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">NON ENVOYÉ — brouillon</span>':m.statut==='echoue'?'<span style="background:#c0392b;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">ENVOI ÉCHOUÉ</span>':m.statut==='envoye'?'<span style="background:#1e8449;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">Envoyé</span>':pill(m.statut);
   const _ibDest=m=>m.destinataire&&m.destinataire!=='voyageur'?'<span style="background:#14352A;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">Au '+esc(String(m.destinataire).replace(/_/g,' '))+' — le voyageur ne le voit pas</span> ':'';
   const _ibTxt=t=>esc(t||'').replace(/\n/g,'<br>');
-  const _ibSortant=m=>`<div style="margin:6px 0 0 22px;padding:8px 11px;border-radius:10px;background:rgba(201,162,74,.18);font-size:13px;${m.statut==='brouillon'?'border:1px dashed #c0392b;':''}"><div>${_ibTxt(m.corps)}</div><div class="muted" style="font-size:10px;margin-top:4px">${_ibDest(m)}${_ibEtat(m)} · ${pill(m.canal)} · ${fdate(m.envoye_le||m.cree_le)}</div></div>`;
+  const _ibSortant=m=>`<div style="margin:6px 0 0 22px;padding:8px 11px;border-radius:10px;background:rgba(201,162,74,.18);font-size:13px;${m.statut==='brouillon'?'border:1px dashed #c0392b;':''}"><div>${_ibTxt(m.corps)}</div><div class="muted" style="font-size:10px;margin-top:4px">${_ibDest(m)}${_ibEtat(m)} · ${pill(m.canal)} · ${fdate(m.envoye_le||m.cree_le)}</div>${(m.statut==='brouillon'||m.statut==='echoue')?`<div data-ibx-zone="${m.id}" style="display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:6px;flex-wrap:wrap"><button class="btn g sm" data-ibx-envoi="${m.id}">📨 Envoyer</button></div>`:''}</div>`;
   const _ibCartes=_ibIn.map(m=>{ const reps=_ibRep[m.id]||[]; const envoyees=reps.filter(x=>x.statut==='envoye').length;
     const etat=envoyees?'<span style="color:#1e8449;font-weight:700">✅ Répondu</span>':m.sans_reponse?'<span class="muted" style="font-weight:700">Aucune réponse requise</span>':'<span style="color:#c0392b;font-weight:700">⏳ À répondre</span>';
     return `<div style="border:1px solid var(--line);border-left:4px solid ${envoyees?'#1e8449':m.sans_reponse?'#95a5a6':'#c0392b'};border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--surface)">
@@ -1705,6 +1705,33 @@ async function renderInbox(){
   const noteBtn=document.getElementById('ibxNote');
   if(noteBtn){noteBtn.style.fontWeight=state.inboxNote?'700':'';noteBtn.onclick=()=>{state.inboxNote=!state.inboxNote;state.inboxSched=false;noteBtn.style.fontWeight=state.inboxNote?'700':'';toast(state.inboxNote?'Mode note interne activé':'Mode note désactivé');const sd=document.getElementById('ibxSched');if(sd)sd.style.fontWeight='';};}
   const schedBtn=document.getElementById('ibxSched');
+  /* Bouton « Envoyer » d'un brouillon (25 déc. 2026) : confirmation dans l'encart, puis envoi réel.
+     Voyageur d'une réservation Airbnb/Booking/VRBO → Beds24 (postMessage) ; propriétaire ou voyageur en direct → e-mail.
+     Le statut ne passe à « envoyé » que si l'envoi a réussi ; sinon « échoué » avec la raison affichée. */
+  const _ibDestInfo=async m=>{ const r=m.reservation_id?findResa(m.reservation_id):null; const dest=m.destinataire||'voyageur';
+    if(dest==='voyageur'){ const ota=r&&['airbnb','booking','vrbo'].includes(String(r.canal||'').toLowerCase());
+      const bid=r?(r.source_platform==='beds24'&&r.source_id?r.source_id:(r.source_id&&String(r.source_id).startsWith('ht_')?String(r.source_id).slice(3):null)):null;
+      const v=r?findVoy(r.voyageur_id):(m.voyageur_id?findVoy(m.voyageur_id):null);
+      if(ota&&bid) return {mode:'ota',bid,lib:'au voyageur '+((v&&v.nom)||'')+' sur '+r.canal};
+      if(v&&v.email&&!/guest\.booking\.com|airbnb\.com$/i.test(v.email)) return {mode:'email',to:v.email,lib:'au voyageur '+(v.nom||'')+' par e-mail ('+v.email+')'};
+      return {mode:null,lib:'',err:'aucun moyen d\'envoi pour ce voyageur (ni plateforme reliée, ni e-mail)'}; }
+    if(dest==='proprietaire'){ await loadOpts('proprietaire'); const b=r&&(state.opts.bien||[]).find(x=>x.id===r.bien_id); const pr=b&&(state.opts.proprietaire||[]).find(x=>x.id===b.proprietaire_id);
+      if(pr&&pr.email) return {mode:'email',to:pr.email,lib:'au propriétaire '+(pr.nom||'')+' par e-mail ('+pr.email+')',sujet:'Nouvelle réservation — '+((b&&b.nom)||'votre bien')};
+      return {mode:null,err:'pas d\'adresse e-mail sur la fiche du propriétaire'}; }
+    return {mode:null,err:'envoi non disponible ici pour ce destinataire ('+dest+')'}; };
+  document.querySelectorAll('[data-ibx-envoi]').forEach(b=>b.onclick=async()=>{ const m=(arr||[]).find(x=>x.id===b.dataset.ibxEnvoi); if(!m) return;
+    const z=b.parentElement; const d=await _ibDestInfo(m);
+    if(!d.mode){ z.innerHTML='<span style="color:#c0392b;font-weight:700;font-size:12px">Envoi impossible : '+esc(d.err)+'</span>'; return; }
+    z.innerHTML='<span style="font-size:12px;font-weight:700">Envoyer ce message '+esc(d.lib)+' ?</span><button class="btn g sm" id="ibxOui">📨 Oui, envoyer</button><button class="btn o sm" id="ibxNon">Annuler</button>';
+    document.getElementById('ibxNon').onclick=()=>renderInbox();
+    document.getElementById('ibxOui').onclick=async()=>{ const o=document.getElementById('ibxOui'); o.disabled=true; o.textContent='Envoi…'; let ok=false,err='';
+      try{ if(d.mode==='ota'){ const res=await channelBridge('postMessage',{bookingId:d.bid,message:m.corps}); ok=!!(res&&res.ok); if(!ok)err=(res&&(res.error||res.message))||'refusé par Beds24'; }
+        else { const res=await envoyerEmail(d.to,d.sujet||'Message de DPM Conciergerie','<div style="font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap">'+esc(m.corps||'')+'</div>'); ok=!!(res&&!res.error); if(!ok)err=(res&&res.error)||'e-mail refusé'; }
+      }catch(e){ err=String(e&&e.message||e); }
+      const {error}=await sb.from('message').update(ok?{statut:'envoye',envoye_le:new Date().toISOString()}:{statut:'echoue'}).eq('id',m.id);
+      if(error) err=(err?err+' ; ':'')+error.message;
+      if(ok&&!error){ toast('✅ Message envoyé '+d.lib); renderInbox(); }
+      else { z.innerHTML='<span style="color:#c0392b;font-weight:700;font-size:12px">Envoi échoué : '+esc(err)+'</span><button class="btn o sm" id="ibxRe">Fermer</button>'; document.getElementById('ibxRe').onclick=()=>renderInbox(); } }; });
   /* Boutons des cartes « question » */
   const _ibMajRepA=()=>{ const z=document.getElementById('ibxRepA'); if(!z) return; const q=state.ibxRepA&&(arr||[]).find(m=>m.id===state.ibxRepA);
     z.innerHTML=q?'<div style="display:flex;gap:8px;align-items:center;background:#fff8e1;border:1px solid #C9A227;border-radius:8px;padding:6px 10px;font-size:12px"><span style="flex:1">↩ Réponse à : « '+esc(String(q.corps||'').split('\n')[0].slice(0,110))+' »</span><button class="btn o sm" id="ibxRepX">✕</button></div>':'';
@@ -5498,7 +5525,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-18h50';
+const DPM_BUILD='2026-12-25-19h10';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
