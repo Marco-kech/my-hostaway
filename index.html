@@ -1571,10 +1571,30 @@ async function renderInbox(){
   const inboxMenuEl=document.querySelector('#nav [data-rk="inbox"]');
   if(inboxMenuEl&&totalNonLu>0){const existing=inboxMenuEl.querySelector('.inbox-badge');if(existing)existing.remove();inboxMenuEl.insertAdjacentHTML('beforeend',`<span class="inbox-badge" style="background:${totalUrgent>0?'#e74c3c':'var(--dpm-or,#C9A227)'};color:#fff;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:auto">${totalNonLu}</span>`);}
   const sel=state.inboxSel, arr=sel?groups[sel]:[];
-  const thread=(arr||[]).map(m=>{const out=m.sens==='sortant';
-    return `<div style="display:flex;justify-content:${out?'flex-end':'flex-start'};margin:6px 0">
-      <div style="max-width:72%;padding:8px 11px;border-radius:10px;background:${out?'rgba(201,162,74,.18)':'rgba(0,0,0,.05)'};font-size:13px">
-        <div>${esc(m.corps||'')}</div><div class="muted" style="font-size:10px;margin-top:3px">${pill(m.canal)} · ${pill(m.statut)} · ${fdate(m.cree_le)}</div></div></div>`;}).join("")||'<div class="muted" style="padding:20px;text-align:center">Sélectionnez une conversation</div>';
+  /* Conversation structurée comme sur Booking (25 déc. 2026) : une carte par question du voyageur, avec ses réponses dessous,
+     son état (à répondre / répondu / aucune réponse requise) et son bouton Répondre. Les messages préparés ou envoyés par DPM
+     sans question (automatiques, brouillons, avis au propriétaire) sont rangés à part, les brouillons marqués NON ENVOYÉ. */
+  const _ibM=(arr||[]); const _ibIn=_ibM.filter(m=>m.sens==='entrant'&&m.canal!=='interne'); const _ibInIds=new Set(_ibIn.map(m=>m.id));
+  const _ibRep={}; _ibM.forEach(m=>{ if(m.sens==='sortant'&&m.reponse_a&&_ibInIds.has(m.reponse_a)) (_ibRep[m.reponse_a]=_ibRep[m.reponse_a]||[]).push(m); });
+  const _ibLibres=_ibM.filter(m=>m.sens==='sortant'&&m.canal!=='interne'&&!(m.reponse_a&&_ibInIds.has(m.reponse_a)));
+  const _ibEtat=m=>m.statut==='brouillon'?'<span style="background:#c0392b;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">NON ENVOYÉ — brouillon</span>':m.statut==='echoue'?'<span style="background:#c0392b;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">ENVOI ÉCHOUÉ</span>':m.statut==='envoye'?'<span style="background:#1e8449;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">Envoyé</span>':pill(m.statut);
+  const _ibDest=m=>m.destinataire&&m.destinataire!=='voyageur'?'<span style="background:#14352A;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">Au '+esc(String(m.destinataire).replace(/_/g,' '))+' — le voyageur ne le voit pas</span> ':'';
+  const _ibTxt=t=>esc(t||'').replace(/\n/g,'<br>');
+  const _ibSortant=m=>`<div style="margin:6px 0 0 22px;padding:8px 11px;border-radius:10px;background:rgba(201,162,74,.18);font-size:13px;${m.statut==='brouillon'?'border:1px dashed #c0392b;':''}"><div>${_ibTxt(m.corps)}</div><div class="muted" style="font-size:10px;margin-top:4px">${_ibDest(m)}${_ibEtat(m)} · ${pill(m.canal)} · ${fdate(m.envoye_le||m.cree_le)}</div></div>`;
+  const _ibCartes=_ibIn.map(m=>{ const reps=_ibRep[m.id]||[]; const envoyees=reps.filter(x=>x.statut==='envoye').length;
+    const etat=envoyees?'<span style="color:#1e8449;font-weight:700">✅ Répondu</span>':m.sans_reponse?'<span class="muted" style="font-weight:700">Aucune réponse requise</span>':'<span style="color:#c0392b;font-weight:700">⏳ À répondre</span>';
+    return `<div style="border:1px solid var(--line);border-left:4px solid ${envoyees?'#1e8449':m.sans_reponse?'#95a5a6':'#c0392b'};border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--surface)">
+      <div style="font-size:11px;margin-bottom:4px" class="muted">Question du voyageur · ${pill(m.canal)} · ${fdate(m.cree_le)}</div>
+      <div style="font-size:13.5px">${_ibTxt(m.corps)}</div>
+      ${reps.map(_ibSortant).join('')}
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px">${etat}<span class="sp"></span>
+        ${envoyees||m.sans_reponse?'':`<button class="btn o sm" data-ibx-sans="${m.id}" title="Classer cette question : rien à répondre">Aucune réponse requise</button>`}
+        ${m.sans_reponse&&!envoyees?`<button class="btn o sm" data-ibx-rouvrir="${m.id}">Rouvrir</button>`:''}
+        <button class="btn g sm" data-ibx-rep="${m.id}">↩ Répondre</button></div></div>`; }).join('');
+  const _ibNotes=_ibM.filter(m=>m.canal==='interne');
+  const thread=!_ibM.length?'<div class="muted" style="padding:20px;text-align:center">Sélectionnez une conversation</div>':
+    (_ibCartes||'<div class="muted" style="padding:10px 0">Le voyageur n\'a pas encore écrit.</div>')
+    +(_ibLibres.length?`<div class="fsec" style="margin-top:14px">Messages de DPM hors question (automatiques, préparés, avis)</div>${_ibLibres.map(m=>_ibSortant(m).replace('margin:6px 0 0 22px','margin:6px 0')).join('')}`:'');
   let resume='<div class="muted" style="padding:16px">—</div>';
   if(sel&&sel.startsWith('r:')){const r=findResa(sel.slice(2));
     if(r){const v=findVoy(r.voyageur_id),reste=(Number(r.prix_total||0)-Number(r.montant_paye||0));
@@ -1633,6 +1653,7 @@ async function renderInbox(){
       <button class="btn o sm" id="ibxSched" title="Programmer / enregistrer en brouillon">📅 Programmer</button>
       <button class="btn o sm" id="ibxIA" title="Générer une réponse avec l'IA" style="background:var(--gold-soft);border-color:var(--gold)">✨ IA</button>
     </div>
+    <div id="ibxRepA" style="margin-bottom:4px"></div>
     <div id="ibxAttachPrev" style="margin-bottom:4px"></div>
     <div style="display:flex;gap:8px">
       <textarea id="ibxMsg" rows="2" placeholder="Écrivez un message… (envoyé via la plateforme du voyageur)" style="flex:1;resize:none"></textarea>
@@ -1684,6 +1705,15 @@ async function renderInbox(){
   const noteBtn=document.getElementById('ibxNote');
   if(noteBtn){noteBtn.style.fontWeight=state.inboxNote?'700':'';noteBtn.onclick=()=>{state.inboxNote=!state.inboxNote;state.inboxSched=false;noteBtn.style.fontWeight=state.inboxNote?'700':'';toast(state.inboxNote?'Mode note interne activé':'Mode note désactivé');const sd=document.getElementById('ibxSched');if(sd)sd.style.fontWeight='';};}
   const schedBtn=document.getElementById('ibxSched');
+  /* Boutons des cartes « question » */
+  const _ibMajRepA=()=>{ const z=document.getElementById('ibxRepA'); if(!z) return; const q=state.ibxRepA&&(arr||[]).find(m=>m.id===state.ibxRepA);
+    z.innerHTML=q?'<div style="display:flex;gap:8px;align-items:center;background:#fff8e1;border:1px solid #C9A227;border-radius:8px;padding:6px 10px;font-size:12px"><span style="flex:1">↩ Réponse à : « '+esc(String(q.corps||'').split('\n')[0].slice(0,110))+' »</span><button class="btn o sm" id="ibxRepX">✕</button></div>':'';
+    const x=document.getElementById('ibxRepX'); if(x)x.onclick=()=>{state.ibxRepA=null;_ibMajRepA();}; };
+  if(state.ibxRepA&&!(arr||[]).some(m=>m.id===state.ibxRepA)) state.ibxRepA=null;
+  _ibMajRepA();
+  document.querySelectorAll('[data-ibx-rep]').forEach(b=>b.onclick=()=>{ state.ibxRepA=b.dataset.ibxRep; _ibMajRepA(); const t=document.getElementById('ibxMsg'); if(t){t.focus();t.scrollIntoView({block:'nearest'});} });
+  document.querySelectorAll('[data-ibx-sans]').forEach(b=>b.onclick=async()=>{ const {error}=await sb.from('message').update({sans_reponse:true}).eq('id',b.dataset.ibxSans); if(error){toast(error.message);return;} renderInbox(); });
+  document.querySelectorAll('[data-ibx-rouvrir]').forEach(b=>b.onclick=async()=>{ const {error}=await sb.from('message').update({sans_reponse:false}).eq('id',b.dataset.ibxRouvrir); if(error){toast(error.message);return;} renderInbox(); });
   if(schedBtn){schedBtn.style.fontWeight=state.inboxSched?'700':'';schedBtn.onclick=()=>{state.inboxSched=!state.inboxSched;state.inboxNote=false;schedBtn.style.fontWeight=state.inboxSched?'700':'';toast(state.inboxSched?'Le message sera enregistré en brouillon':'Mode brouillon désactivé');if(noteBtn)noteBtn.style.fontWeight='';};}
   const iaBtn=document.getElementById('ibxIA');
   if(iaBtn) iaBtn.onclick=async()=>{
@@ -1692,7 +1722,7 @@ async function renderInbox(){
     let ctx='';
     if(sel.startsWith('r:')){const r=findResa(sel.slice(2));if(r){const b=(state.opts.bien||[]).find(x=>x.id===r.bien_id);ctx=`Réservation du ${r.arrivee||''} au ${r.depart||''}. Statut: ${r.statut||''}. Canal: ${r.canal||''}.`;if(b)ctx+=` Bien: ${b.nom||''}, ${b.ville||''}.${b.parametres?.wifi_mdp?' WiFi: '+b.parametres.wifi_mdp:''}${b.parametres?.code_acces?' Code accès: '+b.parametres.code_acces:''}`;}}
     // Prendre le dernier message reçu comme contexte de question
-    const lastMsg=(thread||[]).filter(m=>m.sens==='entrant').pop();
+    const lastMsg=((arr||[]).find(m=>m.id===state.ibxRepA))||(arr||[]).filter(m=>m.sens==='entrant'&&m.canal!=='interne').pop();
     const question=lastMsg?lastMsg.corps:'Le voyageur n\'a pas encore envoyé de message. Propose un message de bienvenue.';
     const res=await genererReponseIA(question, ctx);
     iaBtn.disabled=false;iaBtn.textContent='✨ IA';
@@ -1783,6 +1813,7 @@ async function renderInbox(){
     state.ibxAttachments=[];const ap=document.getElementById('ibxAttachPrev');if(ap)ap.innerHTML='';
     const rec={tenant_id:state.tenant.id,corps,sens:'sortant',statut:state.inboxSched?'brouillon':'envoye',canal:state.inboxNote?'interne':'plateforme'};
     if(attachments.length) rec.pieces_jointes=attachments;
+    if(state.ibxRepA&&!state.inboxNote) rec.reponse_a=state.ibxRepA;
     let bedsBookingId=null;
     if(sel.startsWith('r:')){const r=findResa(sel.slice(2));rec.reservation_id=sel.slice(2);if(r){rec.voyageur_id=r.voyageur_id;rec.canal=state.inboxNote?'interne':(r.canal||'plateforme');
       /* ID de réservation Beds24 pour renvoyer la réponse dans le fil Airbnb/Booking/VRBO */
@@ -1800,7 +1831,7 @@ async function renderInbox(){
     }
     const {error}=await sb.from('message').insert(rec);sb2.disabled=false;sb2.textContent='Envoyer';
     if(error){toast(error.message);return;}
-    document.getElementById('ibxMsg').value='';state.inboxNote=false;state.inboxSched=false;
+    document.getElementById('ibxMsg').value='';state.inboxNote=false;state.inboxSched=false;state.ibxRepA=null;
     toast(rec.statut==='brouillon'?'Brouillon enregistré':(state.inboxNote?'Note interne ajoutée':(rec.statut==='echoue'?'⚠️ Message sauvé mais envoi échoué':'✅ Message envoyé au voyageur via '+rec.canal)));renderInbox();};
   const cxl=document.getElementById('ibxCancel');
   if(cxl) cxl.onclick=()=>annulerReservation(cxl.dataset.rid,()=>renderInbox());
@@ -5467,7 +5498,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-18h20';
+const DPM_BUILD='2026-12-25-18h50';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
