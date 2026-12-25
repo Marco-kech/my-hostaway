@@ -906,6 +906,9 @@ const MODULES = {
       ["heure_depart","Heure de départ 🌐",{type:"time",p:1,def:"11:00"}],
       ["methode_checkin","Méthode de check-in 🏷 Airbnb",{opts:["boite_a_cles","serrure_connectee","concierge","en_personne","instructions"],p:1}],
       ["code_porte","Code de porte / boîte à clés",{p:1}],
+      ["code_entree_rdc","Boîte à clés — entrée rez-de-chaussée (code)",{p:1,placeholder:"Code de la boîte à clés ou de la porte d'entrée de l'immeuble"}],
+      ["code_boite_appartement","Boîte à clés — appartement (code)",{p:1}],
+      ["code_garage","Code garage",{p:1}],
       ["wifi_nom","Wifi — nom du réseau",{p:1}],
       ["wifi_mdp","Wifi — mot de passe",{p:1}],
       ["instructions_arrivee","Instructions d'arrivée",{long:1,p:1}],
@@ -5302,6 +5305,7 @@ async function applyMandat(m, bienIndex){
   setF('f_wifi_nom', acces.wifi_nom, 'Wi-Fi (réseau)');
   setF('f_wifi_mdp', acces.wifi_mdp, 'Wi-Fi (mot de passe)');
   setF('f_code_porte', acces.code_appartement||acces.code_boite_cles||'', 'code de porte/boîte');
+  setF('f_code_garage', acces.code_garage||'', 'code garage');
   setF('f_contact_urgence', acces.contact_urgence||'', "contact d'urgence");
   /* Gardien -> champs dédiés côté voyageur (non poussés vers Beds24) */
   setF('f_gardien_nom', acces.gardien_nom, 'gardien (nom)');
@@ -5543,7 +5547,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-19h55';
+const DPM_BUILD='2026-12-25-20h30';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -8314,7 +8318,7 @@ async function cgApProprietaire(tab,fid,body){
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Adresse',b.adresse)}${apRO('Capacité (pers.)',b.capacite)}${apRO('Prix / nuit (DH)',b.prix_nuit_base!=null?money(b.prix_nuit_base):'')}${apRO('Règles',P.reglement_interieur)}</div>
         ${apRO('Présentation',P.description)}
         <div style="font-size:12px;color:#888;margin:8px 0 4px;font-weight:600">Informations voyageur</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Wifi — réseau',P.wifi_nom)}${apRO('Wifi — code',P.wifi_mdp)}${apRO('Code portail / porte',P.code_porte)}${apRO('Check-in',P.heure_arrivee)}${apRO('Check-out',P.heure_depart)}${apRO('Contact sur place',P.contact_nom)}${apRO('Téléphone contact',P.contact_tel)}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Wifi — réseau',P.wifi_nom)}${apRO('Wifi — code',P.wifi_mdp)}${apRO('Boîte à clés — entrée rez-de-chaussée',P.code_entree_rdc)}${apRO('Boîte à clés — appartement',P.code_boite_appartement)}${apRO('Code garage',P.code_garage)}${apRO('Code portail / porte',P.code_porte)}${apRO('Check-in',P.heure_arrivee)}${apRO('Check-out',P.heure_depart)}${apRO('Contact sur place',P.contact_nom)}${apRO('Téléphone contact',P.contact_tel)}</div>
         ${apRO("Instructions d'arrivée",P.instructions_arrivee)}`);}).join(''):'<div style="text-align:center;padding:26px;color:#999">Aucun bien rattaché.</div>');
     return;
   }
@@ -8366,7 +8370,7 @@ async function cgApVoyageur(tab,fid,body){
   if(tab==='bien'){
     body.innerHTML=`<p style="color:#777;font-size:13px;margin:0 0 10px">Bonjour ${esc(voy?.nom||'')}, bienvenue ${bien?.nom?'au '+esc(bien.nom):''}.</p>`
       +apCard('Votre séjour', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Logement',bien?.nom)}${apRO('Arrivée',fdate(resa.arrivee))}${apRO('Départ',fdate(resa.depart))}${apRO('Voyageurs',resa.nb_personnes)}</div>`)
-      +apCard("Accès & arrivée", `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Check-in',P.heure_arrivee)}${apRO('Check-out',P.heure_depart)}${apRO('Wifi — réseau',P.wifi_nom)}${apRO('Wifi — code',P.wifi_mdp)}${apRO('Code portail / porte',P.code_porte)}${apRO('Contact sur place',P.contact_nom)}</div>${apRO("Instructions d'arrivée",P.instructions_arrivee)}`);
+      +apCard("Accès & arrivée", `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${apRO('Check-in',P.heure_arrivee)}${apRO('Check-out',P.heure_depart)}${apRO('Wifi — réseau',P.wifi_nom)}${apRO('Wifi — code',P.wifi_mdp)}${apRO('Boîte à clés — entrée rez-de-chaussée',P.code_entree_rdc)}${apRO('Boîte à clés — appartement',P.code_boite_appartement)}${apRO('Code garage',P.code_garage)}${apRO('Code portail / porte',P.code_porte)}${apRO('Contact sur place',P.contact_nom)}</div>${apRO("Instructions d'arrivée",P.instructions_arrivee)}`);
     return;
   }
   if(tab==='cat'){
