@@ -81,7 +81,8 @@ async function majPresta(id){
   }catch(e){toast('Erreur ('+e.message+')',true);}
   if(btn){btn.disabled=false;btn.textContent='Enregistrer';}
 }
-async function reload(){try{const d=await rpc('espace_par_lien',{p_token:TOKEN});if(d&&!d.error){DATA=d;render();}}catch(e){}}
+async function pCpl(d){if(d&&d.role==='proprietaire'){try{d.cpl=await rpc('espace_complement',{p_token:TOKEN})||{};}catch(e){d.cpl={};}}return d;}
+async function reload(){try{const d=await rpc('espace_par_lien',{p_token:TOKEN});if(d&&!d.error){await pCpl(d);DATA=d;render();}}catch(e){}}
 const STATUTS={attente:'⏳ En attente de validation',confirme:'✅ Confirmée',refuse:'❌ Refusée',fait:'✔️ Faite',venu:'Venu',annule:'Annulée'};
 function statutLabel(s){return STATUTS[s]||s||'';}
 function creneauxOptions(h){
@@ -116,8 +117,8 @@ async function valider(cmdId,dec){
 function head(titre,sousTitre){
   return '<header><span class="logo">DPM</span><div style="font-size:13px">Conciergerie</div><div class="who">'+esc(sousTitre||'')+'</div></header>';
 }
-function tabsBar(labels){
-  return '<div class="tabs">'+labels.map((l,i)=>'<button class="tab'+(i===TAB?' on':'')+'" onclick="TAB='+i+';render()">'+esc(l)+'</button>').join('')+'</div>';
+function tabsBar(labels,cache){
+  return '<div class="tabs">'+labels.map((l,i)=>(cache&&cache[i])?'':'<button class="tab'+(i===TAB?' on':'')+'" onclick="TAB='+i+';render()">'+esc(l)+'</button>').join('')+'</div>';
 }
 function tbl(cols,rows,vide){
   if(!rows.length)return '<p class="muted">'+esc(vide||'Rien à afficher.')+'</p>';
@@ -193,7 +194,9 @@ function renderPart(d,app){
       '<div class="card"><h3>Organisation &amp; règlement</h3><table><tbody>'+[['Ressources',ress.join(', ')],['Règlement',f.reglement],['Note',f.note]].filter(x=>x[1]).map(th).join('')+'</tbody></table></div>';
 
   } else if(cur==="Messages"){
-    body='<div class="card"><h3>Messages</h3><p class="muted" style="margin:0 0 6px">Échangez directement avec l\'équipe DPM.</p><p class="muted" style="font-size:12px">💬 La messagerie en temps réel arrive dans une prochaine version.</p></div>';
+    body='<div style="margin-bottom:12px"><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Messages — DPM Conciergerie</h2></div>'+
+      '<div class="card"><div id="pMsgFil" style="min-height:220px;max-height:420px;overflow:auto;padding:4px 2px"><p class="muted">Chargement…</p></div>'+
+      '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px"><textarea id="pMsgTxt" rows="2" maxlength="4000" placeholder="Message à DPM Conciergerie…" style="flex:1;padding:8px;border:1px solid var(--ligne);border-radius:8px;font:inherit"></textarea><button onclick="pMsgEnvoyer()" id="pMsgBtn" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:10px 16px;cursor:pointer">Envoyer</button></div></div>';
   }
 
   app.innerHTML=head('',f.nom||'Partenaire')+'<div class="wrap"><h1>Espace partenaire<span class="ro">lecture seule</span></h1>'+
@@ -287,9 +290,50 @@ function pVoirSejour(bnom,idx){const s=(DATA.sejours||[])[idx];if(!s)return;cons
    [['Bien',bnom],['Voyageurs',(s.pers||'—')+' pers.'],['Arrivée',pDateFR(s.arrivee)],['Départ',pDateFR(s.depart)],['Durée',pNuits(s.arrivee,s.depart)+' nuits'],['Langue',s.langue||'—'],['Téléphone',s.tel||'—'],['Plateforme',s.canal||'—'],['Montant vendu',money(s.prix_total||0)],['Encaissé',money(s.encaisse||0)]].map(x=>'<tr><th style="width:40%">'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table>'+
    (s.tel?'<div style="margin-top:12px;display:flex;gap:8px"><a class="pill" href="tel:'+esc(s.tel)+'">📞 Appeler</a><a class="pill" href="'+wa+'" target="_blank" rel="noopener">💬 WhatsApp</a></div>':''));}
 
+const P_ONGLETS=['biens','planning','revenus','reservations','statistiques','fiche','messages'];
+/* --- Messagerie propriétaire <-> DPM --- */
+async function pMsgCharger(){const f=document.getElementById('pMsgFil');if(!f)return;
+  try{const r=await rpc('espace_messages',{p_token:TOKEN});if(r&&r.error){f.innerHTML='<p class="muted">'+esc(r.error)+'</p>';return;}
+    const ms=(r&&r.messages)||[];const h=d=>{const x=new Date(d);return x.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})+' '+x.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});};
+    f.innerHTML=ms.length?ms.map(m=>'<div style="display:flex;justify-content:'+(m.de_equipe?'flex-start':'flex-end')+';margin:6px 0"><div style="max-width:74%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word;'+(m.de_equipe?'background:#fff;border:1px solid var(--ligne)':'background:var(--vert);color:#fff')+'">'+esc(m.contenu)+'<div style="font-size:10px;opacity:.7;margin-top:3px;text-align:right">'+(m.de_equipe?'DPM · ':'')+h(m.cree_le)+'</div></div></div>').join(''):'<p class="muted">Aucun message. Envoyez le premier !</p>';
+    f.scrollTop=f.scrollHeight;}catch(e){f.innerHTML='<p class="muted">Messages indisponibles ('+esc(e.message)+').</p>';}}
+async function pMsgEnvoyer(){const t=document.getElementById('pMsgTxt');const b=document.getElementById('pMsgBtn');if(!t||!t.value.trim())return;b.disabled=true;
+  try{const r=await rpc('espace_envoyer_message',{p_token:TOKEN,p_contenu:t.value});if(r&&r.error)toast(r.error,true);else{t.value='';await pMsgCharger();}}catch(e){toast('Erreur ('+e.message+')',true);}
+  b.disabled=false;}
+/* --- Modifications proposées par le propriétaire : jamais appliquées sans validation DPM --- */
+function pModifAttente(objet,id){const ms=((DATA.cpl||{}).modifs||[]).filter(m=>m.objet===objet&&(!id||m.objet_id===id));const att=ms.filter(m=>m.statut==='en_attente');const der=ms.find(m=>m.statut!=='en_attente');
+  let h='';if(att.length)h+='<div style="margin-top:8px;background:#fdf6e3;border:1px solid var(--or);border-radius:8px;padding:8px 10px;font-size:13px">⏳ '+att.length+' modification(s) envoyée(s), en attente de validation par DPM.</div>';
+  else if(der&&der.statut==='refusee')h+='<div style="margin-top:8px;background:#fdecea;border-radius:8px;padding:8px 10px;font-size:13px">Votre dernière modification n\'a pas été retenue par DPM'+(der.note?' : '+esc(der.note):'.')+'</div>';
+  return h;}
+function pChamp(id,lab,val,multi){const v=esc(val==null?'':val);const st='width:100%;padding:8px;border:1px solid var(--ligne);border-radius:8px;font:inherit;box-sizing:border-box';
+  return '<label style="display:block;font-size:12px;color:var(--gris);margin:8px 0 3px">'+esc(lab)+'</label>'+(multi?'<textarea id="'+id+'" rows="3" style="'+st+'">'+v+'</textarea>':'<input id="'+id+'" value="'+v+'" style="'+st+'">');}
+async function pEnvoyerModif(objet,id,champs){try{const r=await rpc('espace_proposer_modif',{p_token:TOKEN,p_objet:objet,p_objet_id:id,p_champs:champs});
+    if(r&&r.error){toast(r.error,true);return;}const o=document.getElementById('pmodal');if(o)o.remove();
+    toast(r&&r.rien?'Aucun changement à envoyer.':'Envoyé à DPM pour validation ✓');await reload();}catch(e){toast('Erreur ('+e.message+')',true);}}
+const P_BIEN_CH=[['wifi_nom','Wifi — nom du réseau','wifi_nom'],['wifi_mdp','Wifi — code','wifi_code'],['code_porte','Code portail','code_porte'],['code_boite_appartement','Code boîte à clés (appartement)','code_boite_appartement'],['code_entree_rdc','Boîte à clés — entrée rez-de-chaussée','code_entree_rdc'],['code_garage','Code garage','code_garage'],['heure_arrivee','Check-in','checkin'],['heure_depart','Check-out','checkout'],['contact_nom','Contact sur place','contact_nom'],['contact_tel','Téléphone contact','contact_tel'],['reglement_interieur','Règles','regles',1],['description','Présentation','presentation',1],['instructions_arrivee',"Instructions d'arrivée",'instructions_arrivee',1]];
+function pEditBien(i){const b=(DATA.biens||[])[i];if(!b)return;
+  pModal('Modifier — '+esc(b.nom),'<p class="muted" style="font-size:13px;margin:0">Vos changements sont envoyés à DPM, qui les valide avant qu\'ils s\'appliquent.</p>'+P_BIEN_CH.map(c=>pChamp('pb_'+c[0],c[1],b[c[2]],c[3])).join('')+
+   '<div style="margin-top:14px;text-align:right"><button onclick="document.getElementById(\'pmodal\').remove()" class="pill" style="cursor:pointer;border:1px solid var(--ligne)">Annuler</button> <button onclick="pEnvBien('+i+')" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer">Envoyer pour validation</button></div>');}
+function pEnvBien(i){const b=(DATA.biens||[])[i];const ch={};P_BIEN_CH.forEach(c=>{const el=document.getElementById('pb_'+c[0]);if(el&&el.value.trim()!==String(b[c[2]]==null?'':b[c[2]]).trim())ch[c[0]]=el.value.trim();});pEnvoyerModif('bien',b.id,ch);}
+const P_FICHE_CH=[['nom','Nom / société'],['contact','Responsable / contact'],['tel','Téléphone'],['email','E-mail'],['site','Site web'],['adresse','Adresse'],['ville','Ville'],['reglement','Coordonnées de règlement (reversements DPM)',1]];
+function pInterLignes(){return (PST.inter||[]).map((x,k)=>'<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:6px;margin-bottom:6px">'+[['nom','Nom et prénom'],['role','Fonction (ex. gardien, comptable)'],['tel','Téléphone / WhatsApp'],['email','E-mail']].map(c=>'<input placeholder="'+c[1]+'" value="'+esc(x[c[0]]||'')+'" oninput="PST.inter['+k+'].'+c[0]+'=this.value" style="padding:7px;border:1px solid var(--ligne);border-radius:8px;font:inherit;min-width:0">').join('')+'<button onclick="PST.inter.splice('+k+',1);document.getElementById(\'pInter\').innerHTML=pInterLignes()" style="border:none;background:none;font-size:18px;cursor:pointer;color:#c0392b">×</button></div>').join('')||'<p class="muted" style="font-size:13px">Aucun interlocuteur.</p>';}
+function pEditFiche(){const p=DATA.proprietaire||{};PST.inter=(Array.isArray(p.interlocuteurs)?p.interlocuteurs:[]).map(x=>({nom:x.nom||'',role:x.role||x.fonction||'',tel:x.tel||'',email:x.email||''}));
+  pModal('Modifier ma fiche','<p class="muted" style="font-size:13px;margin:0">Vos changements sont envoyés à DPM, qui les valide avant qu\'ils s\'appliquent.</p>'+P_FICHE_CH.map(c=>pChamp('pf_'+c[0],c[1],p[c[0]],c[2])).join('')+
+   '<h3 style="margin:14px 0 4px;font-size:15px;color:var(--vert)">Interlocuteurs</h3><p class="muted" style="font-size:12px;margin:0 0 8px">Les personnes que DPM peut joindre pour vos biens (gardien, femme de ménage, comptable, associé…). Ajoutez-en autant que nécessaire.</p><div id="pInter">'+pInterLignes()+'</div>'+
+   '<button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="PST.inter.push({nom:\'\',role:\'\',tel:\'\',email:\'\'});document.getElementById(\'pInter\').innerHTML=pInterLignes()">+ Ajouter un interlocuteur</button>'+
+   '<div style="margin-top:14px;text-align:right"><button onclick="document.getElementById(\'pmodal\').remove()" class="pill" style="cursor:pointer;border:1px solid var(--ligne)">Annuler</button> <button onclick="pEnvFiche()" style="background:var(--vert);color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer">Envoyer pour validation</button></div>');}
+function pEnvFiche(){const p=DATA.proprietaire||{};const ch={};P_FICHE_CH.forEach(c=>{const el=document.getElementById('pf_'+c[0]);if(el&&el.value.trim()!==String(p[c[0]]==null?'':p[c[0]]).trim())ch[c[0]]=el.value.trim();});
+  const ni=(PST.inter||[]).filter(x=>x.nom||x.tel||x.email).map(x=>({nom:x.nom.trim(),role:x.role.trim(),tel:x.tel.trim(),email:x.email.trim()}));
+  const ai=(Array.isArray(p.interlocuteurs)?p.interlocuteurs:[]).map(x=>({nom:(x.nom||'').trim(),role:(x.role||x.fonction||'').trim(),tel:(x.tel||'').trim(),email:(x.email||'').trim()}));
+  if(JSON.stringify(ni)!==JSON.stringify(ai))ch.interlocuteurs=ni;pEnvoyerModif('fiche',null,ch);}
 function renderProp(d,app){
   const biens=d.biens||[]; const bien=d.bien||biens[0]||{}; const prop=d.proprietaire||{}; const sejours=d.sejours||[]; const demandes=d.demandes||[];
   const onglets=['Mes biens','Planning & remplissage','Revenus','Réservations','Statistiques','Ma fiche','Messages'];
+  /* Réglages posés par DPM (Fiches & droits) : onglets masqués, droit de proposer des modifications. */
+  const cpl=d.cpl||{}; const masq=Array.isArray(cpl.onglets_masques)?cpl.onglets_masques:['messages'];
+  const cache=P_ONGLETS.map(k=>k!=='biens'&&masq.includes(k)); if(cache[TAB])TAB=0;
+  if(cpl.fiche){prop.contact=cpl.fiche.contact;prop.site=cpl.fiche.site;if(cpl.fiche.reglement)prop.reglement=cpl.fiche.reglement;}
+  if(cpl.regles)biens.forEach(b=>{if(cpl.regles[b.id])b.regles=cpl.regles[b.id];});
   let body='';
 
   if(TAB===0){ /* MES BIENS */
@@ -299,7 +343,7 @@ function renderProp(d,app){
       return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><div><h3 style="margin:0">'+esc(b.nom)+'</h3><div class="muted">'+esc(b.adresse||'')+'</div></div>'+
        (occ?'<span class="pill" style="background:#e9f5ea;color:#2a7d2a;height:fit-content">Occupé · '+esc(occ.voyageur_nom)+'</span>':'<span class="pill" style="height:fit-content">Libre</span>')+'</div>'+
        '<div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-size:14px"><span>👥 '+(b.capacite||'—')+' pers.</span><span>🌙 '+(b.prix_nuit?money(b.prix_nuit)+' / nuit':'—')+'</span><span>📶 '+esc(b.wifi_nom||'—')+'</span></div>'+
-       pInfosVoy(b)+'<div style="margin-top:12px"><button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="pVoirBien('+i+')">Détails du bien</button></div></div>';}).join('');
+       pInfosVoy(b)+'<div style="margin-top:12px"><button class="pill" style="cursor:pointer;border:1px solid var(--ligne)" onclick="pVoirBien('+i+')">Détails du bien</button>'+(cpl.modif_biens?' <button class="pill" style="cursor:pointer;border:1px solid var(--or);background:#fdf6e3" onclick="pEditBien('+i+')">Détails &amp; modifier</button>':'')+'</div>'+pModifAttente('bien',b.id)+'</div>';}).join('');
     const prochain=sNext?('<div class="card"><h3>Prochain séjour</h3><div style="font-size:14px"><b>'+esc(sNext.voyageur_nom)+'</b><div class="muted" style="margin-top:6px">'+pDateFR(sNext.arrivee)+' → '+pDateFR(sNext.depart)+' · '+pNuits(sNext.arrivee,sNext.depart)+' nuits · '+(sNext.pers||'—')+' pers.</div><div class="muted" style="margin-top:4px">'+pCanalIco(sNext.canal)+' '+esc(sNext.canal||'—')+'</div></div></div>'):'<div class="card"><h3>Prochain séjour</h3><p class="muted">Aucun séjour à venir.</p></div>';
     body='<p class="muted" style="margin:0 0 10px">'+biens.length+' bien(s) · '+biens.filter(b=>sejours.some(s=>s.bien_id===b.id&&s.arrivee<=P_AUJ&&P_AUJ<s.depart)).length+" occupé(s) aujourd'hui."+'</p>'+(biens.length?cartes:'<div class="card"><p class="muted">Aucun bien.</p></div>')+prochain;
 
@@ -353,9 +397,9 @@ function renderProp(d,app){
 
   } else if(TAB===5){ /* MA FICHE */
     const inter=Array.isArray(prop.interlocuteurs)?prop.interlocuteurs:[];
-    body='<div style="margin-bottom:12px"><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Ma fiche</h2><p class="muted" style="margin:2px 0 0">Vos informations de propriétaire, visibles par l\'administration DPM. Pour les modifier, écrivez à DPM.</p></div>'+
+    body='<div style="margin-bottom:12px"><h2 style="margin:0;color:var(--vert);font-family:\'Cormorant Garamond\',serif;font-size:22px">Ma fiche</h2><p class="muted" style="margin:2px 0 0">Vos informations de propriétaire, visibles par l\'administration DPM. '+(cpl.modif_fiche?'Vos modifications sont envoyées à DPM, qui les valide avant qu\'elles s\'appliquent.':'Pour les modifier, écrivez à DPM.')+'</p>'+(cpl.modif_fiche?'<div style="margin-top:8px"><button class="pill" style="cursor:pointer;border:1px solid var(--or);background:#fdf6e3" onclick="pEditFiche()">Modifier ma fiche</button></div>':'')+pModifAttente('fiche')+'</div>'+
       '<div class="card"><h3>Identité &amp; coordonnées</h3><table><tbody>'+
-      [['Nom / société',prop.nom],['Responsable',prop.contact||'—'],['Téléphone',prop.tel||'—'],['E-mail',prop.email||'—'],['Adresse',prop.adresse||'—'],['Ville',prop.ville||'—'],['ICE',prop.ice||'—'],['Règlement',prop.paiement||'—']].map(x=>'<tr><th style="width:40%">'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>'+
+      [['Nom / société',prop.nom],['Responsable / contact',prop.contact||'—'],['Téléphone',prop.tel||'—'],['E-mail',prop.email||'—'],['Site web',prop.site||'—'],['Adresse',prop.adresse||'—'],['Ville',prop.ville||'—'],['ICE',prop.ice||'—'],['Règlement',prop.paiement||'—']].map(x=>'<tr><th style="width:40%">'+esc(x[0])+'</th><td>'+esc(x[1])+'</td></tr>').join('')+'</tbody></table></div>'+
       '<div class="card"><h3>Interlocuteurs</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Les personnes que DPM peut joindre pour vos biens (gardien, femme de ménage, comptable, associé…).</p>'+(inter.length?'<table><thead><tr><th>Nom et prénom</th><th>Fonction</th><th>Téléphone / WhatsApp</th><th>E-mail</th></tr></thead><tbody>'+inter.map(i=>'<tr><td><b>'+esc(i.nom||'')+'</b></td><td>'+esc(i.role||i.fonction||'')+'</td><td>'+esc(i.tel||'—')+'</td><td>'+esc(i.email||'—')+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">Aucun interlocuteur supplémentaire.</p>')+'</div>'+
       '<div class="card"><h3>Règlement</h3><table><tbody><tr><th style="width:40%">Mode de règlement</th><td>'+esc(prop.paiement||'—')+'</td></tr><tr><th>Coordonnées de règlement (reversements DPM)</th><td style="white-space:pre-wrap">'+esc(prop.reglement||prop.rib||'—')+'</td></tr></tbody></table></div>';
 
@@ -364,7 +408,8 @@ function renderProp(d,app){
   }
 
   app.innerHTML=head('',prop.nom||'Propriétaire')+'<div class="wrap"><h1>Espace propriétaire<span class="ro">lecture seule</span></h1>'+
-    '<div class="sub">'+esc(prop.nom||'')+'</div>'+tabsBar(onglets)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
+    '<div class="sub">'+esc(prop.nom||'')+'</div>'+tabsBar(onglets,cache)+body+'</div><div class="foot">DPM Conciergerie — Marrakech</div>';
+  if(TAB===6&&!cache[6])pMsgCharger();
 }
 
 function pStatsHTML(biens,sejours,demandes){
@@ -696,7 +741,7 @@ function demoEspace(role){
   try{
     const d=await rpc('espace_par_lien',{p_token:t});
     if(!d||d.error){erreur(d&&d.error?d.error:'Lien invalide.');return;}
-    DATA=d;render();
+    await pCpl(d);DATA=d;render();
   }catch(e){erreur('Impossible de charger l\'espace ('+e.message+').');}
 })();
 </script>
