@@ -128,7 +128,7 @@ function demoMenage(role){
   return {nom:chef?'Aperçu (chef d\'équipe)':'Aperçu',role:chef?'chef_service':'menage',today:iso(0),montant_menage:chef?null:150,chef:chef?null:'Khadija',
     equipe:chef?[{id:'f1',nom:'Fatima'},{id:'f2',nom:'Samira'}]:[],
     biens:[{id:'b1',nom:'Riad Jasmin — Ch.1',adresse:'Derb Sidi Bouloukat, Médina',lat:31.625,lng:-7.989},{id:'b2',nom:'Appartement Guéliz',adresse:'Rue de la Liberté, Guéliz'}],
-    sejours:[{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(-3),depart:iso(1),heure_checkout:'11:00',voyageur:'M. Dupont',responsable:chef?'Fatima':'Aperçu'},{bien_id:'b2',bien:'Appartement Guéliz',arrivee:iso(-1),depart:iso(2),heure_checkout:'10:00',voyageur:'Sophie L.',responsable:chef?'Samira':'Aperçu'}],
+    sejours:[{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(-3),depart:iso(1),heure_checkout:'11:00',voyageur:'M. Dupont',tel:'+33 6 12 34 56 78',whatsapp:'+33612345678',responsable:chef?'Fatima':'Aperçu'},{bien_id:'b2',bien:'Appartement Guéliz',arrivee:iso(-1),depart:iso(2),heure_checkout:'10:00',voyageur:'Sophie L.',whatsapp:'+33699887766',responsable:chef?'Samira':'Aperçu'},{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(1),depart:iso(5),heure_checkin:'15:00',voyageur:'Famille Bernard',whatsapp:'+212600112233',nb_personnes:3,responsable:chef?'Fatima':'Aperçu'}],
     taches:[{id:'t1',titre:'Ménage départ',type:'menage',bien:'Riad Jasmin — Ch.1',date:iso(1),heure:'11:30',statut:'a_faire',qui:chef?'Fatima':null,description:'Changement draps + serviettes'},{id:'t2',titre:'Préparation arrivée',type:'checkin',bien:'Appartement Guéliz',date:iso(2),heure:'13:00',statut:'a_faire',qui:chef?'Samira':null,description:''}],
     alertes:chef?[{bien:'Appartement Guéliz',jour:iso(-1),qui:'Samira',problemes:[{piece:'Salle de bain',note:'Robinet qui fuit'}]}]:[]};
 }
@@ -317,16 +317,26 @@ function render(D){
   h+='<h2>🧹 Ménages à venir</h2>';
   if(!aVenir.length){h+='<div class="card empty">Aucun ménage prévu dans les prochains jours.</div>';}
   else{
+    const wa=p=>{const d=String(p||'').replace(/[^0-9]/g,'');return d?'https://wa.me/'+d:'';};
+    const contactHtml=(x)=>{const num=x.whatsapp||x.tel;const w=wa(num);if(!num&&!x.email)return '';return (num?'<div class="pz"><div class="lbl">Contact</div><div class="val">'+esc(num)+'</div></div>':'')+(x.email?'<div class="pz"><div class="lbl">E-mail</div><div class="val">'+esc(x.email)+'</div></div>':'')+(w?'<a class="mbtn" style="background:#25D366;color:#fff" href="'+w+'" target="_blank" rel="noopener">💬 WhatsApp</a>':'');};
     h+=aVenir.map(s=>{
       const turnover=arrSet.has(s.bien_id+'|'+String(s.depart).slice(0,10));
       const hc=hhmm(s.heure_checkout);
+      const entrant=sj.filter(x=>x.bien_id===s.bien_id&&x.arrivee&&String(x.arrivee).slice(0,10)>=String(s.depart).slice(0,10)&&x!==s).sort((a,b)=>String(a.arrivee).localeCompare(String(b.arrivee)))[0];
+      const hi=entrant?hhmm(entrant.heure_checkin):'';
       return '<div class="sj"><div class="top"><div><div class="bien">'+esc(s.bien||'')+'</div>'
         +'<div class="dt">Départ (ménage) : '+dlabel(s.depart)+(hc?' · '+hc:'')+'</div></div></div>'
         +'<div class="row">'
         +'<div class="pz"><div class="lbl">Check-out</div><div class="val">'+(hc||'à confirmer')+'</div></div>'
         +(s.voyageur?'<div class="pz"><div class="lbl">Voyageur sortant</div><div class="val">'+esc(s.voyageur)+'</div></div>':'')
+        +contactHtml(s)
         +((D.role==='chef_service'&&s.responsable)?'<div class="pz"><div class="lbl">Responsable</div><div class="val">'+esc(s.responsable)+'</div></div>':'')
         +'</div>'
+        +(entrant?('<div class="row" style="margin-top:8px;border-top:1px dashed #e7e3d8;padding-top:8px">'
+            +'<div class="pz"><div class="lbl">🛬 Arrivée suivante</div><div class="val">'+dlabel(entrant.arrivee)+(hi?' · '+hi:' · heure à confirmer')+'</div></div>'
+            +(entrant.voyageur?'<div class="pz"><div class="lbl">Voyageur entrant</div><div class="val">'+esc(entrant.voyageur)+(entrant.nb_personnes?' ('+entrant.nb_personnes+' pers.)':'')+'</div></div>':'')
+            +contactHtml(entrant)
+          +'</div>'):'')
         +(turnover?'<div class="badge">⚡ Arrivée le jour même — ménage à faire entre les deux</div>':'<div class="badge ok">Pas d\'arrivée le jour même</div>')
         +'</div>';
     }).join('');
