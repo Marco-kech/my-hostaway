@@ -4232,11 +4232,20 @@ async function calRelireBeds24(bienId,du,finExcl){
   }catch(e){ return {ok:false,error:String(e&&e.message||e)}; } }
 async function calBloquerPlage(bienId,du,au,motif){
   if(au<du){ const t=du; du=au; au=t; }
-  const finISO=calPlus1(au); const nom=esc(refName('bien',bienId)||'');
+  let finISO=calPlus1(au); const nom=esc(refName('bien',bienId)||'');
   calBarre('<span class="spin"></span> Blocage en cours : '+nom+', du '+calFr(du)+' au '+calFr(au)+'…');
   const {data:rs}=await sb.from('reservation').select('arrivee,depart,canal').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',finISO).gt('depart',du);
   const deja=(rs||[]).map(r=>esc(String(r.canal||'réservation'))+' du '+calFr(r.arrivee)+' au '+calFr(r.depart)).join(' ; ');
-  const {error}=await sb.from('blocage').insert({tenant_id:state.tenant.id,bien_id:bienId,debut:du,fin:finISO,motif:(motif||'').trim()||'Blocage manuel'});
+  /* La base refuse deux blocages qui se chevauchent (contrainte blocage_no_overlap, constatée le 25 déc. 2026 : une période
+     contenant un jour déjà bloqué était refusée en bloc). On fusionne donc : les blocages déjà posés qui touchent la période
+     sont remplacés par un seul blocage couvrant le tout. En cas d'échec, les anciens sont remis. */
+  const {data:vieux}=await sb.from('blocage').select('id,tenant_id,bien_id,debut,fin,motif').eq('bien_id',bienId).lte('debut',finISO).gte('fin',du);
+  let d0=du,f0=finISO; (vieux||[]).forEach(x=>{ if(x.debut<d0)d0=x.debut; if(x.fin>f0)f0=x.fin; });
+  const motifF=(motif||'').trim()||((vieux||[]).map(x=>x.motif).find(m=>m&&m!=='Blocage manuel'))||'Blocage manuel';
+  if(vieux&&vieux.length){ const del=await sb.from('blocage').delete().in('id',vieux.map(x=>x.id)); if(del.error){ state.calSel=null; state.calMsg={coul:'rouge',html:'❌ Blocage NON enregistré : '+esc(del.error.message)}; return calRerender(); } }
+  let {error}=await sb.from('blocage').insert({tenant_id:state.tenant.id,bien_id:bienId,debut:d0,fin:f0,motif:motifF});
+  if(error&&vieux&&vieux.length){ await sb.from('blocage').insert(vieux.map(x=>({tenant_id:x.tenant_id,bien_id:x.bien_id,debut:x.debut,fin:x.fin,motif:x.motif}))); }
+  if(!error){ du=d0; finISO=f0; au=(()=>{const z=new Date(f0+'T12:00:00Z'); z.setUTCDate(z.getUTCDate()-1); return z.toISOString().slice(0,10);})(); }
   state.calSel=null; state.calBien=bienId;
   if(error){ state.calMsg={coul:'rouge',html:'❌ Blocage NON enregistré : '+esc(error.message)}; return calRerender(); }
   const r=await syncDispoBeds24(bienId,du,finISO); const v=r.ok?await calRelireBeds24(bienId,du,finISO):null;
@@ -5448,7 +5457,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-25-17h';
+const DPM_BUILD='2026-12-25-17h20';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
