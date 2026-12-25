@@ -4208,33 +4208,95 @@ async function syncDispoBeds24(bienId,minD,maxD){
     return {ok:true,fermes,ouverts};
   }catch(e){ return {ok:false,error:String(e&&e.message||e)}; }
 }
+
+/* ===== Blocage de dates, commun aux vues Mensuel et Annuel (25 déc. 2026) =====
+   Deux clics : premier jour, puis dernier jour. Le bien choisi reste sélectionné (state.calBien).
+   Chaque blocage / déblocage est envoyé à Beds24 (donc Airbnb, Booking, VRBO) puis RELU dans Beds24 :
+   le bandeau dit ce que Beds24 affiche réellement, pas seulement « envoyé ». */
+function calRerender(){ return (state.calVue==='annuel'?renderCalAnnuel:renderCalendar)(); }
+function calFr(iso){ return iso?iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4):''; }
+function calPlus1(iso){ const d=new Date(iso+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+1); return d.toISOString().slice(0,10); }
+function calBienOptions(sel){ return '<option value="">— choisir un bien —</option>'+((state.opts&&state.opts.bien)||[]).map(b=>'<option value="'+b.id+'"'+(b.id===sel?' selected':'')+'>'+esc(b.nom)+'</option>').join(''); }
+function calBarre(html,coul){ const z=document.getElementById('calBlocForm'); if(!z) return; const c=coul==='rouge'?['#fdecea','#c0392b']:coul==='vert'?['#e8f5ee','#1e8449']:['#fff8e1','#C9A227'];
+  z.innerHTML=html?'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:'+c[0]+';border:2px solid '+c[1]+';border-radius:10px;padding:10px 12px;margin:0 14px 10px;font-size:13px">'+html+'</div>':''; }
+function calBarreMsg(){ if(state.calMsg){ const m=state.calMsg; state.calMsg=null; calBarre('<span style="flex:1">'+m.html+'</span><button class="btn o sm" onclick="calBarre(\'\')">Fermer</button>',m.coul); } }
+function calAnnulerSel(){ state.calSel=null; calBarre(''); document.querySelectorAll('[data-j]').forEach(e=>e.style.outline=''); }
+/* Relit Beds24 sur la plage et dit combien de nuits y sont réellement fermées / ouvertes. */
+async function calRelireBeds24(bienId,du,finExcl){
+  try{ const {data:b}=await sb.from('bien').select('parametres').eq('id',bienId).single(); const roomId=b&&b.parametres&&b.parametres.beds24_room_id; if(!roomId) return {ok:false,error:'bien non relié à Beds24'};
+    const fin=new Date(finExcl+'T12:00:00Z'); fin.setUTCDate(fin.getUTCDate()-1); const au=fin.toISOString().slice(0,10);
+    const r=await channelBridge('getCalRaw',{roomId:String(roomId),startDate:du,endDate:au}); if(!r||!r.ok) return {ok:false,error:(r&&(r.error||r.message))||'Beds24 n\'a pas répondu'};
+    const cal=(((r.data||{}).data||[])[0]||{}).calendar||[]; let fermes=0,ouverts=0;
+    cal.forEach(x=>{ let d=new Date(x.from+'T12:00:00Z'); const e=new Date(x.to+'T12:00:00Z'); while(d<=e){ const k=d.toISOString().slice(0,10); if(k>=du&&k<=au){ if(Number(x.numAvail)>0)ouverts++; else fermes++; } d.setUTCDate(d.getUTCDate()+1); } });
+    return {ok:true,fermes,ouverts};
+  }catch(e){ return {ok:false,error:String(e&&e.message||e)}; } }
+async function calBloquerPlage(bienId,du,au,motif){
+  if(au<du){ const t=du; du=au; au=t; }
+  const finISO=calPlus1(au); const nom=esc(refName('bien',bienId)||'');
+  calBarre('<span class="spin"></span> Blocage en cours : '+nom+', du '+calFr(du)+' au '+calFr(au)+'…');
+  const {data:rs}=await sb.from('reservation').select('arrivee,depart,canal').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',finISO).gt('depart',du);
+  const deja=(rs||[]).map(r=>esc(String(r.canal||'réservation'))+' du '+calFr(r.arrivee)+' au '+calFr(r.depart)).join(' ; ');
+  const {error}=await sb.from('blocage').insert({tenant_id:state.tenant.id,bien_id:bienId,debut:du,fin:finISO,motif:(motif||'').trim()||'Blocage manuel'});
+  state.calSel=null; state.calBien=bienId;
+  if(error){ state.calMsg={coul:'rouge',html:'❌ Blocage NON enregistré : '+esc(error.message)}; return calRerender(); }
+  const r=await syncDispoBeds24(bienId,du,finISO); const v=r.ok?await calRelireBeds24(bienId,du,finISO):null;
+  const okB=r.ok&&v&&v.ok&&v.ouverts===0;
+  state.calMsg={coul:okB?'vert':'rouge',html:(okB?'✅ ':'⚠️ ')+'<b>'+nom+'</b> bloqué du '+calFr(du)+' au '+calFr(au)+' dans My Hostaway et sur le site. '
+    +(okB?'Beds24 relu : '+v.fermes+' nuit(s) fermée(s) — Beds24 les ferme sur Airbnb, Booking et VRBO.':'Beds24 NON à jour : '+esc(!r.ok?r.error:(v&&!v.ok?v.error:(v.ouverts+' nuit(s) encore ouverte(s)'))))
+    +(deja?' Réservation déjà prise et conservée : '+deja+'.':'')};
+  return calRerender();
+}
+function calDemanderDeblocage(id){
+  sb.from('blocage').select('id,bien_id,debut,fin,motif').eq('id',id).maybeSingle().then(({data:b})=>{ if(!b){ calBarre('Blocage introuvable.','rouge'); return; }
+    const fin=new Date(b.fin+'T12:00:00Z'); fin.setUTCDate(fin.getUTCDate()-1);
+    calBarre('<span style="flex:1">🔓 Débloquer <b>'+esc(refName('bien',b.bien_id)||'')+'</b> du '+calFr(b.debut)+' au '+calFr(fin.toISOString().slice(0,10))+(b.motif&&b.motif!=='Blocage manuel'?' ('+esc(b.motif)+')':'')+' ?</span><button class="btn g sm" onclick="calDebloquer(\''+b.id+'\')">🔓 Oui, débloquer</button><button class="btn o sm" onclick="calBarre(\'\')">Annuler</button>'); });
+}
+async function calDebloquer(id){
+  const {data:b}=await sb.from('blocage').select('bien_id,debut,fin').eq('id',id).maybeSingle(); if(!b){ calBarre('Blocage introuvable.','rouge'); return; }
+  calBarre('<span class="spin"></span> Déblocage en cours…');
+  const {error}=await sb.from('blocage').delete().eq('id',id);
+  if(error){ state.calMsg={coul:'rouge',html:'❌ Déblocage NON fait : '+esc(error.message)}; return calRerender(); }
+  const r=await syncDispoBeds24(b.bien_id,b.debut,b.fin); const v=r.ok?await calRelireBeds24(b.bien_id,b.debut,b.fin):null;
+  const fin=new Date(b.fin+'T12:00:00Z'); fin.setUTCDate(fin.getUTCDate()-1);
+  state.calMsg={coul:r.ok&&v&&v.ok?'vert':'rouge',html:(r.ok&&v&&v.ok?'✅ ':'⚠️ ')+'<b>'+esc(refName('bien',b.bien_id)||'')+'</b> débloqué du '+calFr(b.debut)+' au '+calFr(fin.toISOString().slice(0,10))+'. '
+    +(r.ok&&v&&v.ok?'Beds24 relu : '+v.ouverts+' nuit(s) rouverte(s)'+(v.fermes?', '+v.fermes+' restée(s) fermée(s) (réservation ou autre blocage)':'')+'.':'Beds24 NON à jour : '+esc(!r.ok?r.error:v.error))};
+  return calRerender();
+}
+/* Clic sur un jour : 1er clic = début, 2e clic = fin (le même jour = un seul jour). */
+function calClicJour(iso,el){
+  const sel=document.getElementById('calBienSel'); const bienId=(sel&&sel.value)||state.calBien||'';
+  if(!bienId){ calBarre('<span style="flex:1">👉 Choisissez d\'abord le bien à bloquer :</span><select id="calBienSel2" style="max-width:320px">'+calBienOptions('')+'</select>','rouge');
+    const s2=document.getElementById('calBienSel2'); s2.onchange=()=>{ state.calBien=s2.value; state.calSel={debut:iso}; calRerender(); }; return; }
+  state.calBien=bienId;
+  if(state.calSel&&state.calSel.debut){ const du=state.calSel.debut; const motif=(document.getElementById('calMotif')||{}).value||''; return calBloquerPlage(bienId,du,iso,motif); }
+  state.calSel={debut:iso}; calBarreSel(); if(el) el.style.outline='3px solid #C9A227';
+}
+function calBarreSel(){ if(!state.calSel||!state.calSel.debut||!state.calBien) return; const iso=state.calSel.debut;
+  calBarre('<span>🔒 <b>'+esc(refName('bien',state.calBien)||'')+'</b> — début le <b>'+calFr(iso)+'</b>. <b>Cliquez maintenant le dernier jour à bloquer.</b></span>'
+    +'<input id="calMotif" placeholder="Motif (travaux, propriétaire…)" style="flex:1;min-width:160px">'
+    +'<button class="btn o sm" onclick="calBloquerPlage(state.calBien,state.calSel.debut,state.calSel.debut,(document.getElementById(\'calMotif\')||{}).value||\'\')">Ce jour seulement</button>'
+    +'<button class="btn o sm" onclick="calAnnulerSel()">Annuler</button>'); }
+
 /* Bloquer une période (travaux, séjour du propriétaire…) : enregistre le blocage puis ferme les dates sur Beds24 et les plateformes. */
 function calBloquerPeriode(){
-  const sel=document.getElementById('calBienSel'); const bienId=sel&&sel.value;
-  if(!bienId){ toast("Sélectionnez d'abord un bien dans le filtre du calendrier"); return; }
   const z=document.getElementById('calBlocForm'); if(!z) return;
-  if(z.innerHTML){ z.innerHTML=''; return; }
-  const auj=new Date().toISOString().slice(0,10);
-  z.innerHTML='<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;background:#fcfbf7;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 14px 10px">'
-    +'<div><label style="font-size:11px;display:block">Bien</label><b>'+esc(refName('bien',bienId)||'')+'</b></div>'
-    +'<div><label style="font-size:11px;display:block">Du (première nuit bloquée)</label><input type="date" id="cbDu" value="'+auj+'"></div>'
-    +'<div><label style="font-size:11px;display:block">Au (dernière nuit bloquée, incluse)</label><input type="date" id="cbAu" value="'+auj+'"></div>'
+  if(document.getElementById('cbDu')){ calBarre(''); return; }
+  const sel=document.getElementById('calBienSel'); const bienId=(sel&&sel.value)||state.calBien||'';
+  const auj=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');})();
+  const du0=(state.calSel&&state.calSel.debut)||auj;
+  calBarre('<div><label style="font-size:11px;display:block">Bien</label><select id="cbBien" style="max-width:260px">'+calBienOptions(bienId)+'</select></div>'
+    +'<div><label style="font-size:11px;display:block">Du (première nuit bloquée)</label><input type="date" id="cbDu" value="'+du0+'"></div>'
+    +'<div><label style="font-size:11px;display:block">Au (dernière nuit bloquée, incluse)</label><input type="date" id="cbAu" value="'+du0+'"></div>'
     +'<div style="flex:1;min-width:160px"><label style="font-size:11px;display:block">Motif</label><input id="cbMotif" placeholder="Travaux, séjour propriétaire…" style="width:100%"></div>'
-    +'<button class="btn g sm" id="cbOk">🔒 Bloquer ces dates</button><button class="btn o sm" onclick="document.getElementById(\'calBlocForm\').innerHTML=\'\'">Annuler</button></div>';
-  document.getElementById('cbOk').onclick=async()=>{
-    const du=document.getElementById('cbDu').value, au=document.getElementById('cbAu').value, motif=(document.getElementById('cbMotif').value||'').trim()||'Blocage manuel';
-    const _msg=t=>{ let m=document.getElementById('cbMsg'); if(!m){ m=document.createElement('div'); m.id='cbMsg'; m.style.cssText='margin:0 14px 10px;padding:8px 12px;border-radius:8px;background:#fdecea;border:1px solid #c0392b;color:#8a2a1e;font-size:13px;font-weight:600'; z.appendChild(m);} m.textContent=t; };
-    if(!du||!au||au<du){ _msg('Dates invalides : la date de fin doit être égale ou postérieure à la date de début.'); return; }
-    const fin=new Date(au+'T12:00:00Z'); fin.setUTCDate(fin.getUTCDate()+1); const finISO=fin.toISOString().slice(0,10);
-    const {data:rs}=await sb.from('reservation').select('arrivee,depart,canal').eq('bien_id',bienId).not('statut','in','(annulee,no_show)').lt('arrivee',finISO).gt('depart',du);
-    const _deja=(rs||[]).map(r=>String(r.canal||'réservation')+' du '+r.arrivee+' au '+r.depart).join(' ; ');
-    const btn=document.getElementById('cbOk'); btn.disabled=true; btn.textContent='…';
-    const {error}=await sb.from('blocage').insert({tenant_id:state.tenant.id,bien_id:bienId,debut:du,fin:finISO,motif});
-    if(error){ _msg('Blocage non enregistré : '+error.message); btn.disabled=false; btn.textContent='🔒 Bloquer ces dates'; return; }
-    const r=await syncDispoBeds24(bienId,du,finISO);
-    toast((r.ok?'🔒 Dates bloquées, y compris sur Beds24 et les plateformes':'🔒 Bloqué dans My Hostaway — Beds24 non mis à jour : '+r.error)+(_deja?' — réservation déjà prise et conservée : '+_deja:''));
-    state.calBien=bienId; calMonth=new Date(Number(du.slice(0,4)),Number(du.slice(5,7))-1,1);
-    renderCalendar();
+    +'<button class="btn g sm" id="cbOk">🔒 Bloquer ces dates</button><button class="btn o sm" onclick="calAnnulerSel()">Annuler</button><div id="cbMsg" style="flex-basis:100%;color:#8a2a1e;font-weight:600"></div>');
+  document.getElementById('cbDu').onchange=e=>{ const au=document.getElementById('cbAu'); if(au.value<e.target.value) au.value=e.target.value; };
+  document.getElementById('cbOk').onclick=()=>{
+    const bid=document.getElementById('cbBien').value, du=document.getElementById('cbDu').value, au=document.getElementById('cbAu').value, motif=document.getElementById('cbMotif').value||'';
+    const m=document.getElementById('cbMsg');
+    if(!bid){ m.textContent='Choisissez le bien à bloquer.'; return; }
+    if(!du||!au||au<du){ m.textContent='Dates invalides : la date de fin doit être égale ou postérieure à la date de début.'; return; }
+    if(state.calVue!=='annuel') calMonth=new Date(Number(du.slice(0,4)),Number(du.slice(5,7))-1,1); else calYear=Number(du.slice(0,4));
+    calBloquerPlage(bid,du,au,motif);
   };
 }
 /* Synchro dispo Beds24 pour une réservation directe : recalcule l'occupation réelle (toutes résas actives)
@@ -5384,7 +5446,18 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 
 /* ---------- CALENDAR (mensuel) ---------- */
 let calMonth=new Date();calMonth.setDate(1);
+/* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
+   (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
+const DPM_BUILD='2026-12-25-17h';
+async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
+  if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
+    d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
+    d.innerHTML='Une nouvelle version de My Hostaway est disponible. <button style="margin-left:8px;padding:4px 10px;border-radius:6px;border:0;background:#14352A;color:#fff;cursor:pointer;font-weight:700">Recharger maintenant</button>';
+    d.querySelector('button').onclick=()=>{ location.replace(location.pathname+'?v='+encodeURIComponent(m[1])); }; document.body.appendChild(d); } }catch(e){} }
+setTimeout(dpmVerifVersion,60000); setInterval(dpmVerifVersion,300000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) dpmVerifVersion(); });
 async function renderCalendar(){
+  state.calVue='mensuel';
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
   await loadOpts("bien");
   const y=calMonth.getFullYear(),mo=calMonth.getMonth();
@@ -5420,7 +5493,8 @@ async function renderCalendar(){
     const bl=(blos||[]).filter(b=>iso>=b.debut&&iso<b.fin);
     const blHtml=bl.map(b=>`<div class="ev b" data-unblock="${b.id}" style="cursor:pointer;font-weight:700" title="Bloqué du ${esc(b.debut)} au ${esc(b.fin)} (fin exclue)${b.motif?' — '+esc(b.motif):''}. Cliquer pour débloquer toute la période.">🔒 Bloqué${calBien?'':' · '+esc(refName("bien",b.bien_id)||'')}${b.motif&&b.motif!=='Blocage manuel'?' — '+esc(b.motif):''}</div>`).join("");
     const hasResa=(resa||[]).some(r=>iso>=r.arrivee&&iso<r.depart);
-    const freeClick=(!hasResa&&bl.length===0)?` data-block="${iso}" style="cursor:pointer" title="Cliquer pour bloquer cette date"`:'';
+    const _selD=(state.calSel&&state.calSel.debut===iso)?'outline:3px solid #C9A227;':'';
+    const freeClick=(!hasResa&&bl.length===0)?` data-block="${iso}" data-j="${iso}" style="cursor:pointer;${_selD}" title="Cliquer pour commencer ou terminer un blocage"`:'';
     const _fond=bl.length?' style="background:repeating-linear-gradient(135deg,#fdecea,#fdecea 8px,#f8d3cf 8px,#f8d3cf 16px);border-color:#c0392b"':'';
     cells+=`<div class="d"${freeClick||_fond}><div class="n">${d}</div>${evs}${blHtml}</div>`;
   }
@@ -5428,7 +5502,7 @@ async function renderCalendar(){
   const label=calMonth.toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
   $("#content").innerHTML=`<div class="panel"><div class="phead">
       <button class="btn o sm" id="calPrev">‹</button><h3 style="text-transform:capitalize">${label}</h3>
-      <button class="btn o sm" id="calNext">›</button><span class="sp"></span><button class="btn o sm" onclick="listesDisponibles()">🔎 Listes disponibles</button>${bienSel}<button class="btn o sm" style="margin-left:8px" onclick="calBloquerPeriode()" title="Bloquer plusieurs jours d'un coup (travaux, séjour du propriétaire…) : ferme aussi les dates sur Airbnb, Booking et VRBO">🔒 Bloquer une période</button><span class="muted" style="margin-left:8px">ou cliquez une date libre pour bloquer un jour</span>
+      <button class="btn o sm" id="calNext">›</button><span class="sp"></span><button class="btn o sm" onclick="listesDisponibles()">🔎 Listes disponibles</button>${bienSel}<button class="btn o sm" style="margin-left:8px" onclick="calBloquerPeriode()" title="Bloquer plusieurs jours d'un coup (travaux, séjour du propriétaire…) : ferme aussi les dates sur Airbnb, Booking et VRBO">🔒 Bloquer une période</button><span class="muted" style="margin-left:8px">ou cliquez le premier jour puis le dernier jour à bloquer</span>
     <span class="sp"></span><div style="display:flex;gap:6px;align-items:center;font-size:11px">
       <label><input type="checkbox" id="calShowPrix" ${state.calShowPrix?'checked':''}>Prix</label>
       <label><input type="checkbox" id="calShowNotes" ${state.calShowNotes?'checked':''}>Notes</label>
@@ -5439,26 +5513,10 @@ async function renderCalendar(){
   const cpx=document.getElementById('calShowPrix');if(cpx)cpx.onchange=()=>{state.calShowPrix=cpx.checked;renderCalendar();};
   const cnt=document.getElementById('calShowNotes');if(cnt)cnt.onchange=()=>{state.calShowNotes=cnt.checked;renderCalendar();};
   $("#calNext").onclick=()=>{calMonth.setMonth(calMonth.getMonth()+1);renderCalendar();};
-  /* Bloquer une date libre */
-  document.querySelectorAll("[data-block]").forEach(el=>el.onclick=async()=>{
-    const iso=el.dataset.block;
-    const bienId=document.getElementById("calBienSel")?.value;
-    if(!bienId){toast("Sélectionnez d'abord un bien dans le filtre");return;}
-    const fin=new Date(iso);fin.setDate(fin.getDate()+1);
-    const{error}=await sb.from("blocage").insert({tenant_id:state.tenant.id,bien_id:bienId,debut:iso,fin:fin.toISOString().slice(0,10),motif:'Blocage manuel'});
-    if(error){toast("Erreur: "+error.message);return;}
-    const _r=await syncDispoBeds24(bienId,iso,fin.toISOString().slice(0,10));
-    toast(_r.ok?"🔒 Date bloquée, y compris sur Beds24 et les plateformes":"🔒 Bloquée dans My Hostaway — Beds24 non mis à jour : "+_r.error);renderCalendar();
-  });
-  /* Débloquer */
-  document.querySelectorAll("[data-unblock]").forEach(el=>el.onclick=async(e)=>{
-    e.stopPropagation();
-    const{data:_bl}=await sb.from("blocage").select("bien_id,debut,fin").eq("id",el.dataset.unblock).maybeSingle();
-    const{error}=await sb.from("blocage").delete().eq("id",el.dataset.unblock);
-    if(error){toast("Erreur: "+error.message);return;}
-    const _r=_bl?await syncDispoBeds24(_bl.bien_id,_bl.debut,_bl.fin):{ok:false,error:'blocage introuvable'};
-    toast(_r.ok?"🔓 Dates débloquées, y compris sur Beds24 et les plateformes":"🔓 Débloqué dans My Hostaway — Beds24 non mis à jour : "+_r.error);renderCalendar();
-  });
+  /* Bloquer : 1er clic = début, 2e clic = fin. Débloquer : clic sur le cadenas, avec confirmation. */
+  document.querySelectorAll("[data-block]").forEach(el=>el.onclick=()=>calClicJour(el.dataset.block,el));
+  document.querySelectorAll("[data-unblock]").forEach(el=>el.onclick=(e)=>{e.stopPropagation();calDemanderDeblocage(el.dataset.unblock);});
+  if(state.calMsg) calBarreMsg(); else calBarreSel();
 }
 
 /* ---------- CALENDAR (multiple : biens x jours) ---------- */
@@ -5629,25 +5687,49 @@ async function renderCalMultiple(){
 /* ---------- CALENDAR (annuel) ---------- */
 let calYear=new Date().getFullYear();
 async function renderCalAnnuel(){
+  state.calVue='annuel';
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
+  await loadOpts("bien");
+  const calBien=state.calBien||'';
   const sISO=calYear+"-01-01",eISO=calYear+"-12-31";
-  const {data:resa}=await sb.from("reservation").select("arrivee,depart,statut").neq("statut","annulee").lte("arrivee",eISO).gte("depart",sISO);
-  const booked=new Set();const pending=new Set();
-  (resa||[]).forEach(r=>{const isConf=r.statut==='confirmee'||r.statut==='terminee';let d=new Date(r.arrivee);const end=new Date(r.depart);while(d<end){if(d.getFullYear()===calYear){const iso=d.toISOString().slice(0,10);if(isConf)booked.add(iso);else pending.add(iso);}d=new Date(d.getTime()+864e5);}});
+  let qr=sb.from("reservation").select("bien_id,arrivee,depart,statut,canal").neq("statut","annulee").lte("arrivee",eISO).gte("depart",sISO);
+  let qb=sb.from("blocage").select("id,bien_id,debut,fin,motif").lte("debut",eISO).gte("fin",sISO);
+  if(calBien){ qr=qr.eq("bien_id",calBien); qb=qb.eq("bien_id",calBien); }
+  const [{data:resa},{data:blos}]=await Promise.all([qr,qb]);
+  const booked={},pending={},bloq={};
+  const jours=(de,a,f)=>{ let d=new Date(de+'T12:00:00Z'); const e=new Date(a+'T12:00:00Z'); while(d<e){ f(d.toISOString().slice(0,10)); d.setUTCDate(d.getUTCDate()+1); } };
+  (resa||[]).forEach(r=>{ const isConf=r.statut==='confirmee'||r.statut==='terminee'; jours(r.arrivee,r.depart,k=>{ (isConf?booked:pending)[k]=String(r.canal||''); }); });
+  (blos||[]).forEach(x=>jours(x.debut,x.fin,k=>{ bloq[k]=x; }));
+  const p2=n=>String(n).padStart(2,'0');
   const moNames=["janv.","févr.","mars","avril","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
   let months="";
   for(let mo=0;mo<12;mo++){
     const first=new Date(calYear,mo,1);const days=new Date(calYear,mo+1,0).getDate();const fdow=(first.getDay()+6)%7;
     let cells="";for(let i=0;i<fdow;i++)cells+=`<span></span>`;
-    for(let d=1;d<=days;d++){const iso=new Date(calYear,mo,d).toISOString().slice(0,10);cells+=`<span class="${booked.has(iso)?'bk':pending.has(iso)?'bky':''}">${d}</span>`;}
+    for(let d=1;d<=days;d++){ const iso=calYear+'-'+p2(mo+1)+'-'+p2(d);
+      const selD=(state.calSel&&state.calSel.debut===iso)?'outline:3px solid #C9A227;':'';
+      if(bloq[iso]) cells+=`<span data-unblock="${bloq[iso].id}" title="Bloqué${bloq[iso].motif&&bloq[iso].motif!=='Blocage manuel'?' — '+esc(bloq[iso].motif):''}${calBien?'':' · '+esc(refName('bien',bloq[iso].bien_id)||'')}. Cliquer pour débloquer." style="background:#c0392b;color:#fff;font-weight:700;cursor:pointer">${d}</span>`;
+      else if(booked[iso]!==undefined) cells+=`<span class="bk" title="Réservé (${esc(booked[iso])})">${d}</span>`;
+      else if(pending[iso]!==undefined) cells+=`<span title="Demande en attente" style="background:#f1c40f;color:#14352A;font-weight:700">${d}</span>`;
+      else cells+=`<span data-block="${iso}" data-j="${iso}" title="Cliquer pour commencer ou terminer un blocage" style="cursor:pointer;${selD}">${d}</span>`;
+    }
     months+=`<div class="mo"><h4>${moNames[mo]}</h4><div class="mini">${cells}</div></div>`;
   }
-  $("#content").innerHTML=`<div class="panel"><div class="phead">
+  const leg=(c,t,tx)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:11.5px"><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${c}"></span>${t}</span>`;
+  $("#content").innerHTML=`<div class="panel"><div class="phead" style="flex-wrap:wrap;gap:6px">
     <button class="btn o sm" id="ayPrev">‹</button><h3>${calYear}</h3><button class="btn o sm" id="ayNext">›</button>
-    <span class="sp"></span><span class="muted">Jours réservés (tous biens)</span></div>
+    <select id="calBienSel" style="max-width:300px;margin-left:8px"><option value="">Tous les biens</option>${(state.opts.bien||[]).map(b=>`<option value="${b.id}"${b.id===calBien?' selected':''}>${esc(b.nom)}</option>`).join("")}</select>
+    <button class="btn o sm" onclick="calBloquerPeriode()">🔒 Bloquer une période</button>
+    <span class="muted">ou cliquez le premier jour puis le dernier jour à bloquer</span>
+    <span class="sp"></span><span>${leg('var(--brand)','Réservé')}${leg('#f1c40f','Demande')}${leg('#c0392b','Bloqué')}</span></div>
+    <div id="calBlocForm"></div>
     <div style="padding:14px"><div class="calm">${months}</div></div></div>`;
   $("#ayPrev").onclick=()=>{calYear--;renderCalAnnuel();};
   $("#ayNext").onclick=()=>{calYear++;renderCalAnnuel();};
+  {const _cs=document.getElementById('calBienSel'); _cs.onchange=()=>{state.calBien=_cs.value;renderCalAnnuel();};}
+  document.querySelectorAll("[data-block]").forEach(el=>el.onclick=()=>calClicJour(el.dataset.block,el));
+  document.querySelectorAll("[data-unblock]").forEach(el=>el.onclick=()=>calDemanderDeblocage(el.dataset.unblock));
+  if(state.calMsg) calBarreMsg(); else calBarreSel();
 }
 
 /* ---------- FINANCES ---------- */
