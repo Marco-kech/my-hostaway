@@ -7525,7 +7525,7 @@ async function renderTarifDyn(){
     try{
       const biensData=biens.map(b=>{
         const p=b.parametres||{};
-        return {id:b.id,nom:b.nom,ville:p.ville||'Marrakech',secteur:(p.ville||b.ville||'marrakech-gueliz').toLowerCase(),lat:p.latitude||31.6302,lng:p.longitude||-8.0062,
+        return {id:b.id,nom:b.nom,ville:p.ville||'Marrakech',secteur:(p.ville||b.ville||'marrakech-gueliz').toLowerCase(),lat:(b.latitude!=null?b.latitude:(p.latitude||31.6302)),lng:(b.longitude!=null?b.longitude:(p.longitude||-8.0062)),
           nb_chambres:b.nb_chambres||null,capacite:b.capacite||null,type:b.type||null};
       });
       const res=await fetch(SUPABASE_URL+"/functions/v1/market-scan",{
