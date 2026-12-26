@@ -1205,13 +1205,12 @@ const MODULES = {
       ["condition_sup","Condition supplémentaire",{opts:["","paiement_complet","non_paye","sejour_min_3","sejour_min_7","canal_direct","canal_airbnb"]}],
       ["menage_id","Femme de ménage",{ref:"intervenant",filter:{type:["menage","chef_service"]}}],["intervenant_id","Intervenant (travaux / extérieur)",{ref:"intervenant",filter:{type:["chauffeur","petit_dejeuner","maintenance","accueil","autre"]}}],["superviseur_id","Superviseur",{ref:"intervenant"}],
       ["cout","Coût",{type:"number"}],["description","Description",{long:1}],
-      ["__smsg","Message à l'intervenant (optionnel — envoyé quand la tâche se déclenche)",{section:1}],
+      ["__smsg","Message aux intervenants travaux (optionnel — envoyé quand la tâche se déclenche)",{section:1}],
       ["message_texte","Message (balises {bien}, {code_porte}, {heure_depart}, {wifi}… remplies depuis la fiche bien)",{long:1}],
-      ["message_destinataire","Envoyer à",{opts:[["","— personne —"],["menage","Femme de ménage"],["intervenant","Intervenant travaux"],["superviseur","Superviseur"],["tous","Tous les affectés"]],def:""}],
+      ["message_destinataire","Envoyer à",{opts:[["","— personne —"],["intervenant","Intervenant travaux"],["superviseur","Superviseur"]],def:""}],
       ["message_canal","Canal du message",{multi:1,opts:["whatsapp","app","email"]}],
-      ["__rel","Rappels (relances) & destinataires",{section:1}],
+      ["__rel","Rappels à la femme de ménage & à la chef — envoyés en WhatsApp et affichés dans leur appli",{section:1}],
       ["inclure_chef","Prévenir aussi la chef d'équipe",{opts:["true","false"],def:"true"}],
-      ["rappel_canal","Canaux des rappels",{multi:1,opts:["whatsapp","app"]}],
       ["r_j3","Rappel 3 jours avant",{opts:["false","true"],def:"false"}],["r_j3_msg","Message — 3 jours avant",{long:1}],
       ["r_veille","Rappel la veille",{opts:["false","true"],def:"false"}],["r_veille_msg","Message — la veille",{long:1}],
       ["r_matin","Rappel le matin même",{opts:["false","true"],def:"false"}],["r_matin_heure","Heure du rappel du matin",{type:"time"}],["r_matin_msg","Message — le matin",{long:1}],
@@ -12059,8 +12058,8 @@ async function envoyerNotifsTachesAuto(tasks, rules){
   const byRule={}; (rules||[]).forEach(r=>byRule[r.id]=r);
   const want=(dest,role)=>dest==='tous'||dest==='les_deux'||dest===role;
   const ids=new Set();
+  // NB : la femme de ménage et la chef ne sont jamais notifiées ici — elles passent par les Rappels (WhatsApp + miroir appli), pour éviter tout doublon.
   (tasks||[]).forEach(t=>{ const r=byRule[t.tache_auto_id]; if(!r||!r.message_texte||!r.message_destinataire||!(r.message_canal||[]).includes('whatsapp'))return;
-    if(want(r.message_destinataire,'menage')&&t.menage_id)ids.add(t.menage_id);
     if(want(r.message_destinataire,'intervenant')&&t.intervenant_id)ids.add(t.intervenant_id);
     if(want(r.message_destinataire,'superviseur')&&t.superviseur_id)ids.add(t.superviseur_id);
   });
@@ -12073,7 +12072,6 @@ async function envoyerNotifsTachesAuto(tasks, rules){
   for(const t of (tasks||[])){
     const r=byRule[t.tache_auto_id]; if(!r||!r.message_texte||!r.message_destinataire||!(r.message_canal||[]).includes('whatsapp'))continue;
     const targets=[];
-    if(want(r.message_destinataire,'menage')&&t.menage_id)targets.push(t.menage_id);
     if(want(r.message_destinataire,'intervenant')&&t.intervenant_id)targets.push(t.intervenant_id);
     if(want(r.message_destinataire,'superviseur')&&t.superviseur_id)targets.push(t.superviseur_id);
     for(const pid of targets){
