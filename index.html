@@ -1061,7 +1061,7 @@ const MODULES = {
       const ph=voy.tel?`<br><span class="muted" style="font-size:11px">📱 ${esc(voy.tel)}</span>`:'';
       return`<a href="#" onclick="event.preventDefault();event.stopPropagation();ficheVoyageur('${v}')" style="color:var(--dpm-vert);font-weight:600;text-decoration:none" title="Voir la fiche voyageur">${nm}</a>${em}${ph}`;}],
       ["arrivee","Séjour",(v,r)=>{ const d=r&&r.depart; const n=(v&&d)?Math.max(1,Math.round((new Date(d+'T12:00:00Z')-new Date(v+'T12:00:00Z'))/86400000)):0; return '<span style="white-space:nowrap">'+fdate(v)+' → '+fdate(d)+(n?' <span class="muted" style="font-size:11px">· '+n+' nuit'+(n>1?'s':'')+'</span>':'')+'</span>'; }],["canal","Canal",v=>pill(v)],["unite_id","Unité",v=>v?refName("bien_unite",v):""],
-      ["statut","Statut",(v,r)=>pill(v)+(dpmResaEcart(r)?'<br><span class="pill red" title="Annulée dans My Hostaway, mais la plateforme la considère toujours comme active : le voyageur peut arriver.">⚠ encore active sur '+esc(r.canal||'la plateforme')+'</span>':'')],["prix_total","Total",(v,r)=>{
+      ["statut","Statut",(v,r)=>pill(v)+(dpmResaEcart(r)?'<br><span class="pill red" title="Annulée dans My Hostaway, mais la plateforme la considère toujours comme active : le voyageur peut arriver.">⚠ encore active sur '+esc(r.canal||'la plateforme')+'</span>':'')+(dpmResaAnnulAFaire(r)?'<br><span class="pill gold" title="Annulation décidée, mais pas encore faite par la plateforme : le voyageur est toujours attendu.">⏳ annulation à finir sur '+esc(r.canal||'la plateforme')+'</span>':'')],["prix_total","Total",(v,r)=>{
         const t=money(v);if(!v||!r)return t;
         const a=r.arrivee?new Date(r.arrivee):null,d=r.depart?new Date(r.depart):null;
         if(a&&d){const nuits=Math.max(1,Math.round((d-a)/(86400000)));const pn=Math.round(v/nuits);
@@ -2107,12 +2107,95 @@ async function renderSyncAuto(){
 /* Écart de statut : réservation annulée dans My Hostaway alors que la plateforme (relevée par Beds24) la tient toujours pour active.
    Ces réservations restent toujours visibles dans la liste, même archivées, avec une alerte. */
 function dpmResaEcart(r){return !!(r&&r.statut==='annulee'&&r.statut_plateforme==='active');}
-function dpmEcartBandeau(all){const L=(all||[]).filter(dpmResaEcart);if(!L.length)return '';
-  return `<div style="margin:10px 14px 0;padding:10px 12px;background:#f6e3df;border-left:4px solid #8e3022;border-radius:6px;font-size:13px;color:#5d1f16"><b>⚠ ${L.length} réservation(s) annulée(s) dans My Hostaway mais toujours active(s) sur la plateforme.</b> Le voyageur peut se présenter. Annuler ici ne prévient pas la plateforme : il faut faire annuler chez elle, ou remettre la réservation en « confirmée ».<br>${L.map(r=>'• '+esc(refName('bien',r.bien_id))+' — '+esc(refName('voyageur',r.voyageur_id))+' — '+fdate(r.arrivee)+' au '+fdate(r.depart)+' — '+esc(r.canal||'')+(r.reference_canal?' n° '+esc(r.reference_canal):'')).join('<br>')}</div>`;}
+/* Annulation décidée par l'équipe mais pas encore faite par la plateforme : la réservation garde son statut réel. */
+function dpmResaAnnulAFaire(r){return !!(r&&r.annulation_demandee_le&&r.statut!=='annulee'&&r.statut_plateforme!=='annulee');}
+const DPM_OTA=['airbnb','booking','vrbo','abritel','expedia'];
+function dpmEcartBandeau(all){const L=(all||[]).filter(dpmResaEcart),A=(all||[]).filter(dpmResaAnnulAFaire);if(!L.length&&!A.length)return '';
+  const ligne=r=>esc(refName('bien',r.bien_id))+' — '+esc(refName('voyageur',r.voyageur_id))+' — '+fdate(r.arrivee)+' au '+fdate(r.depart)+' — '+esc(r.canal||'')+(r.reference_canal?' n° '+esc(r.reference_canal):'');
+  const bt=(attr,id,txt)=>` <button class="btn o sm" ${attr}="${id}" style="padding:2px 8px;font-size:11.5px;margin-left:6px">${txt}</button>`;
+  let h='';
+  if(L.length)h+=`<div style="margin:10px 14px 0;padding:10px 12px;background:#f6e3df;border-left:4px solid #8e3022;border-radius:6px;font-size:13px;color:#5d1f16"><b>⚠ ${L.length} réservation(s) annulée(s) dans My Hostaway mais toujours active(s) sur la plateforme.</b> Le voyageur peut se présenter. « Remettre en confirmée » rend à la fiche son statut réel et la garde en « annulation à finir ».<br>${L.map(r=>'• '+ligne(r)+bt('data-ecart-remettre',r.id,'Remettre en « confirmée »')+bt('data-annul-guide',r.id,'Marche à suivre')).join('<br>')}</div>`;
+  if(A.length)h+=`<div style="margin:10px 14px 0;padding:10px 12px;background:#f6eccf;border-left:4px solid #C9A227;border-radius:6px;font-size:13px;color:#4d3d0c"><b>⏳ ${A.length} annulation(s) à finir sur la plateforme.</b> Tant que la plateforme n'a pas annulé, le voyageur est attendu et la réservation reste active ici.<br>${A.map(r=>'• '+ligne(r)+bt('data-annul-guide',r.id,'Marche à suivre')).join('<br>')}</div>`;
+  return h;}
+const DPM_MSG_ANNUL={
+ fr:"Bonjour {prenom}, nous sommes désolés : le logement {bien} est indisponible pour une raison technique et nous ne pourrons pas vous accueillir du {arrivee} au {depart}. Acceptez-vous que nous annulions votre réservation sans aucun frais pour vous ? Vous serez intégralement remboursé par la plateforme. Toutes nos excuses pour ce désagrément. L'équipe DPM Conciergerie",
+ en:"Hello {prenom}, we are very sorry: {bien} is unavailable for a technical reason and we will not be able to host you from {arrivee} to {depart}. Do you agree that we cancel your booking at no cost to you? You will be fully refunded by the platform. Our sincere apologies for the inconvenience. The DPM Conciergerie team",
+ es:"Hola {prenom}: lo sentimos mucho. El alojamiento {bien} no está disponible por un motivo técnico y no podremos recibirle del {arrivee} al {depart}. ¿Acepta que cancelemos su reserva sin ningún coste para usted? La plataforma le reembolsará íntegramente. Le pedimos disculpas por las molestias. El equipo de DPM Conciergerie",
+ de:"Hallo {prenom}, es tut uns sehr leid: Die Unterkunft {bien} ist aus technischen Gründen nicht verfügbar, und wir können Sie vom {arrivee} bis {depart} leider nicht empfangen. Sind Sie einverstanden, dass wir Ihre Buchung kostenfrei für Sie stornieren? Die Plattform erstattet Ihnen den vollen Betrag. Wir bitten die Unannehmlichkeiten zu entschuldigen. Ihr Team von DPM Conciergerie",
+ ar:"مرحباً {prenom}، نعتذر منكم: السكن {bien} غير متاح لسبب تقني ولن نتمكن من استقبالكم من {arrivee} إلى {depart}. هل توافقون على أن نلغي حجزكم دون أي رسوم عليكم؟ ستسترجعون المبلغ كاملاً عبر المنصة. نعتذر عن هذا الإزعاج. فريق DPM Conciergerie"};
+/* Annulation d'une réservation de plateforme : My Hostaway ne peut pas l'annuler là-bas.
+   On n'écrit donc PAS « annulée » : on note la décision, on guide vers la plateforme, et le statut passera en « annulée »
+   tout seul quand la plateforme l'aura annulée (relevé Beds24 toutes les 2 minutes). */
+async function dpmAnnulationPlateforme(rid,apres){
+  const {data:r}=await sb.from('reservation').select('*').eq('id',rid).maybeSingle();
+  if(!r){toast('Réservation introuvable');return;}
+  await Promise.all(['bien','voyageur'].map(loadOpts));
+  const voy=(state.opts.voyageur||[]).find(x=>x.id===r.voyageur_id)||{};
+  const canal=String(r.canal||'');const P=canal.charAt(0).toUpperCase()+canal.slice(1);
+  const raisons=["Logement indisponible","Double réservation","Demande du voyageur","Paiement non reçu","Autre"];
+  const etapes=canal==='booking'?[
+      "Ouvrir l'extranet Booking, choisir l'établissement, puis Réservations, et ouvrir la réservation n° "+(r.reference_canal||'—')+".",
+      "Si le voyageur est d'accord pour annuler : bouton « Demander l'annulation de la réservation ». Booking n'y propose qu'un motif, « Le client a demandé l'annulation » : obtenir d'abord son accord par message.",
+      "Si c'est nous qui ne pouvons pas l'accueillir : Boîte de réception › Service Clients, ou appeler l'assistance partenaires (lien « Aide aux partenaires » en bas de l'extranet). Booking peut facturer le relogement et la commission.",
+      "Ne pas utiliser « Signaler comme non-présentation » si le voyageur n'est pas en faute."]
+    :canal==='airbnb'?[
+      "Ouvrir Airbnb › Réservations, puis la réservation "+(r.reference_canal||'—')+".",
+      "Le plus sûr : demander au voyageur d'annuler de son côté. Aucune pénalité pour l'hôte.",
+      "Sinon « Modifier ou annuler » › Annuler la réservation : Airbnb peut appliquer une pénalité à l'hôte et garder les dates bloquées."]
+    :["Ouvrir l'espace hôte de "+esc(P)+" et la réservation "+(r.reference_canal||'—')+".","Y faire l'annulation, ou contacter l'assistance de la plateforme."];
+  const lien=canal==='booking'?'https://admin.booking.com/':(canal==='airbnb'?'https://www.airbnb.fr/hosting/reservations':'');
+  const deja=!!r.annulation_demandee_le, ecart=dpmResaEcart(r);
+  ouvrir(`<div class="h"><h3>Annuler une réservation ${esc(P)}</h3><button class="x" onclick="fermer()">×</button></div>
+    <div class="b">
+      <p style="color:#8e3022;font-size:13px;font-weight:600;margin-top:0">My Hostaway ne peut pas annuler une réservation ${esc(P)} : seuls le voyageur ou la plateforme le peuvent.</p>
+      <p class="muted" style="font-size:13px">${esc(refName('bien',r.bien_id))} — ${esc(voy.nom||'')} — ${fdate(r.arrivee)} au ${fdate(r.depart)} — n° <b>${esc(r.reference_canal||'—')}</b> ${r.reference_canal?'<button class="btn o sm" id="apCopie" style="padding:1px 7px;font-size:11px">Copier</button>':''}</p>
+      <p class="muted" style="font-size:13px">La réservation ${ecart?'sera remise en « confirmée »':'reste dans son statut actuel'} ici, avec la mention « annulation à finir sur ${esc(canal)} ». Elle passera en « annulée » toute seule dès que la plateforme l'aura annulée.</p>
+      <div class="fsec">Marche à suivre sur ${esc(P)}</div>
+      <ol style="font-size:13px;margin:6px 0 10px 18px;padding:0">${etapes.map(x=>'<li style="margin-bottom:4px">'+esc(x)+'</li>').join('')}</ol>
+      ${lien?`<p><a class="btn o sm" href="${lien}" target="_blank" rel="noopener">Ouvrir ${esc(P)}</a></p>`:''}
+      <div class="field"><label>Raison</label><select id="apRaison">${raisons.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div>
+      <div class="field"><label>Précision (facultatif)</label><input id="apDetail"></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;cursor:pointer"><input id="apMsg" type="checkbox" style="width:auto;margin-top:3px"> <span>Préparer un brouillon de message au voyageur pour lui demander son accord (dans sa langue ; il ne part pas tout seul, il attend dans la boîte de réception).</span></label>
+      <div class="err" id="apErr"></div></div>
+    <div class="f"><button class="btn o" onclick="fermer()">Retour</button>${deja?'<button class="btn o" id="apRenonce">Je n\'annule plus</button>':''}<button class="btn g" id="apOk">${deja?'Mettre à jour':'Noter l\'annulation à finir'}</button></div>`);
+  const cp=document.getElementById('apCopie');if(cp)cp.onclick=()=>navigator.clipboard.writeText(r.reference_canal).then(()=>toast('Numéro copié')).catch(()=>toast('Copie impossible'));
+  const fin=()=>{invalidate('reservation');fermer();if(apres)apres();};
+  const rn=document.getElementById('apRenonce');
+  if(rn)rn.onclick=async()=>{const {data:u,error}=await sb.from('reservation').update({annulation_demandee_le:null,notes:(r.notes?r.notes+'\n':'')+'Annulation abandonnée le '+new Date().toLocaleDateString('fr-FR')}).eq('id',rid).select('id');
+    if(error||!u||!u.length){document.getElementById('apErr').textContent=error?error.message:'Réservation non modifiée';return;}toast('Annulation abandonnée');fin();};
+  document.getElementById('apOk').onclick=async()=>{
+    const det=(document.getElementById('apDetail').value||'').trim();
+    const ligne='Annulation à finir sur '+canal+', notée le '+new Date().toLocaleDateString('fr-FR')+' — '+document.getElementById('apRaison').value+(det?' : '+det:'');
+    const maj={annulation_demandee_le:new Date().toISOString(),notes:(r.notes?r.notes+'\n':'')+ligne};
+    if(ecart){maj.statut='confirmee';maj.archivee=false;}
+    const {data:u,error}=await sb.from('reservation').update(maj).eq('id',rid).select('id');
+    if(error||!u||!u.length){document.getElementById('apErr').textContent=error?error.message:'Réservation non modifiée';return;}
+    if(document.getElementById('apMsg').checked){
+      const lg=dpmLangueVoy(voy);const b=(state.opts.bien||[]).find(x=>x.id===r.bien_id)||{};
+      const corps=(DPM_MSG_ANNUL[lg]||DPM_MSG_ANNUL.fr).replace('{prenom}',String(voy.nom||'').split(' ')[0]||'').replace('{bien}',b.nom||'').replace('{arrivee}',fdate(r.arrivee)).replace('{depart}',fdate(r.depart));
+      const im=await sb.from('message').insert({tenant_id:state.tenant.id,reservation_id:rid,voyageur_id:r.voyageur_id,canal:'plateforme',sens:'sortant',corps,statut:'brouillon',destinataire:'voyageur'});
+      if(im.error)toast('Annulation notée, mais brouillon non créé : '+im.error.message);else toast('Annulation notée, brouillon prêt dans la boîte de réception');
+    } else toast('Annulation notée : à finir sur '+P);
+    fin();};
+}
+/* Boutons des bandeaux d'alerte de la liste des réservations */
+document.addEventListener('click',async ev=>{
+  const g=ev.target.closest&&ev.target.closest('[data-annul-guide]');
+  if(g){ev.preventDefault();dpmAnnulationPlateforme(g.getAttribute('data-annul-guide'),()=>goRub(state.rub,state.sub));return;}
+  const m=ev.target.closest&&ev.target.closest('[data-ecart-remettre]');
+  if(m){ev.preventDefault();const id=m.getAttribute('data-ecart-remettre');
+    if(!confirm('Remettre cette réservation en « confirmée » ?\n\nElle est toujours active sur la plateforme. Elle sera marquée « annulation à finir » et sortie des archives. Aucun message ne part ; des brouillons peuvent être préparés.'))return;
+    const {data:r}=await sb.from('reservation').select('notes,canal').eq('id',id).maybeSingle();
+    const {data:u,error}=await sb.from('reservation').update({statut:'confirmee',archivee:false,annulation_demandee_le:new Date().toISOString(),notes:((r&&r.notes)?r.notes+'\n':'')+'Remise en « confirmée » le '+new Date().toLocaleDateString('fr-FR')+' : toujours active sur '+((r&&r.canal)||'la plateforme')+', annulation à finir là-bas'}).eq('id',id).select('id');
+    if(error||!u||!u.length){toast('Erreur : '+(error?error.message:'réservation non modifiée'));return;}
+    invalidate('reservation');toast('Réservation remise en « confirmée », annulation à finir');goRub(state.rub,state.sub);}
+});
 /* Annulation d'une réservation, avec raison (ajoutée aux notes). Le voyageur n'est prévenu que s'il existe un modèle « annulation ». */
 async function annulerReservation(rid,apres){
   const {data:r}=await sb.from('reservation').select('id,canal,notes,statut').eq('id',rid).maybeSingle();
   if(!r){toast('Réservation introuvable');return;}
+  /* Réservation de plateforme : parcours guidé, on n'écrit pas « annulée » tant que la plateforme ne l'a pas annulée */
+  if(DPM_OTA.includes(String(r.canal||''))){return dpmAnnulationPlateforme(rid,apres);}
   const ota=['airbnb','booking'].includes(String(r.canal||''));
   const raisons=["Demande du voyageur","Paiement non reçu","Dates indisponibles","Double réservation","Problème dans le logement","Autre"];
   ouvrir(`<div class="h"><h3>Annuler la réservation ?</h3><button class="x" onclick="fermer()">×</button></div>
@@ -3591,7 +3674,7 @@ function paintList(k){
   if(isResa&&!st.arch)st.arch='non';
   const extra=isResa&&!!(st.from||st.to||st.canal||st.bien||st.mois||st.arch!=='non');
   const _moisOk=r=>{ if(!st.mois)return true; const [yy,mm]=st.mois.split('-').map(Number); const deb=st.mois+'-01'; const fin=st.mois+'-'+String(new Date(yy,mm,0).getDate()).padStart(2,'0'); return !!r.arrivee&&!!r.depart&&r.arrivee<=fin&&r.depart>=deb; };
-  const _archOk=r=>(isResa&&dpmResaEcart(r))?true:(st.arch==='tous'?true:(st.arch==='oui'?!!r.archivee:!r.archivee));
+  const _archOk=r=>(isResa&&(dpmResaEcart(r)||dpmResaAnnulAFaire(r)))?true:(st.arch==='tous'?true:(st.arch==='oui'?!!r.archivee:!r.archivee));
   /* Filtre prestations par type */
   if(isPresta&&!st.typeFilter)st.typeFilter="all";
   if(isPresta&&!st.fournFilter)st.fournFilter="";
@@ -5872,7 +5955,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-23h20';
+const DPM_BUILD='2026-12-26-23h50';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
