@@ -942,6 +942,9 @@ const MODULES = {
       ["code_garage","Code garage",{p:1}],
       ["wifi_nom","Wifi — nom du réseau",{p:1}],
       ["wifi_mdp","Wifi — mot de passe",{p:1}],
+      ["etage","Étage de l'appartement",{p:1,placeholder:"ex. 3e étage, porte de droite"}],
+      ["ascenseur","Ascenseur",{opts:["oui","non"],p:1}],
+      ["stationnement","Où se garer",{long:1,p:1,placeholder:"ex. places libres devant la résidence, parking gardé à 50 m…"}],
       ["instructions_arrivee","Instructions d'arrivée",{long:1,p:1}],
       ["consignes_depart","Consignes de départ (ce que le voyageur doit faire en partant)",{long:1,p:1}],
       ["contact_urgence","Contact d'urgence sur place",{p:1}],
@@ -5844,7 +5847,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-20h10';
+const DPM_BUILD='2026-12-26-20h40';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -13926,6 +13929,8 @@ function dpmInfosArrivee(p){p=p||{};const L=[];
   if(p.code_boite_appartement)L.push('🔑 Boîte à clés de l\'appartement : code '+p.code_boite_appartement);
   if(p.code_porte)L.push('🔑 Code de porte : '+p.code_porte);
   if(p.code_garage)L.push('🚗 Garage : code '+p.code_garage);
+  if(p.etage||p.ascenseur)L.push('🏢 '+[p.etage?'Étage : '+p.etage:'',p.ascenseur==='oui'?'avec ascenseur':(p.ascenseur==='non'?'sans ascenseur':'')].filter(Boolean).join(' — '));
+  if(p.stationnement)L.push('🅿️ Où se garer : '+p.stationnement);
   if(p.gardien_nom||p.gardien_tel||p.gardien_horaires)L.push('👤 Gardien : '+[p.gardien_nom,p.gardien_tel,p.gardien_horaires].filter(Boolean).join(' — '));
   if(p.instructions_arrivee)L.push('ℹ️ '+p.instructions_arrivee);
   if(p.wifi_nom)L.push('📶 Wi-Fi : '+p.wifi_nom+(p.wifi_mdp?' / '+p.wifi_mdp:''));
