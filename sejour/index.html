@@ -3,25 +3,37 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
     <title>DPM Conciergerie — Votre séjour</title>
-    <!-- Installable sur téléphone (« Ajouter à l'écran d'accueil ») -->
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./icons/icon-192.png" />
-    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <meta name="theme-color" content="#14352a" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="DPM" />
-    <script type="module" crossorigin src="./assets/index-CKPRtl_k.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-wo9QqnSn.css">
+    <style>
+      body{margin:0;font-family:Inter,Arial,sans-serif;background:#FBFAF6;color:#14352A;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px}
+      a{color:#14352A}
+    </style>
+    <script>
+      /* L'ancienne app séjour a été remplacée par l'interface voyageur unifiée (espace.html).
+         On lit le jeton dans le hash (#/sejour/<jeton> ou #/s/<jeton>) et on redirige en le conservant,
+         pour que les liens déjà envoyés aux voyageurs continuent de fonctionner. */
+      (function(){
+        try{
+          var h = (location.hash || '').replace(/^#\/?/, '');          // "sejour/abc" | "s/abc" | ""
+          var parts = h.split(/[\/?#]/).filter(Boolean);
+          var token = parts.length ? parts[parts.length - 1] : '';
+          var dest = '../espace.html' + (token ? ('?v=' + encodeURIComponent(token)) : '');
+          location.replace(dest);
+        }catch(e){ location.replace('../espace.html'); }
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
-    </body>
+    <p>Redirection vers votre espace séjour…<br>
+       <a id="lnk" href="../espace.html">Cliquez ici si rien ne se passe</a></p>
+    <script>
+      try{
+        var h2=(location.hash||'').replace(/^#\/?/,'');
+        var p2=h2.split(/[\/?#]/).filter(Boolean);
+        var t2=p2.length?p2[p2.length-1]:'';
+        if(t2) document.getElementById('lnk').href='../espace.html?v='+encodeURIComponent(t2);
+      }catch(e){}
+    </script>
+  </body>
 </html>

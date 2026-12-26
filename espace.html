@@ -519,7 +519,7 @@ const TR = {
     ferme_jour: 'Fermé ce jour — choisissez une autre date.', depart_h: 'Heure de départ', choisir_heure: 'Choisir une heure', horaires: 'Horaires', duree: 'Durée',
     nav_monbien: 'Mon bien', nav_catalogue: 'Catalogue', nav_demandes: 'Mes demandes',
     bonjour: 'Bienvenue', sejour: 'Votre séjour', arrivee: 'Arrivée', depart: 'Départ', voyageurs: 'voyageur(s)',
-    wifi: 'Wifi', reseau: 'Réseau', code: 'Code', acces: 'Accès', portail: 'Code portail', boite: 'Boîte à clés',
+    wifi: 'Wifi', reseau: 'Réseau', code: 'Code', acces: 'Accès', portail: 'Code portail', boite: 'Boîte à clés', boite_apt: 'Boîte à clés — logement', boite_rdc: 'Boîte à clés — entrée', garage: 'Code garage', urgence: 'Contact d\'urgence',
     checkin: 'Arrivée à partir de', checkout: 'Départ avant', contact: 'Contact sur place', instructions: 'Instructions d\'arrivée',
     regles: 'Règles de la maison', itineraire: 'Itinéraire', adresse: 'Adresse', appeler: 'Appeler', whatsapp: 'WhatsApp',
     catalogue_titre: 'Catalogue', catalogue_sous: 'Services et expériences à réserver pendant votre séjour.',
@@ -680,11 +680,14 @@ function renderVoy(d,app){
   const presentation=bget(b,['presentation','description']);
   const wifiNom=bget(b,['wifi_nom','wifi_reseau']), wifiCode=bget(b,['wifi_code','wifi_mdp','wifi_password']);
   const codePortail=bget(b,['code_portail','code_porte','code_acces']);
-  const codeBoite=bget(b,['code_boite','boite_cles']);
+  const codeBoiteApt=bget(b,['code_boite_appartement','code_boite','boite_cles']);
+  const codeRdc=bget(b,['code_entree_rdc']);
+  const codeGarage=bget(b,['code_garage']);
   const checkin=bget(b,['checkin','heure_arrivee']), checkout=bget(b,['checkout','heure_depart']);
   const adresse=bget(b,['adresse','address']);
   const contactNom=bget(b,['contact_nom','gardien_nom','contact']);
   const contactTel=bget(b,['contact_tel','gardien_tel','tel_contact']);
+  const contactUrg=bget(b,['contact_urgence','urgence']);
   const instructions=bget(b,['instructions','instructions_arrivee']);
   const regles=bget(b,['regles','reglement_interieur','regles_maison']);
   const paiementMode=bget(b,['paiement_mode'])||'note';
@@ -699,10 +702,10 @@ function renderVoy(d,app){
       + infoRow(L('voyageurs'), pers?String(pers):'')
       +'</div>'+(presentation?'<p class="muted" style="margin-top:10px;font-size:14px">'+esc(presentation)+'</p>':'')+'</div>';
     body+='<div class="card"><h3>📶 '+esc(L('wifi'))+'</h3>'+infoRow(L('reseau'),wifiNom)+infoRow(L('code'),wifiCode)+'</div>';
-    const acc=infoRow(L('portail'),codePortail)+infoRow(L('boite'),codeBoite)+infoRow(L('checkin'),checkin)+infoRow(L('checkout'),checkout);
+    const acc=infoRow('🔢 '+L('portail'),codePortail)+infoRow('🗝 '+L('boite_apt'),codeBoiteApt)+infoRow('🚪 '+L('boite_rdc'),codeRdc)+infoRow('🚗 '+L('garage'),codeGarage)+infoRow(L('checkin'),checkin)+infoRow(L('checkout'),checkout);
     if(acc) body+='<div class="card"><h3>🔑 '+esc(L('acces'))+'</h3>'+acc+'</div>';
     if(adresse) body+='<div class="card"><h3>📍 '+esc(L('itineraire'))+'</h3>'+infoRow(L('adresse'),adresse)+lnkBtn(mapsLink(adresse),'🗺️ '+esc(L('itineraire')),true)+'</div>';
-    if(contactNom||contactTel){let c='<div class="card"><h3>☎️ '+esc(L('contact'))+'</h3>'+infoRow(L('contact'),contactNom)+infoRow('Tél.',contactTel);
+    if(contactNom||contactTel||contactUrg){let c='<div class="card"><h3>☎️ '+esc(L('contact'))+'</h3>'+infoRow(L('contact'),contactNom)+infoRow('Tél.',contactTel)+infoRow('🆘 '+L('urgence'),contactUrg);
       if(contactTel) c+='<div>'+lnkBtn('tel:'+esc(contactTel),'📞 '+esc(L('appeler')),false)+lnkBtn(waLink(contactTel),'💬 '+esc(L('whatsapp')),true)+'</div>';
       body+=c+'</div>';}
     if(instructions) body+='<div class="card"><h3>'+esc(L('instructions'))+'</h3><p style="margin:0;font-size:14px;white-space:pre-wrap">'+esc(instructions)+'</p></div>';
@@ -785,6 +788,15 @@ function demoEspace(role){
 (async function(){
   const u=new URL(location.href); const demo=u.searchParams.get('demo');
   if(demo==='partenaire'||demo==='proprietaire'||demo==='voyageur'){ DATA=demoEspace(demo); render(); return; }
+  const vj=u.searchParams.get('v');
+  if(vj){
+    try{
+      const d=await rpc('espace_voyageur_par_jeton',{p_jeton:vj});
+      if(!d||d.error){erreur(d&&d.error?d.error:'Lien invalide.');return;}
+      await pCpl(d);DATA=d;render();
+    }catch(e){erreur('Impossible de charger l\'espace ('+e.message+').');}
+    return;
+  }
   const t=tok();TOKEN=t;
   if(!t){erreur('Aucun lien fourni.');return;}
   try{
