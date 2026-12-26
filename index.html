@@ -948,8 +948,6 @@ const MODULES = {
       ["gardien_nom","Gardien — nom (côté voyageur)",{p:1,placeholder:"Transmis au voyageur, non envoyé aux OTA"}],
       ["gardien_tel","Gardien — téléphone",{p:1}],
       ["gardien_horaires","Gardien — horaires / disponibilité",{p:1}],
-      ["__sVoy","Espace voyageur — onglets visibles",{section:1}],
-      ["onglets_voyageur","Onglets affichés au voyageur (vide = tous)",{multi:1,p:1,allToggle:1,opts:[["monbien","Mon bien"],["surplace","Sur place (prestations au logement)"],["exterieur","À l'extérieur (prestations externes)"],["demandes","Mes demandes"],["conversation","Conversation"]]}],
       ["__s6b","Chambres & lits",{section:1}],
       ["__alerteLits","",{alerte:"lits"}],
       ["booking_type_chambre","Type de chambre Booking (« Room Type Name » — vide = proposé automatiquement)",{p:1,placeholder:"Ex. Two-Bedroom Apartment, One-Bedroom Apartment, Villa"}],
@@ -7822,7 +7820,7 @@ function cgHorairesLire(key){ const h=_hor[key]; if(!h)return null; const o=JSON
 async function renderCgOptions(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
   const [rb,rp,rl]=await Promise.all([
-    sb.from("bien").select("id,nom,proprietaire_id,type_logement").order("nom"),
+    sb.from("bien").select("id,nom,proprietaire_id,type_logement,parametres").order("nom"),
     sb.from("prestation").select("id,nom,type,categorie,proprietaire_id,partenaire_id,actif,diffusion").order("nom"),
     sb.from("bien_prestation").select("bien_id,prestation_id,visible_site,diffusion"),loadOpts("partenaire"),loadOpts("proprietaire")]);
   const err=rb.error||rp.error||rl.error;
@@ -7840,13 +7838,27 @@ async function renderCgOptions(){
     const porteur=p.type==="externe"?refName("partenaire",p.partenaire_id):p.type==="interne"?refName("proprietaire",p.proprietaire_id):"DPM Conciergerie";
     return `<tr><td>${esc(p.nom)}<br><span class="muted" style="font-size:11px">${esc(porteur||"")}</span></td><td>${esc(p.categorie||"—")}</td><td>${pill(p.type)}</td>
       <td><select class="cgD" data-p="${p.id}" data-def="${esc(p.diffusion||"application")}"><option value="">Non proposée</option>${CG_DIFF.map(d=>`<option ${val===d?"selected":""}>${d}</option>`).join("")}</select></td></tr>`;}).join("");
+  const ONG=[["monbien","Mon bien"],["surplace","Sur place"],["exterieur","À l'extérieur"],["demandes","Mes demandes"],["conversation","Conversation"]];
+  const ongSel=Array.isArray((b.parametres||{}).onglets_voyageur)?(b.parametres.onglets_voyageur||[]):[];
+  const ongBlock=`<div style="padding:12px 16px;border-top:1px solid #eee"><b>Onglets affichés au voyageur pour ce bien</b>
+    <p class="phnote" style="padding:4px 0 8px">Décochez les onglets inutiles pour ce bien (ex. aucun partenaire ni prestation interne → masquer « Sur place » et « À l'extérieur »). Rien de coché = tous les onglets s'affichent.</p>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">${ONG.map(o=>`<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" class="cgOng" value="${o[0]}" ${ongSel.includes(o[0])?"checked":""}> ${o[1]}</label>`).join("")}</div>
+    <div style="margin-top:10px"><button class="btn" id="cgOngSave">Enregistrer les onglets</button> <span class="err" id="cgOngErr"></span></div></div>`;
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Ce que voit le voyageur, bien par bien</h3><span class="sp"></span>
       <select id="cgBienSel">${biens.map(x=>`<option value="${x.id}" ${x.id===b.id?"selected":""}>${esc(x.nom||x.id.slice(0,8))}</option>`).join("")}</select></div>
     <p class="phnote">Choisissez les prestations proposées dans ce bien. ${restreint?`Sélection personnalisée : <b>${miens.length}</b> prestation(s) retenue(s).`:`Réglage par défaut : <b>toutes</b> les prestations applicables sont proposées.`} Les prestations internes n'apparaissent que pour les biens de leur propriétaire.</p>
+    ${ongBlock}
     ${applic.length?`<div style="overflow:auto"><table><thead><tr><th>Prestation</th><th>Catégorie</th><th>Type</th><th>Visible sur</th></tr></thead><tbody>${lignes}</tbody></table></div>
     <div style="padding:14px 16px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="cgSave">Enregistrer</button><button class="btn o" id="cgReset">Revenir au réglage par défaut</button><span class="err" id="cgErr"></span></div>`
     :`<div class="empty">Aucune prestation active applicable à ce bien. Créez-en dans Partenaires → Leurs prestations ou Propriétaires → Prestations internes.</div>`}</div>`;
   $("#cgBienSel").onchange=e=>{state.cgBien=e.target.value;renderCgOptions();};
+  { const sv=$("#cgOngSave"); if(sv) sv.onclick=async()=>{
+      const checked=[...document.querySelectorAll(".cgOng:checked")].map(c=>c.value);
+      const params=Object.assign({},b.parametres||{},{onglets_voyageur:checked});
+      sv.disabled=true; const up=await sb.from("bien").update({parametres:params}).eq("id",b.id); sv.disabled=false;
+      if(up.error){$("#cgOngErr").textContent=up.error.message;return;}
+      b.parametres=params; toast("Onglets enregistrés"); logAction('modification','bien',b.id,'Onglets voyageur');
+  }; }
   if(!applic.length)return;
   const ecrire=async rows=>{
     const del=await sb.from("bien_prestation").delete().eq("bien_id",b.id);
