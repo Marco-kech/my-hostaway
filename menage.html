@@ -130,7 +130,8 @@ function demoMenage(role){
     biens:[{id:'b1',nom:'Riad Jasmin — Ch.1',adresse:'Derb Sidi Bouloukat, Médina',lat:31.625,lng:-7.989},{id:'b2',nom:'Appartement Guéliz',adresse:'Rue de la Liberté, Guéliz'}],
     sejours:[{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(-3),depart:iso(1),heure_checkin:'15:00',heure_checkout:'11:00',statut:'confirmee',voyageur:'M. Dupont',tel:'+33 6 12 34 56 78',whatsapp:'+33612345678',email:'dupont@example.com',nb_personnes:2,proprietaire:'Rachida Barakat',prop_tel:'+212611223344',prop_email:'rachida@example.com',responsable:chef?'Fatima':'Aperçu'},{bien_id:'b2',bien:'Appartement Guéliz',arrivee:iso(-1),depart:iso(2),heure_checkin:'16:00',heure_checkout:'10:00',statut:'confirmee',voyageur:'Sophie L.',whatsapp:'+33699887766',email:'sophie.l@example.com',nb_personnes:3,proprietaire:'M. El Idrissi',prop_tel:'+212622334455',responsable:chef?'Samira':'Aperçu'},{bien_id:'b1',bien:'Riad Jasmin — Ch.1',arrivee:iso(1),depart:iso(5),heure_checkin:'15:00',statut:'en_attente',voyageur:'Famille Bernard',email:'bernard@guest.booking.com',nb_personnes:3,proprietaire:'Rachida Barakat',prop_tel:'+212611223344',responsable:chef?'Fatima':'Aperçu'}],
     taches:[{id:'t1',titre:'Ménage départ',type:'menage',bien:'Riad Jasmin — Ch.1',date:iso(1),heure:'11:30',statut:'a_faire',qui:chef?'Fatima':null,description:'Changement draps + serviettes'},{id:'t2',titre:'Préparation arrivée',type:'checkin',bien:'Appartement Guéliz',date:iso(2),heure:'13:00',statut:'accepte',qui:chef?'Samira':null,accuse_le:iso(0)+'T09:00:00Z',accuse_par:chef?'Samira':null,description:''}],
-    alertes:chef?[{bien:'Appartement Guéliz',jour:iso(-1),qui:'Samira',problemes:[{piece:'Salle de bain',note:'Robinet qui fuit'}]}]:[]};
+    alertes:chef?[{bien:'Appartement Guéliz',jour:iso(-1),qui:'Samira',problemes:[{piece:'Salle de bain',note:'Robinet qui fuit'}]}]:[],
+    rappels:chef?[{corps:'Rappel — ménage demain au Riad Jasmin — Ch.1',quand:iso(0),qui:'Fatima'}]:[{corps:'Rappel — ménage demain au Riad Jasmin — Ch.1',quand:iso(0)},{corps:'Pense au départ de 11h : linge + serviettes',quand:iso(0)}]};
 }
 function drawFrise(){
   const wrap=document.getElementById('friseWrap'); if(!wrap)return;
@@ -311,7 +312,19 @@ function render(D){
   // index des arrivées par bien+date (pour détecter un enchaînement le jour même)
   const arrSet=new Set(sj.filter(s=>s.arrivee).map(s=>s.bien_id+'|'+String(s.arrivee).slice(0,10)));
 
-  let h='<div class="card"><div class="sem">'
+  // Rappels non lus (relances envoyées via l'appli)
+  const rappels=D.rappels||[];
+  let rapH='';
+  if(rappels.length){
+    rapH='<div class="card" style="background:#fff8e1;border:1px solid #C9A227">'
+      +'<div style="font-weight:700;color:#8a6d00;margin-bottom:6px">🔔 '+rappels.length+' rappel'+(rappels.length>1?'s':'')+'</div>'
+      +rappels.map(r=>'<div style="padding:6px 0;border-top:1px solid #efe4bf">'+esc(r.corps||r.titre||'')
+        +((D.role==='chef_service'&&r.qui)?' <span class="semx">· '+esc(r.qui)+'</span>':'')
+        +(r.quand?'<div class="semx">'+dlabel(String(r.quand).slice(0,10))+'</div>':'')+'</div>').join('')
+      +'</div>';
+  }
+
+  let h=rapH+'<div class="card"><div class="sem">'
     +'<div><div class="semn">'+menSemaine+'</div><div class="semx">ménage'+(menSemaine>1?'s':'')+' cette semaine<br>('+dlabelD(ws)+' → '+dlabelD(we)+')</div></div>'
     +(gain!=null?'<div class="gain"><div class="semx">Gain estimé</div><b>'+money(gain)+'</b></div>':'')
     +'</div></div>';
@@ -433,6 +446,7 @@ function render(D){
     const D=await rpc('menage_espace_par_jeton',{p_jeton:t});
     if(!D||D.error){erreur((D&&D.error)||'Accès impossible.');return;}
     render(D);
+    if(D.rappels&&D.rappels.length){ try{ await rpc('menage_rappels_vus',{p_jeton:t}); }catch(e){} }
   }catch(e){erreur('Connexion impossible pour le moment. Réessaie dans un instant.');}
 })();
 </script>
