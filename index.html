@@ -5861,7 +5861,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-21h50';
+const DPM_BUILD='2026-12-26-22h10';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -12699,7 +12699,7 @@ async function renderCheckinOnline(){
   $("#topAdd").onclick=()=>creerCheckin();
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
   await Promise.all([loadOpts("bien"),loadOpts("voyageur"),loadOpts("reservation")]);
-  const {data}=await sb.from("checkin_online").select("*").order("created_at",{ascending:false}).limit(50);
+  const {data}=await sb.from("checkin_online").select("*").order("created_at",{ascending:false}).limit(300);
   const list=data||[];
   const baseUrl=location.origin+location.pathname+'#checkin=';
   const sejourUrl=r2=>(r2&&r2.acces_voyageur)?(location.origin+location.pathname.replace(/[^/]*$/,'')+'sejour/#/sejour/'+r2.acces_voyageur):'';
@@ -12710,27 +12710,68 @@ async function renderCheckinOnline(){
     const txt=encodeURIComponent('Bonjour '+prenom+', ici DPM Conciergerie 👋 Merci pour votre fiche ! Retrouvez toutes les infos de votre séjour (accès, guide, recommandations) ici : '+sej);
     return 'https://wa.me/'+tel+'?text='+txt;
   };
-  const rows=list.map(c=>{
+  /* État d'envoi : la fiche est « envoyée » quand un message parti (statut envoyé) contient son lien. */
+  const rids=list.map(c=>c.reservation_id).filter(Boolean);
+  let msgsCi=[];
+  if(rids.length){try{const q=await sb.from("message").select("reservation_id,corps,envoye_le").eq("sens","sortant").eq("statut","envoye").in("reservation_id",rids).limit(1000);msgsCi=q.data||[];}catch(e){}}
+  const RSL={confirmee:["Confirmée","green"],annulee:["Annulée","red"],terminee:["Terminée",""],en_attente:["En attente","gold"],demande:["Demande","gold"]};
+  list.forEach(c=>{
     const r=(state.opts.reservation||[]).find(x=>x.id===c.reservation_id);
+    c._r=r;
+    const env=msgsCi.filter(m=>m.reservation_id===c.reservation_id&&c.token&&(m.corps||'').includes(c.token)).map(m=>m.envoye_le).filter(Boolean).sort();
+    c._envoye=env.length?env[env.length-1]:null;
+    c._etat=c.statut==='rempli'?'rempli':(c._envoye?'envoye':'non_envoye');
+    c._annule=!!(r&&r.statut==='annulee');
+  });
+  const F=window.__ciFiltre||'toutes';const voirArch=!!window.__ciArch;
+  const actifs=list.filter(c=>!c.archive_le),archives=list.filter(c=>c.archive_le);
+  const base=voirArch?archives:actifs;
+  const cnt={toutes:base.length,non_envoye:base.filter(c=>c._etat==='non_envoye'&&!c._annule).length,envoye:base.filter(c=>c._etat==='envoye'&&!c._annule).length,rempli:base.filter(c=>c._etat==='rempli').length,annule:base.filter(c=>c._annule).length};
+  const vis=base.filter(c=>F==='toutes'?true:(F==='annule'?c._annule:(F==='rempli'?c._etat==='rempli':(c._etat===F&&!c._annule))));
+  const pillEtat=c=>c._etat==='rempli'?`<span class="pill green">Remplie</span>${c.rempli_le?' <span class="muted">le '+fdate(c.rempli_le)+'</span>':''}`:(c._etat==='envoye'?`<span class="pill gold">Envoyée, en attente de réponse</span> <span class="muted">le ${fdate(c._envoye)}</span>`:`<span class="pill">Pas encore envoyée</span>`);
+  const rows=vis.map(c=>{
+    const r=c._r;
     const wa=c.statut==='rempli'?waLink(c,r):'';
-    return `<tr>
+    const rs=r?(RSL[r.statut]||[r.statut||'—','']):['Réservation introuvable','red'];
+    return `<tr${c._annule?' style="opacity:.6"':''}>
+      <td><input type="checkbox" class="ciSel" value="${c.id}" style="width:auto"></td>
       <td>${r?refName("bien",r.bien_id):'—'}</td>
       <td>${c.nom?esc(c.nom+' '+c.prenom):(r?refName("voyageur",r.voyageur_id):'—')}</td>
       <td>${r?fdate(r.arrivee):'—'}</td>
-      <td>${c.statut==='rempli'?'<span class="pill green">Rempli</span>':'<span class="pill gold">En attente</span>'}${c.accord_whatsapp?' <span class="pill" title="Accord pour recevoir les informations du séjour par WhatsApp">WhatsApp</span>':''}</td>
+      <td><span class="pill ${rs[1]}">${esc(rs[0])}</span></td>
+      <td>${pillEtat(c)}${c.accord_whatsapp?' <span class="pill" title="Accord pour recevoir les informations du séjour par WhatsApp">WhatsApp</span>':''}</td>
       <td><div class="act">
         <button class="btn o sm" data-copyci="${baseUrl+c.token}" title="Copier le lien">🔗</button>
         ${c.statut==='rempli'?`<button class="btn o sm" data-viewci="${c.id}" title="Voir les réponses">👁</button>`:''}
         ${wa?`<a class="btn o sm" href="${wa}" target="_blank" rel="noopener" title="Contacter par WhatsApp (envoie le lien de l'espace voyageur)">📱</a>`:''}
+        <button class="btn o sm" data-archci="${c.id}" data-arch="${c.archive_le?1:0}" title="${c.archive_le?'Remettre dans la liste':'Archiver (retire de la liste, sans rien supprimer)'}">${c.archive_le?'↩ Restaurer':'🗄 Archiver'}</button>
       </div></td>
     </tr>`;}).join("");
-  const nbRempli=list.filter(c=>c.statut==='rempli').length;
-  const nbWa=list.filter(c=>c.statut==='rempli'&&c.telephone).length;
+  const nbRempli=actifs.filter(c=>c.statut==='rempli').length;
+  const nbWa=actifs.filter(c=>c.statut==='rempli'&&c.telephone).length;
   const alerte=nbRempli?`<div class="phnote" style="margin-bottom:12px;background:#f6eccf;border-left:4px solid #C9A227"><b>📥 ${nbRempli} fiche(s) remplie(s)</b>${nbWa?` — ${nbWa} voyageur(s) avec numéro : cliquez 📱 pour leur envoyer le lien de leur espace voyageur par WhatsApp.`:'.'}</div>`:'';
-  $("#content").innerHTML=`${alerte}<div class="phnote" style="margin-bottom:12px">La fiche voyageur se crée toute seule dès qu'une réservation est confirmée. Le voyageur y indique son identité, celle de chaque personne qui l'accompagne, son heure d'arrivée, et s'il accepte d'être contacté par WhatsApp. Vous retrouvez tout ici. Dès qu'une fiche est remplie, un bouton 📱 permet de contacter le voyageur par WhatsApp avec le lien de son espace séjour.</div>
-    <div class="panel"><div class="phead"><h3>Check-ins</h3><span class="sp"></span><span class="muted">${list.length}</span></div>
-    ${list.length?`<div style="overflow:auto"><table><thead><tr><th>Bien</th><th>Voyageur</th><th>Arrivée</th><th>Statut</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Aucun check-in créé. Créez-en un pour chaque réservation à venir.</div>'}
+  const chip=(k,l)=>`<button class="btn ${F===k?'g':'o'} sm" data-cif="${k}">${l} (${cnt[k]})</button>`;
+  $("#content").innerHTML=`${alerte}<div class="phnote" style="margin-bottom:12px">La fiche voyageur se crée toute seule dès qu'une réservation est confirmée, <b>même si le lien n'est pas encore parti</b>. La colonne « Fiche » dit où elle en est : <b>Pas encore envoyée</b> (aucun message parti avec son lien), <b>Envoyée, en attente de réponse</b>, ou <b>Remplie</b>. La colonne « Réservation » dit si le séjour est confirmé ou annulé. Archiver retire une ligne de la liste sans rien supprimer.</div>
+    <div class="panel"><div class="phead" style="flex-wrap:wrap;gap:6px"><h3>${voirArch?'Fiches archivées':'Fiches voyageurs'}</h3><span class="sp"></span>
+      ${chip('toutes','Toutes')}${chip('non_envoye','Pas encore envoyées')}${chip('envoye','Envoyées')}${chip('rempli','Remplies')}${chip('annule','Réservation annulée')}
+      <button class="btn o sm" id="ciVoirArch">${voirArch?'← Retour à la liste':'Voir les archivées ('+archives.length+')'}</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 10px">
+      <button class="btn o sm" id="ciSelAll">Tout sélectionner</button>
+      ${voirArch?'':'<button class="btn o sm" id="ciSelAnn">Sélectionner les annulées</button>'}
+      <button class="btn g sm" id="ciArchSel">${voirArch?'↩ Restaurer la sélection':'🗄 Archiver la sélection'}</button></div>
+    ${vis.length?`<div style="overflow:auto"><table><thead><tr><th></th><th>Bien</th><th>Voyageur</th><th>Arrivée</th><th>Réservation</th><th>Fiche</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">${list.length?'Aucune fiche dans cette vue.':'Aucun check-in créé. Créez-en un pour chaque réservation à venir.'}</div>`}
     </div>`;
+  const ciArch=async(ids,val)=>{if(!ids.length){toast("Aucune fiche sélectionnée");return;}
+    const {data:upd,error}=await sb.from("checkin_online").update({archive_le:val}).in("id",ids).select("id");
+    if(error||!upd||upd.length!==ids.length){toast("Échec : "+(error?error.message:((upd?upd.length:0)+"/"+ids.length+" modifiée(s)")));}
+    else toast(ids.length+(val?" fiche(s) archivée(s)":" fiche(s) restaurée(s)"));
+    renderCheckinOnline();};
+  document.querySelectorAll("[data-cif]").forEach(b=>b.onclick=()=>{window.__ciFiltre=b.dataset.cif;renderCheckinOnline();});
+  $("#ciVoirArch").onclick=()=>{window.__ciArch=!voirArch;window.__ciFiltre='toutes';renderCheckinOnline();};
+  $("#ciSelAll").onclick=()=>{const bs=[...document.querySelectorAll(".ciSel")];const all=bs.every(x=>x.checked);bs.forEach(x=>x.checked=!all);};
+  if($("#ciSelAnn"))$("#ciSelAnn").onclick=()=>{const an=new Set(vis.filter(c=>c._annule).map(c=>c.id));document.querySelectorAll(".ciSel").forEach(x=>x.checked=an.has(x.value));};
+  $("#ciArchSel").onclick=()=>ciArch([...document.querySelectorAll(".ciSel:checked")].map(x=>x.value),voirArch?null:new Date().toISOString());
+  document.querySelectorAll("[data-archci]").forEach(b=>b.onclick=()=>ciArch([b.dataset.archci],b.dataset.arch==='1'?null:new Date().toISOString()));
   document.querySelectorAll("[data-copyci]").forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.copyci).then(()=>toast("Lien copié !")).catch(()=>toast("Copie impossible"));});
   document.querySelectorAll("[data-viewci]").forEach(b=>b.onclick=()=>voirCheckin(b.dataset.viewci,list));
 }
