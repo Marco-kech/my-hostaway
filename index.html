@@ -5847,7 +5847,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-21h00';
+const DPM_BUILD='2026-12-26-21h10';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -14014,7 +14014,7 @@ async function renderMessagesBien(target){
     const [rm,rl,rb,rk,rp]=await Promise.all([
       sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,sujet,delai_h,heure_envoi,actif_ota,actif_direct').order('nom'),
       sb.from('modele_bien').select('*').eq('bien_id',bienId),
-      sb.from('bien').select('nom,adresse,parametres').eq('id',bienId).maybeSingle(),
+      sb.from('bien').select('nom,adresse,latitude,longitude,parametres').eq('id',bienId).maybeSingle(),
       sb.from('fait_connaissance').select('id,bien_id,categorie,texte').or('bien_id.eq.'+bienId+',bien_id.is.null'),
       sb.from('parcours_reglage').select('actif').eq('tenant_id',state.tenant.id).maybeSingle()
     ]);
