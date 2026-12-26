@@ -695,6 +695,7 @@ function renderVoy(d,app){
   const pers=s.pers||s.nb_personnes;
   const badge='<span class="pill" style="background:'+(paiementMode==='ligne'?'#eaf2ff;color:#1b4b91':'#fff3cd;color:#7a5b00')+'">'+esc(paiementMode==='ligne'?L('paiement_ligne'):L('paiement_note'))+'</span>';
   let body='';
+  const geo=(b.latitude!=null&&b.longitude!=null&&String(b.latitude).trim()!==''&&String(b.longitude).trim()!=='')?(String(b.latitude).trim()+','+String(b.longitude).trim()):'';
   if(TAB===0){
     body+='<div class="card"><h3>'+esc(L('sejour'))+' — '+esc(b.nom||'')+'</h3><div style="display:flex;gap:16px;flex-wrap:wrap">'
       + infoRow(L('arrivee'), s.arrivee?(esc(s.arrivee)+(hArr?' · '+hArr:'')):'')
@@ -704,14 +705,14 @@ function renderVoy(d,app){
     body+='<div class="card"><h3>📶 '+esc(L('wifi'))+'</h3>'+infoRow(L('reseau'),wifiNom)+infoRow(L('code'),wifiCode)+'</div>';
     const acc=infoRow('🔢 '+L('portail'),codePortail)+infoRow('🗝 '+L('boite_apt'),codeBoiteApt)+infoRow('🚪 '+L('boite_rdc'),codeRdc)+infoRow('🚗 '+L('garage'),codeGarage)+infoRow(L('checkin'),checkin)+infoRow(L('checkout'),checkout);
     if(acc) body+='<div class="card"><h3>🔑 '+esc(L('acces'))+'</h3>'+acc+'</div>';
-    if(adresse) body+='<div class="card"><h3>📍 '+esc(L('itineraire'))+'</h3>'+infoRow(L('adresse'),adresse)+lnkBtn(mapsLink(adresse),'🗺️ '+esc(L('itineraire')),true)+'</div>';
+    if(adresse||geo) body+='<div class="card"><h3>📍 '+esc(L('itineraire'))+'</h3>'+infoRow(L('adresse'),adresse)+lnkBtn(mapsLink(geo||adresse),'🗺️ '+esc(L('itineraire')),true)+'</div>';
     if(contactNom||contactTel||contactUrg){let c='<div class="card"><h3>☎️ '+esc(L('contact'))+'</h3>'+infoRow(L('contact'),contactNom)+infoRow('Tél.',contactTel)+infoRow('🆘 '+L('urgence'),contactUrg);
       if(contactTel) c+='<div>'+lnkBtn('tel:'+esc(contactTel),'📞 '+esc(L('appeler')),false)+lnkBtn(waLink(contactTel),'💬 '+esc(L('whatsapp')),true)+'</div>';
       body+=c+'</div>';}
     if(instructions) body+='<div class="card"><h3>'+esc(L('instructions'))+'</h3><p style="margin:0;font-size:14px;white-space:pre-wrap">'+esc(instructions)+'</p></div>';
     if(regles) body+='<div class="card"><h3>'+esc(L('regles'))+'</h3><p style="margin:0;font-size:14px;white-space:pre-wrap">'+esc(regles)+'</p></div>';
     /* À proximité — points fixes Marrakech, itinéraires depuis l'adresse du bien */
-    const dirLink=dest=>'https://www.google.com/maps/dir/?api=1'+(adresse?'&origin='+encodeURIComponent(adresse):'')+'&destination='+encodeURIComponent(dest);
+    const dirLink=dest=>'https://www.google.com/maps/dir/?api=1'+((geo||adresse)?'&origin='+encodeURIComponent(geo||adresse):'')+'&destination='+encodeURIComponent(dest);
     const spots=[['Jemaa el-Fnaa','Jemaa el-Fnaa, Marrakech'],['Guéliz','Guéliz, Marrakech'],['Aéroport Ménara','Aéroport Marrakech Ménara, Marrakech']];
     body+='<div class="card"><h3>🧭 '+esc(L('proximite'))+'</h3><div>'+spots.map(sp=>lnkBtn(dirLink(sp[1]),esc(sp[0]),true)).join('')+'</div></div>';
   } else if(TAB===1||TAB===2){
