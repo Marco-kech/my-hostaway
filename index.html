@@ -3327,7 +3327,7 @@ function setLatLng(lat,lng){
 }
 /* Adresse lue à l'endroit du repère (OpenStreetMap), affichée sous la carte : permet de voir tout de suite si le repère et l'adresse racontent la même chose.
    Rien n'est écrit dans la fiche sans clic sur « Utiliser cette adresse ». */
-let _mapRevT=null, _mapRevLast=null;
+let _mapRevT=null, _mapRevLast=null, _mapRevG=null, _mapRevO=null;
 /* Google Maps (facultatif) : si une clé est enregistrée dans les réglages (cle « google_maps »), l'adresse au repère et la recherche passent par Google,
    la même source que Booking. Sans clé, ou si Google ne répond pas, on reste sur OpenStreetMap. La clé est saisie par l'utilisateur, jamais écrite dans le code. */
 let _gmKey=null, _gmLoading=null, _gmKo=false;
@@ -3363,49 +3363,54 @@ async function gmEnregistrer(){
   await gmEtat();
   if(_bienMarker){ const p=_bienMarker.getLatLng(); mapReverse(p.lat,p.lng); }
 }
+async function _revGoogle(lat,lng){
+  try{
+    const G=await gmGeocoder(); if(!G||_gmKo) return null;
+    const out=await G.geocode({location:{lat:Number(lat),lng:Number(lng)}});
+    const res=(out&&out.results||[]).find(x=>(x.types||[]).some(t=>['street_address','premise','subpremise','route','establishment','point_of_interest','plus_code'].indexOf(t)>=0)&&(x.types||[]).indexOf('plus_code')<0)||(out&&out.results||[])[0];
+    if(!res) return null;
+    const rue=[gmComp(res,'street_number'),gmComp(res,'route')].filter(Boolean).join(' ');
+    const quartier=gmComp(res,'sublocality')||gmComp(res,'neighborhood')||gmComp(res,'sublocality_level_1');
+    const ligne=[gmComp(res,'premise'),rue,quartier].filter(Boolean).join(', ');
+    return {adresse:ligne||String(res.formatted_address||'').split(',').slice(0,2).join(',').trim(),code_postal:gmComp(res,'postal_code'),ville:gmComp(res,'locality'),full:String(res.formatted_address||'')};
+  }catch(e){ return null; }
+}
+async function _revOsm(lat,lng){
+  try{
+    const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=fr&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lng),{headers:{'Accept':'application/json'}});
+    const j=await r.json(); if(!j||j.error||!j.display_name) return null; const A=j.address||{};
+    const rue=[A.house_number,A.road||A.pedestrian||A.footway].filter(Boolean).join(' ');
+    const quartier=A.neighbourhood||A.quarter||A.suburb||A.city_district||'';
+    const ville=A.city||A.town||A.village||A.municipality||'';
+    const ligne=[A.amenity||A.building||A.residential||'',rue,quartier].filter(Boolean).join(', ');
+    return {adresse:ligne||j.display_name.split(',').slice(0,3).join(',').trim(),code_postal:A.postcode||'',ville:ville,full:j.display_name};
+  }catch(e){ return null; }
+}
+function _revLigne(titre,src,data){
+  if(!data) return '<div style="margin:4px 0;padding-top:5px;border-top:1px solid var(--line)"><b style="color:var(--ink,#14352A)">'+titre+' :</b> <span class="muted">aucune adresse connue à cet endroit</span></div>';
+  return '<div style="margin:4px 0;padding-top:5px;border-top:1px solid var(--line)"><b style="color:var(--ink,#14352A)">'+titre+' :</b> '+esc(data.full||data.adresse||'')
+    +' <button type="button" class="btn o sm" style="margin-left:4px" onclick="mapUtiliserAdresse(\''+src+'\')" title="Recopie cette adresse dans la fiche (et code postal / ville s\'ils sont vides)">Utiliser celle-ci</button></div>';
+}
 function mapReverse(lat,lng){
   const box=document.getElementById('mapAdresse'); if(!box) return;
-  clearTimeout(_mapRevT);
+  clearTimeout(_mapRevT); _mapRevG=null; _mapRevO=null;
   box.innerHTML='Adresse au repère : recherche…';
   _mapRevT=setTimeout(async()=>{
-    try{
-      const G=await gmGeocoder();
-      if(G){
-        const out=await G.geocode({location:{lat:Number(lat),lng:Number(lng)}});
-        const res=(out&&out.results||[]).find(x=>(x.types||[]).some(t=>['street_address','premise','subpremise','route','establishment','point_of_interest','plus_code'].indexOf(t)>=0)&&(x.types||[]).indexOf('plus_code')<0)||(out&&out.results||[])[0];
-        if(res&&!_gmKo){
-          const rue=[gmComp(res,'street_number'),gmComp(res,'route')].filter(Boolean).join(' ');
-          const quartier=gmComp(res,'sublocality')||gmComp(res,'neighborhood')||gmComp(res,'sublocality_level_1');
-          const ligne=[gmComp(res,'premise'),rue,quartier].filter(Boolean).join(', ');
-          _mapRevLast={adresse:ligne||String(res.formatted_address||'').split(',').slice(0,2).join(',').trim(),code_postal:gmComp(res,'postal_code'),ville:gmComp(res,'locality')};
-          box.innerHTML='<b style="color:var(--ink,#14352A)">Adresse au repère (Google) :</b> '+esc(res.formatted_address||'')
-            +'<div style="margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+'</span>'
-            +'<button type="button" class="btn o sm" onclick="mapUtiliserAdresse()" title="Recopie cette adresse dans le champ Adresse de la fiche (et le code postal s\'il est vide)">Utiliser cette adresse</button>'
-            +'<a href="https://www.google.com/maps?q='+Number(lat).toFixed(6)+','+Number(lng).toFixed(6)+'" target="_blank" rel="noopener">voir sur Google Maps ↗</a></div>';
-          return;
-        }
-      }
-    }catch(e){ /* Google indisponible : on continue sur OpenStreetMap */ }
-    try{
-      const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=fr&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lng),{headers:{'Accept':'application/json'}});
-      const j=await r.json(); const A=(j&&j.address)||{};
-      if(!j||j.error||!j.display_name){ box.innerHTML='Adresse au repère : aucune adresse connue à cet endroit (GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+').'; _mapRevLast=null; return; }
-      const rue=[A.house_number,A.road||A.pedestrian||A.footway].filter(Boolean).join(' ');
-      const quartier=A.neighbourhood||A.quarter||A.suburb||A.city_district||'';
-      const ville=A.city||A.town||A.village||A.municipality||'';
-      const ligne=[A.amenity||A.building||A.residential||'',rue,quartier].filter(Boolean).join(', ');
-      _mapRevLast={adresse:ligne||j.display_name.split(',').slice(0,3).join(',').trim(),code_postal:A.postcode||'',ville:ville};
-      box.innerHTML='<b style="color:var(--ink,#14352A)">Adresse au repère :</b> '+esc(j.display_name)
-        +'<div style="margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+'</span>'
-        +'<button type="button" class="btn o sm" onclick="mapUtiliserAdresse()" title="Recopie cette adresse dans le champ Adresse de la fiche (et le code postal s\'il est vide)">Utiliser cette adresse</button>'
-        +'<a href="https://www.google.com/maps?q='+Number(lat).toFixed(6)+','+Number(lng).toFixed(6)+'" target="_blank" rel="noopener">voir sur Google Maps ↗</a></div>';
-    }catch(e){ box.innerHTML='Adresse au repère : recherche indisponible (connexion). GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6)+'.'; _mapRevLast=null; }
+    const [g,o]=await Promise.all([_revGoogle(lat,lng),_revOsm(lat,lng)]);
+    _mapRevG=g; _mapRevO=o; _mapRevLast=g||o;
+    const gps='GPS '+Number(lat).toFixed(6)+', '+Number(lng).toFixed(6);
+    if(!g&&!o){ box.innerHTML='Adresse au repère : aucune adresse connue à cet endroit ('+gps+').'; return; }
+    box.innerHTML='<div style="font-size:12px;color:var(--muted)">Choisissez l\'adresse à recopier dans la fiche — '+gps+' :</div>'
+      +_revLigne('Adresse Google','g',g)
+      +_revLigne('Adresse OpenStreetMap','o',o)
+      +'<div style="margin-top:5px"><a href="https://www.google.com/maps?q='+Number(lat).toFixed(6)+','+Number(lng).toFixed(6)+'" target="_blank" rel="noopener">voir sur Google Maps ↗</a></div>';
   },600);
 }
-function mapUtiliserAdresse(){
-  if(!_mapRevLast) return;
+function mapUtiliserAdresse(src){
+  const data = src==='o' ? _mapRevO : (src==='g' ? _mapRevG : _mapRevLast);
+  if(!data) return;
   const set=(id,v,seulementSiVide)=>{ const e=document.getElementById(id); if(!e||!v) return false; if(seulementSiVide&&String(e.value||'').trim()) return false; e.value=v; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return true; };
-  const ok=set('f_adresse',_mapRevLast.adresse,false); set('f_code_postal',_mapRevLast.code_postal,true); set('f_ville',_mapRevLast.ville,true);
+  const ok=set('f_adresse',data.full||data.adresse,false); set('f_code_postal',data.code_postal,true); set('f_ville',data.ville,true);
   if(typeof toast==='function') toast(ok?'Adresse recopiée dans la fiche — vérifiez-la puis enregistrez':'Champ Adresse introuvable');
 }
 function _bienMarkerDrag(){ if(_bienMarker){ const p=_bienMarker.getLatLng(); setLatLng(p.lat,p.lng); mapReverse(p.lat,p.lng); } }
