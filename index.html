@@ -7859,7 +7859,7 @@ async function renderCgOptions(){
   const ongBlock=`<div style="padding:12px 16px;border-top:1px solid #eee"><b>Onglets affichés au voyageur pour ce bien</b>
     <p class="phnote" style="padding:4px 0 8px">Décochez les onglets inutiles pour ce bien (ex. aucun partenaire ni prestation interne → masquer « Sur place » et « À l'extérieur »). Rien de coché = tous les onglets s'affichent.</p>
     <div style="display:flex;gap:16px;flex-wrap:wrap">${ONG.map(o=>`<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" class="cgOng" value="${o[0]}" ${ongSel.includes(o[0])?"checked":""}> ${o[1]}</label>`).join("")}</div>
-    <div style="margin-top:10px"><button class="btn" id="cgOngSave">Enregistrer les onglets</button> <span class="err" id="cgOngErr"></span></div></div>`;
+    <div style="margin-top:10px"><button class="btn" id="cgOngSave">Enregistrer les onglets</button> <button class="btn o" id="cgVoyApercu">👁 Aperçu voyageur (Mon bien)</button> <span class="err" id="cgOngErr"></span></div></div>`;
   $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Ce que voit le voyageur, bien par bien</h3><span class="sp"></span>
       <select id="cgBienSel">${biens.map(x=>`<option value="${x.id}" ${x.id===b.id?"selected":""}>${esc(x.nom||x.id.slice(0,8))}</option>`).join("")}</select></div>
     <p class="phnote">Choisissez les prestations proposées dans ce bien. ${restreint?`Sélection personnalisée : <b>${miens.length}</b> prestation(s) retenue(s).`:`Réglage par défaut : <b>toutes</b> les prestations applicables sont proposées.`} Les prestations internes n'apparaissent que pour les biens de leur propriétaire.</p>
@@ -7874,6 +7874,31 @@ async function renderCgOptions(){
       sv.disabled=true; const up=await sb.from("bien").update({parametres:params}).eq("id",b.id); sv.disabled=false;
       if(up.error){$("#cgOngErr").textContent=up.error.message;return;}
       b.parametres=params; toast("Onglets enregistrés"); logAction('modification','bien',b.id,'Onglets voyageur');
+  }; }
+  { const av=$("#cgVoyApercu"); if(av) av.onclick=()=>{
+      const P=b.parametres||{}; const g=k=>P[k]||'';
+      const nomC=g('gardien_nom')||g('contact_nom'); const telC=g('gardien_tel')||g('contact_tel');
+      const row=(l,v)=>v?`<div style="margin-bottom:8px"><div style="font-size:12px;color:#6b6b5e">${esc(l)}</div><div style="font-weight:600">${esc(v)}</div></div>`:'';
+      const card=(t,inner)=>inner?`<div style="background:#fff;border:1px solid #eee;border-radius:12px;padding:14px;margin-bottom:12px"><h4 style="margin:0 0 10px">${esc(t)}</h4>${inner}</div>`:'';
+      const acces=row('🔢 Code de porte',g('code_porte'))+row('🗝 Boîte à clés — logement',g('code_boite_appartement'))+row('🚪 Boîte à clés — entrée',g('code_entree_rdc'))+row('🚗 Code garage',g('code_garage'))+row('Arrivée à partir de',g('heure_arrivee'))+row('Départ avant',g('heure_depart'));
+      const contact=row('Contact sur place',nomC)+row('Téléphone',telC)+row('Horaires gardien',g('gardien_horaires'))+row(`🆘 Contact d'urgence`,g('contact_urgence'));
+      let html=(g('description')?`<p style="color:#555">${esc(g('description'))}</p>`:'')
+        +card('📶 Wifi',row('Réseau',g('wifi_nom'))+row('Code',g('wifi_mdp')))
+        +card('🔑 Accès',acces)
+        +card('☎️ Contact',contact)
+        +card(`Instructions d'arrivée`,g('instructions_arrivee')?`<div style="white-space:pre-wrap">${esc(g('instructions_arrivee'))}</div>`:'')
+        +card('Règles de la maison',g('reglement_interieur')?`<div style="white-space:pre-wrap">${esc(g('reglement_interieur'))}</div>`:'')
+        +card('Caution',row('Montant',g('caution')));
+      const vide=html.trim().length===0;
+      const ov=document.createElement('div'); ov.id='apVoyBien';
+      ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:stretch;justify-content:center;padding:14px';
+      ov.innerHTML=`<div style="background:#FBFAF6;max-width:640px;width:100%;border-radius:14px;overflow:auto;box-shadow:0 12px 44px rgba(0,0,0,.35)">
+        <div style="background:#14352A;color:#FBFAF6;padding:12px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0">
+          <b>Aperçu voyageur — Mon bien</b><span style="background:#C9A227;color:#14352A;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700">${esc(b.nom||'')}</span>
+          <span style="flex:1"></span><button id="apVoyClose" style="background:none;border:none;color:#FBFAF6;font-size:24px;cursor:pointer;line-height:1">×</button></div>
+        <div style="padding:16px">${vide?'<p style="color:#7a5b00">Aucune information renseignée pour ce bien (wifi, codes, contact…). Remplis la fiche du bien pour voir le rendu.</p>':html}</div></div>`;
+      document.body.appendChild(ov);
+      $("#apVoyClose").onclick=()=>ov.remove(); ov.addEventListener('click',ev=>{if(ev.target===ov)ov.remove();});
   }; }
   if(!applic.length)return;
   const ecrire=async rows=>{
