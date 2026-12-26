@@ -297,7 +297,7 @@ function pVoirSejour(bnom,idx){const s=(DATA.sejours||[])[idx];if(!s)return;cons
 
 /* Prix d'un séjour : « vendu » = montant réellement facturé par la plateforme ; « affiché » = tarif mis en vente par DPM. */
 function pPrixSej(s,b){const n=pNuits(s.arrivee,s.depart)||1;const OK=['confirmee','terminee','en_attente','demande'];
-  const r=((DATA&&DATA.reservations)||[]).find(x=>x.bien_id===s.bien_id&&x.arrivee===s.arrivee&&x.depart===s.depart&&OK.includes(x.statut));
+  const r=((DATA&&DATA.sejours)||[]).find(x=>x.bien_id===s.bien_id&&x.arrivee===s.arrivee&&x.depart===s.depart&&OK.includes(x.statut));
   const cat=n*Number((b&&b.prix_nuit)||0);const vendu=Number(s.prix_total)>0?Number(s.prix_total):cat;
   const aff=r&&Number(r.prix_demande)>0?Number(r.prix_demande):(cat||vendu);const c=r&&((DATA.cpl||{}).commissions||{})[r.id];return{n,vendu,aff,com:c?Number(c.mad):0};}
 /* Facture de fin de période : commission DPM calculée sur le prix vendu, déduite du net après commission de la plateforme. */
@@ -414,7 +414,7 @@ function renderProp(d,app){
     const lab={attente:'En attente',confirme:'Confirmé',refuse:'Refusé',fait:'Réalisé',venu:'Venu',annule:'Annulé'};
     const rows=vis.map(r=>'<tr><td>'+(r.prestation&&r.prestation.ico?r.prestation.ico+' ':'')+esc((r.prestation&&r.prestation.nom)||'—')+(r.note?'<div class="muted" style="font-size:12px">'+esc(r.note)+'</div>':'')+'</td><td>'+esc((r.bien&&r.bien.nom)||'—')+'</td><td>'+pDateFR(r.date)+(r.heure?' · '+esc(r.heure):'')+'</td><td class="r">'+(r.qte||1)+'</td><td class="r">'+money(r.montant)+'</td><td><span class="pill">'+esc(lab[r.statut]||r.statut)+'</span></td></tr>').join('');
     /* Séjours des voyageurs (25 déc. 2026) : arrivée, départ, nuits, source, statut, montant. Les services internes restent dessous. */
-    const _rl=(d.reservations||[]); const _f=PST.sejFiltre||'actives';
+    const _rl=(d.sejours||[]); const _f=PST.sejFiltre||'actives';
     const _stL={confirmee:'Confirmée',terminee:'Terminée',en_attente:'En attente',demande:'Demande',annulee:'Annulée',no_show:'Non présenté',sejour_proprietaire:'Séjour propriétaire'};
     const _stC={confirmee:'#e9f5ea;color:#1e8449',terminee:'#eee;color:#555',en_attente:'#fff3cd;color:#8a6d00',demande:'#fff3cd;color:#8a6d00',annulee:'#fdecea;color:#c0392b',no_show:'#fdecea;color:#c0392b'};
     const _srcL={booking:'Booking.com',airbnb:'Airbnb',vrbo:'Vrbo',abritel:'Abritel',expedia:'Expedia',direct:'Réservation directe',autre:'Autre'};
