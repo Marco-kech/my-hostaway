@@ -5847,7 +5847,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-20h40';
+const DPM_BUILD='2026-12-26-21h00';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -13572,7 +13572,7 @@ async function initTemplatesMsg(){
       {nom:"Rappel check-in en ligne",canal:"plateforme",sujet:"Complétez votre fiche d'arrivée",corps:"Bonjour {prenom},\n\nPour préparer votre arrivée à {bien}, merci de compléter votre fiche de pré-arrivée (identité des voyageurs, heure d'arrivée). Cela ne prend que 2 minutes :\n\n{lien_fiche}\n\nC'est aussi l'enregistrement légal obligatoire des voyageurs pour votre hébergement au Maroc. Merci d'avance !\n\nL'équipe DPM Conciergerie",evenement:"fiche_disponible",delai_h:0,actif:true},
       {nom:"Relance paiement (J-14)",canal:"plateforme",sujet:"Rappel — solde de votre séjour",corps:"Bonjour {prenom},\n\nPetit rappel : un solde de {reste_du} reste à régler pour votre séjour à {bien} ({arrivee} — {depart}). Vous pouvez le régler dès maintenant pour finaliser votre réservation. Si c'est déjà fait, merci d'ignorer ce message.\n\nCordialement,\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-336,actif:true,actif_ota:false,actif_direct:true,condition_envoi:"reste_du_positif"},
       {nom:"Relance paiement (J-3)",canal:"plateforme",sujet:"Rappel — solde restant pour votre séjour",corps:"Bonjour {prenom},\n\nUn solde de {reste_du} reste à régler pour votre séjour à {bien} ({arrivee} — {depart}). Merci de bien vouloir procéder au règlement avant votre arrivée. Si c'est déjà fait, ne tenez pas compte de ce message.\n\nCordialement,\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-72,actif:true,actif_ota:false,actif_direct:true,condition_envoi:"reste_du_positif"},
-      {nom:"Instructions d'arrivée",canal:"plateforme",sujet:"Vos informations d'arrivée",corps:"Bonjour {prenom},\n\nVotre séjour approche ! Voici vos informations d'arrivée pour {bien} :\n\n📍 Adresse : {adresse}\n🗺 Itinéraire : {lien_carte}\n{infos_arrivee}\n\nTrès bon voyage !\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-48,actif:true},
+      {nom:"Instructions d'arrivée",canal:"plateforme",sujet:"Vos informations d'arrivée",corps:"Bonjour {prenom},\n\nVotre séjour approche ! Voici vos informations d'arrivée pour {bien} :\n\n📍 Adresse : {adresse}\n🗺 Point GPS (touchez le lien pour ouvrir l'itinéraire) : {lien_carte}\n{infos_arrivee}\n\nTrès bon voyage !\nL'équipe DPM Conciergerie",evenement:"avant_arrivee",delai_h:-48,actif:true},
       {nom:"Bienvenue — jour d'arrivée",canal:"whatsapp",sujet:"",corps:"Bonjour {prenom} 👋\n\nBienvenue à {bien} ! Nous espérons que votre trajet s'est bien passé. N'hésitez pas à nous écrire pour la moindre question pendant votre séjour.\n\nExcellent séjour ! 🌴\nL'équipe DPM Conciergerie",evenement:"arrivee",delai_h:2,actif:true},
       {nom:"Remerciement post-séjour (OTA)",canal:"plateforme",sujet:"Merci pour votre séjour",corps:"Bonjour {prenom},\n\nMerci d'avoir séjourné à {bien} ! Votre avis compte beaucoup pour nous : si vous avez un instant, un commentaire sur la plateforme de réservation nous aiderait énormément. ⭐\n\nAu plaisir de vous accueillir à nouveau,\nL'équipe DPM Conciergerie",evenement:"apres_depart",delai_h:24,actif:true,actif_ota:true,actif_direct:false},
       {nom:"Remerciement & avis Google (direct)",canal:"plateforme",sujet:"Merci pour votre séjour",corps:"Bonjour {prenom},\n\nMerci d'avoir séjourné à {bien} ! Nous espérons que tout s'est bien passé. Si vous avez aimé, un avis Google nous aiderait énormément — ça prend une minute :\n\n{lien_avis}\n\nEt si quelque chose n'allait pas, répondez-nous directement, on s'en occupe.\n\nÀ très bientôt,\nL'équipe DPM Conciergerie",evenement:"apres_depart",delai_h:24,actif:true,actif_ota:false,actif_direct:true},
@@ -14037,7 +14037,8 @@ async function renderMessagesBien(target){
     .replace(/\{contact_urgence\}/g,E(p.contact_urgence)).replace(/\{ville\}/g,E(p.ville)).replace(/\{heure_arrivee_fin\}/g,E(p.heure_arrivee_fin))
     .replace(/\{code_entree_rdc\}/g,E(p.code_entree_rdc)).replace(/\{code_boite_appartement\}/g,E(p.code_boite_appartement)).replace(/\{code_garage\}/g,E(p.code_garage))
     .replace(/\{gardien_nom\}/g,E(p.gardien_nom)).replace(/\{gardien_tel\}/g,E(p.gardien_tel)).replace(/\{gardien_horaires\}/g,E(p.gardien_horaires)).replace(/\{reglement\}/g,E(p.reglement_interieur))
-    .replace(/\{[a-z_]+\}/g,m=>'<span style="color:#2f6fb0">'+m+'</span>');
+    .replace(/\{[a-z_]+\}/g,m=>'<span style="color:#2f6fb0">'+m+'</span>')
+    .replace(/https?:\/\/[^\s<]+/g,u=>'<a href="'+u+'" target="_blank" rel="noopener" style="color:#14352A;text-decoration:underline">'+u+'</a>');
   const destOf=m=>m.destinataire||'voyageur';
   const isRecur=m=>m.evenement==='jour_semaine';
   const inCat=m=>CAT==='recur'?isRecur(m):!isRecur(m);
