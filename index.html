@@ -13933,7 +13933,7 @@ async function renderMessagesBien(target){
   let mods=[],links=[],fiche={},kb=[],pv=null;
   try{
     const [rm,rl,rb,rk,rp]=await Promise.all([
-      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,delai_h,heure_envoi,actif_ota,actif_direct').order('nom'),
+      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,sujet,delai_h,heure_envoi,actif_ota,actif_direct').order('nom'),
       sb.from('modele_bien').select('*').eq('bien_id',bienId),
       sb.from('bien').select('nom,adresse,parametres').eq('id',bienId).maybeSingle(),
       sb.from('fait_connaissance').select('id,bien_id,categorie,texte').or('bien_id.eq.'+bienId+',bien_id.is.null'),
@@ -14008,10 +14008,10 @@ async function renderMessagesBien(target){
     const autoMods=mods.filter(m=>!isRecur(m));
     const otaL=autoMods.filter(m=>m.actif_ota!==false);
     const dirL=autoMods.filter(m=>m.actif_ota===false&&m.actif_direct!==false);
-    const rowsOf=list=>list.map(m=>{const ok=m.corps&&String(m.corps).trim();return `<tr><td style="padding:5px 6px;border-bottom:1px solid var(--bd)"><b>${esc(m.nom)}</b></td><td style="padding:5px 6px;border-bottom:1px solid var(--bd)">${esc(decl(m))}</td><td style="padding:5px 6px;border-bottom:1px solid var(--bd)">${esc(canM[m.canal]||m.canal||'—')}</td><td style="padding:5px 6px;border-bottom:1px solid var(--bd);color:${ok?'#1f9d57':'#b4821a'};font-weight:bold">${ok?'✓ texte':'⚠ vide'}</td></tr>`;}).join('');
+    const rowsOf=list=>list.map(m=>{const ok=m.corps&&String(m.corps).trim();return `<tr class="recRow" data-mid="${m.id}" style="cursor:pointer" title="Cliquez pour ouvrir / modifier le message"><td style="padding:5px 6px;border-bottom:1px solid var(--bd)"><b>${esc(m.nom)}</b></td><td style="padding:5px 6px;border-bottom:1px solid var(--bd)">${esc(decl(m))}</td><td style="padding:5px 6px;border-bottom:1px solid var(--bd)">${esc(canM[m.canal]||m.canal||'—')}</td><td style="padding:5px 6px;border-bottom:1px solid var(--bd);color:${ok?'#1f9d57':'#b4821a'};font-weight:bold">${ok?'✓ texte':'⚠ vide'}</td></tr>`;}).join('');
     inner+=`<div style="border:1px solid var(--or);border-radius:10px;margin-bottom:14px;overflow:hidden">
       <div style="background:#fffdf5;padding:9px 12px;font-weight:bold;color:var(--v)">📅 Messages automatiques OTA (Airbnb / Booking / VRBO) — recensement</div>
-      <div style="padding:10px 12px"><p class="mt" style="margin:0 0 8px">Ce qui part automatiquement sur les réservations OTA, avec le déclenchement. Vérifie que chaque texte est rempli.</p>
+      <div style="padding:10px 12px"><p class="mt" style="margin:0 0 8px">Ce qui part automatiquement sur les réservations OTA, avec le déclenchement. Vérifie que chaque texte est rempli. Clique sur une ligne pour ouvrir et modifier le message.</p>
       <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr><th style="text-align:left;padding:5px 6px;border-bottom:2px solid var(--bd)">Message</th><th style="text-align:left;padding:5px 6px;border-bottom:2px solid var(--bd)">Quand</th><th style="text-align:left;padding:5px 6px;border-bottom:2px solid var(--bd)">Canal</th><th style="text-align:left;padding:5px 6px;border-bottom:2px solid var(--bd)">Texte</th></tr></thead><tbody>${otaL.length?rowsOf(otaL):'<tr><td colspan="4" class="mt" style="padding:6px">Aucun</td></tr>'}</tbody></table>
       ${dirL.length?`<div style="margin:12px 0 4px;font-weight:bold;color:var(--g);font-size:12px">Réservés aux réservations directes (ne partent pas sur OTA)</div><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tbody>${rowsOf(dirL)}</tbody></table>`:''}
       </div></div>`;
@@ -14046,6 +14046,25 @@ async function renderMessagesBien(target){
       <select data-add="${gk}"><option value="">${dispo.length?'— choisir dans la bibliothèque —':'(tous déjà ajoutés)'}</option>${dispo.map(m=>`<option value="${m.id}">${esc(m.nom)}</option>`).join('')}</select></div>`;
   });
   body.innerHTML=inner;
+  /* Recensement OTA : clic sur une ligne = ouvrir le message et le modifier (modele global) */
+  body.querySelectorAll('.recRow').forEach(tr=>tr.onclick=()=>{
+    const m=mods.find(x=>x.id===tr.dataset.mid); if(!m)return;
+    const canM2={plateforme:'OTA (plateforme)',whatsapp:'WhatsApp',email:'E-mail',sms:'SMS',interne:'App',airbnb:'Airbnb',booking:'Booking'};
+    ouvrir(`<div class="h"><h3>${esc(m.nom||'Message')}</h3><button class="x" onclick="fermer()">×</button></div>`
+      +`<div class="b"><p class="muted" style="margin-top:0">${esc(decl(m))} · ${esc(canM2[m.canal]||m.canal||'—')}</p>`
+      +`<label style="font-weight:600;font-size:12px">Sujet</label>`
+      +`<input id="recSuj" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px;margin:4px 0 10px" value="${esc(m.sujet||'').replace(/"/g,'&quot;')}">`
+      +`<label style="font-weight:600;font-size:12px">Message</label>`
+      +`<textarea id="recCorps" style="width:100%;min-height:200px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;margin-top:4px">${esc(m.corps||'')}</textarea>`
+      +`<p class="muted" style="margin:8px 0 0">Balises possibles : {bien}, {prenom}, {code_porte}, {wifi}, {arrivee}, {depart}… Ce modèle s'applique à tous les biens qui l'utilisent.</p></div>`
+      +`<div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn g" id="recSave">Enregistrer</button></div>`);
+    document.getElementById('recSave').onclick=async()=>{
+      const corps=document.getElementById('recCorps').value, sujet=document.getElementById('recSuj').value;
+      const {error}=await sb.from('modele_message').update({corps,sujet}).eq('id',m.id);
+      if(error){toast('Erreur : '+error.message);return;}
+      m.corps=corps; m.sujet=sujet; fermer(); toast('Message enregistré'); renderMessagesBien();
+    };
+  });
   if(document.getElementById('mbPvOpen'))document.getElementById('mbPvOpen').onclick=()=>goRub('inbox','auto');
   body.querySelectorAll('[data-add]').forEach(s=>s.onchange=async()=>{const id=s.value;if(!id)return;const m=mods.find(x=>x.id===id)||{};await upsert(id,{actif:true,canal:[m.canal==='whatsapp'?'whatsapp':'app'],mode:'brouillon',resa_ota:true,resa_direct:true});toast('Ajouté à ce bien');renderMessagesBien();});
   body.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{await removeLink(b.getAttribute('data-del'));toast('Retiré de ce bien');renderMessagesBien();});
