@@ -442,6 +442,7 @@ function render(D){
   if(demo==='menage'||demo==='chef'){ DEMO=true; TOKEN='demo'; render(demoMenage(demo)); return; }
   const t=jeton(); TOKEN=t;
   if(!t){erreur('Lien incomplet. Utilise le lien personnel qui t\'a été envoyé.');return;}
+  if(!u.searchParams.has('adm'))rpc('lien_connexion',{p_type:'menage',p_cle:t,p_appareil:navigator.userAgent}).catch(()=>{});
   try{
     const D=await rpc('menage_espace_par_jeton',{p_jeton:t});
     if(!D||D.error){erreur((D&&D.error)||'Accès impossible.');return;}

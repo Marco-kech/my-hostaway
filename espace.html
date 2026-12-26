@@ -790,6 +790,7 @@ function demoEspace(role){
   if(demo==='partenaire'||demo==='proprietaire'||demo==='voyageur'){ DATA=demoEspace(demo); render(); return; }
   const vj=u.searchParams.get('v');
   if(vj){
+    if(!u.searchParams.has('adm'))rpc('lien_connexion',{p_type:'voyageur',p_cle:vj,p_appareil:navigator.userAgent}).catch(()=>{});
     try{
       const d=await rpc('espace_voyageur_par_jeton',{p_jeton:vj});
       if(!d||d.error){erreur(d&&d.error?d.error:'Lien invalide.');return;}
@@ -798,6 +799,7 @@ function demoEspace(role){
     return;
   }
   const t=tok();TOKEN=t;
+  if(t&&!u.searchParams.has('adm'))rpc('lien_connexion',{p_type:'espace',p_cle:t,p_appareil:navigator.userAgent}).catch(()=>{});
   if(!t){erreur('Aucun lien fourni.');return;}
   try{
     const d=await rpc('espace_par_lien',{p_token:t});

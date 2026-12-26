@@ -5826,7 +5826,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-02h20';
+const DPM_BUILD='2026-12-26-14h30';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -8211,47 +8211,90 @@ async function renderCgLiens(){
 async function renderTousLiens(){
   $("#content").innerHTML=`<div class="center"><span class="spin"></span></div>`;
   const limite=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
-  const [ri,ra,rr,rp,ro,rv,rb]=await Promise.all([
-    sb.from("intervenant").select("id,nom,type,acces_jeton,actif").order("type").order("nom"),
-    sb.from("acces_lien").select("id,role,cible_id,niveau,libelle,actif"),
-    sb.from("reservation").select("id,bien_id,voyageur_id,arrivee,depart,statut,acces_voyageur").in("statut",["confirmee","terminee"]).gte("depart",limite).order("arrivee"),
+  const [ri,ra,rr,rp,ro,rv,rb,rc]=await Promise.all([
+    sb.from("intervenant").select("id,nom,type,acces_jeton,actif,lien_archive_le").order("type").order("nom"),
+    sb.from("acces_lien").select("id,role,cible_id,niveau,libelle,actif,archive_le"),
+    sb.from("reservation").select("id,bien_id,voyageur_id,arrivee,depart,statut,acces_voyageur,lien_archive_le").in("statut",["confirmee","terminee"]).gte("depart",limite).order("arrivee"),
     sb.from("partenaire").select("id,nom").order("nom"),
     sb.from("proprietaire").select("id,nom").order("nom"),
     sb.from("voyageur").select("id,nom"),
-    sb.from("bien").select("id,nom")
+    sb.from("bien").select("id,nom"),
+    sb.from("acces_connexion").select("id,categorie,ref_id,nom,detail,appareil,le").order("le",{ascending:false}).limit(1000)
   ]);
-  const err=ri.error||ra.error||rr.error||rp.error||ro.error||rv.error||rb.error;
+  const err=ri.error||ra.error||rr.error||rp.error||ro.error||rv.error||rb.error||rc.error;
   if(err){$("#content").innerHTML=`<div class="panel"><div class="empty">Erreur : ${esc(err.message)}</div></div>`;return;}
-  const inter=ri.data||[],liens=ra.data||[],resas=rr.data||[],parts=rp.data||[],props=ro.data||[],voys=rv.data||[],biens=rb.data||[];
+  const inter=ri.data||[],liens=ra.data||[],resas=rr.data||[],parts=rp.data||[],props=ro.data||[],voys=rv.data||[],biens=rb.data||[],conns=rc.data||[];
   const dir=location.origin+location.pathname.replace(/[^/]*$/,"");
   const nomDe=(l,id)=>{const x=l.find(y=>y.id===id);return x?(x.nom||"—"):"—";};
-  const lienCell=(url,actif)=>{
+  const tab=window.__tlTab||'menage';
+  const voirArch=!!window.__tlArch;
+  /* Dernière connexion et nombre de connexions par lien */
+  const stat={};conns.forEach(c=>{if(!c.ref_id)return;const s=stat[c.ref_id]||(stat[c.ref_id]={n:0,der:c.le});s.n++;});
+  const dh=iso=>{const d=new Date(iso);return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'})+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});};
+  const derCell=id=>{const s=stat[id];return s?`<span style="font-size:12px">${dh(s.der)}</span><div class="muted" style="font-size:11px">${s.n} connexion${s.n>1?'s':''}</div>`:'<span class="muted" style="font-size:12px">jamais</span>';};
+  const lienCell=(url,actif,ouvrir)=>{
     if(!url)return '<span class="muted" style="font-size:12px">— à créer</span>';
-    return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap${actif===false?';opacity:.5':''}"><input readonly value="${esc(url)}" style="font-size:12px;min-width:220px;flex:1" onclick="this.select()"><button class="btn o sm tlCop" data-u="${esc(url)}">📋 Copier</button><a class="btn o sm" href="${esc(url)}" target="_blank" rel="noopener">Ouvrir</a>${actif===false?' <span class="pill gray" style="font-size:10px">désactivé</span>':''}</div>`;
+    const o=ouvrir||url;const oa=o+(o.includes('?')?'&':'?')+'adm=1';
+    return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap${actif===false?';opacity:.5':''}"><input readonly value="${esc(url)}" style="font-size:12px;min-width:220px;flex:1" onclick="this.select()"><button class="btn o sm tlCop" data-u="${esc(url)}">📋 Copier</button><a class="btn o sm" href="${esc(oa)}" target="_blank" rel="noopener" title="Ouvre le lien sans l'inscrire dans l'historique des connexions">Ouvrir</a>${actif===false?' <span class="pill gray" style="font-size:10px">désactivé</span>':''}</div>`;
   };
+  /* Actions par ligne : archiver / restaurer, supprimer le lien, recréer */
+  const actCell=(kind,id,archive,aLien)=>`<div style="display:flex;gap:6px;flex-wrap:wrap">${archive?`<button class="btn o sm tlArch" data-k="${kind}" data-id="${id}" data-v="0">↩ Restaurer</button>`:`<button class="btn o sm tlArch" data-k="${kind}" data-id="${id}" data-v="1">🗄 Archiver</button>`}${aLien?`<button class="btn o sm tlSup" data-k="${kind}" data-id="${id}" style="color:#a12a2a;border-color:#e3b9b9">🗑 Supprimer</button>`:(kind==='interv'?`<button class="btn o sm tlNew" data-id="${id}">＋ Recréer le lien</button>`:'')}</div>`;
   const roleLbl=t=>({menage:"🧹 Femme de ménage",chef_service:"👱‍♀️ Chef d'équipe / Qualité",chauffeur:"🚗 Chauffeur",petit_dejeuner:"🥐 Petit-déj",maintenance:"🔧 Maintenance",accueil:"🛎 Accueil",autre:"Autre"})[t]||t;
-  const section=(titre,note,rows,cols,demoUrl)=>`<div class="panel" style="margin-top:16px"><div class="phead" style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">${titre}</h3><span style="flex:1"></span>${demoUrl?`<a class="btn o sm" href="${demoUrl}" target="_blank" rel="noopener" title="Voir l'application vierge de ce rôle">👁 Visuel</a>`:''}</div>${note?`<p class="phnote">${note}</p>`:''}${rows?`<div style="overflow:auto"><table><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Personne pour l\'instant — clique « 👁 Visuel » pour voir l\'écran à vide.</div>'}</div>`;
-  const fm=inter.filter(i=>i.type==='menage');
-  const fmRows=fm.map(i=>{const url=i.acces_jeton?dir+'menage.html?i='+i.acces_jeton:'';return `<tr><td><b>${esc(i.nom||'—')}</b></td><td>${lienCell(url,i.actif)}</td></tr>`;}).join("");
-  const chefs=inter.filter(i=>i.type==='chef_service');
-  const chefRows=chefs.map(i=>{const url=i.acces_jeton?dir+'menage.html?i='+i.acces_jeton:'';return `<tr><td><b>${esc(i.nom||'—')}</b></td><td>${lienCell(url,i.actif)}</td></tr>`;}).join("");
-  const trav=inter.filter(i=>!(i.type==='menage'||i.type==='chef_service'));
-  const travRows=trav.map(i=>{const url=i.acces_jeton?dir+'intervenant.html?i='+i.acces_jeton:'';return `<tr><td><b>${esc(i.nom||'—')}</b></td><td>${roleLbl(i.type)}</td><td>${lienCell(url,i.actif)}</td></tr>`;}).join("");
-  const liensDe=(role,cid)=>liens.filter(l=>l.role===role&&l.cible_id===cid);
-  const ppRows=(arr,role)=>arr.map(x=>{const ll=liensDe(role,x.id);const cell=ll.length?ll.map(l=>lienCell(dir+'espace.html?t='+l.id,l.actif)+(l.libelle?`<div class="muted" style="font-size:11px">${esc(l.libelle)}</div>`:'')).join(''):'<span class="muted" style="font-size:12px">— à créer</span>';return `<tr><td><b>${esc(x.nom||'—')}</b></td><td>${cell}</td></tr>`;}).join("");
-  const sejourBase=dir+'sejour/#/sejour/';
-  const voyRows=resas.map(r=>{const url=r.acces_voyageur?sejourBase+r.acces_voyageur:'';return `<tr><td>${esc(nomDe(voys,r.voyageur_id))}</td><td>${esc(nomDe(biens,r.bien_id))}</td><td>${fdate(r.arrivee)} → ${fdate(r.depart)}</td><td>${lienCell(url,true)}</td></tr>`;}).join("");
+  const garde=a=>voirArch?!!a:!a;
+  const intervRows=(arr,page,avecRole)=>arr.filter(i=>garde(i.lien_archive_le)).map(i=>{const url=i.acces_jeton?dir+page+'?i='+i.acces_jeton:'';return `<tr><td><b>${esc(i.nom||'—')}</b></td>${avecRole?`<td>${roleLbl(i.type)}</td>`:''}<td>${lienCell(url,i.actif)}</td><td>${derCell(i.id)}</td><td>${actCell('interv',i.id,!!i.lien_archive_le,!!i.acces_jeton)}</td></tr>`;}).join("");
+  const fm=inter.filter(i=>i.type==='menage'),chefs=inter.filter(i=>i.type==='chef_service'),trav=inter.filter(i=>!(i.type==='menage'||i.type==='chef_service'));
+  const ppRows=(arr,role)=>{let h='';arr.forEach(x=>{const ll=liens.filter(l=>l.role===role&&l.cible_id===x.id);
+    ll.filter(l=>garde(l.archive_le)).forEach(l=>{h+=`<tr><td><b>${esc(x.nom||'—')}</b>${l.libelle?`<div class="muted" style="font-size:11px">${esc(l.libelle)}${l.niveau==='planning'?' · planning seul':''}</div>`:''}</td><td>${lienCell(dir+'espace.html?t='+l.id,l.actif)}</td><td>${derCell(l.id)}</td><td>${actCell('lien',l.id,!!l.archive_le,true)}</td></tr>`;});
+    if(!ll.length&&!voirArch)h+=`<tr><td><b>${esc(x.nom||'—')}</b></td><td><span class="muted" style="font-size:12px">— à créer dans Conciergerie › Liens d'accès séjour</span></td><td></td><td></td></tr>`;});return h;};
+  const voyRows=resas.filter(r=>garde(r.lien_archive_le)).map(r=>{const url=r.acces_voyageur?dir+'sejour/#/sejour/'+r.acces_voyageur:'';const ouv=r.acces_voyageur?dir+'espace.html?v='+r.acces_voyageur:'';return `<tr><td>${esc(nomDe(voys,r.voyageur_id))}</td><td>${esc(nomDe(biens,r.bien_id))}</td><td>${fdate(r.arrivee)} → ${fdate(r.depart)}</td><td>${lienCell(url,true,ouv)}</td><td>${derCell(r.id)}</td><td>${actCell('resa',r.id,!!r.lien_archive_le,!!r.acces_voyageur)}</td></tr>`;}).join("");
+  const nArch={menage:fm.filter(i=>i.lien_archive_le).length,chef:chefs.filter(i=>i.lien_archive_le).length,travaux:trav.filter(i=>i.lien_archive_le).length,
+    partenaire:liens.filter(l=>l.role==='partenaire'&&l.archive_le).length,proprietaire:liens.filter(l=>l.role==='proprietaire'&&l.archive_le).length,voyageur:resas.filter(r=>r.lien_archive_le).length};
+  const nAct={menage:fm.length-nArch.menage,chef:chefs.length-nArch.chef,travaux:trav.length-nArch.travaux,
+    partenaire:liens.filter(l=>l.role==='partenaire'&&!l.archive_le).length,proprietaire:liens.filter(l=>l.role==='proprietaire'&&!l.archive_le).length,voyageur:resas.length-nArch.voyageur,historique:conns.length};
+  const TABS=[['menage','🧹 Femmes de ménage'],['chef',"👱‍♀️ Chefs d'équipe"],['travaux','🔧 Intervenants travaux'],['partenaire','🤝 Partenaires'],['proprietaire','🏠 Propriétaires'],['voyageur','✈ Voyageurs'],['historique','🕘 Historique des connexions']];
+  const barre=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0;border-bottom:2px solid #e6e2d6">${TABS.map(([k,l])=>`<button class="tlTab" data-t="${k}" style="border:0;cursor:pointer;padding:9px 13px;font-size:13px;border-radius:8px 8px 0 0;font-weight:${tab===k?700:500};background:${tab===k?'#14352A':'transparent'};color:${tab===k?'#fff':'#14352A'}">${l} <span style="opacity:.75;font-weight:500">(${nAct[k]})</span></button>`).join('')}</div>`;
+  const section=(titre,note,rows,cols,demoUrl,k)=>`<div class="panel" style="margin-top:14px"><div class="phead" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">${titre}${voirArch?' — archivés':''}</h3><span style="flex:1"></span>${(nArch[k]||voirArch)?`<button class="btn o sm" id="tlVoirArch">${voirArch?'← Retour aux liens en cours':'🗄 Voir les archivés ('+nArch[k]+')'}</button>`:''}${demoUrl?`<a class="btn o sm" href="${demoUrl}" target="_blank" rel="noopener" title="Voir l'application vierge de ce rôle">👁 Visuel</a>`:''}</div>${note?`<p class="phnote">${note}</p>`:''}<span class="err" id="tlErr" style="display:block;padding:0 16px"></span>${rows?`<div style="overflow:auto"><table><thead><tr>${cols}<th>Dernière connexion</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">${voirArch?'Aucun lien archivé.':"Personne pour l'instant — clique « 👁 Visuel » pour voir l'écran à vide."}</div>`}</div>`;
+  let corps='';
+  if(tab==='menage')corps=section("🧹 Femmes de ménage","Lien permanent — ouvre l'espace ménage.",intervRows(fm,'menage.html'),'<th>Nom</th><th>Lien</th>',dir+'menage.html?demo=menage','menage');
+  else if(tab==='chef')corps=section("👱‍♀️ Chefs d'équipe / Responsables qualité","Lien permanent — vue sur toute son équipe.",intervRows(chefs,'menage.html'),'<th>Nom</th><th>Lien</th>',dir+'menage.html?demo=chef','chef');
+  else if(tab==='travaux')corps=section("🔧 Intervenants travaux","Lien permanent — ouvre l'espace intervenant.",intervRows(trav,'intervenant.html',true),'<th>Nom</th><th>Rôle</th><th>Lien</th>',dir+'intervenant.html?demo=1','travaux');
+  else if(tab==='partenaire')corps=section("🤝 Partenaires","Une ligne par lien : un partenaire peut en avoir plusieurs (boss, employé).",ppRows(parts,'partenaire'),'<th>Partenaire</th><th>Lien</th>',dir+'espace.html?demo=partenaire','partenaire');
+  else if(tab==='proprietaire')corps=section("🏠 Propriétaires","",ppRows(props,'proprietaire'),'<th>Propriétaire</th><th>Lien</th>',dir+'espace.html?demo=proprietaire','proprietaire');
+  else if(tab==='voyageur')corps=section("✈ Voyageurs (réservations en cours)","Aperçu « Visuel » = vue voyageur ; le lien réel ouvre l'espace séjour du voyageur.",voyRows,'<th>Voyageur</th><th>Bien</th><th>Séjour</th><th>Lien</th>',dir+'espace.html?demo=voyageur','voyageur');
+  else{
+    const catLbl={menage:'🧹 Femme de ménage',chef_service:"👱‍♀️ Chef d'équipe",intervenant:'🔧 Intervenant travaux',partenaire:'🤝 Partenaire',proprietaire:'🏠 Propriétaire',voyageur:'✈ Voyageur'};
+    const app=u=>{u=u||'';return /iPhone|iPad/.test(u)?'iPhone / iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'PC Windows':/Macintosh|Mac OS/.test(u)?'Mac':u?'Autre':'—';};
+    const fc=window.__tlHCat||'',fq=(window.__tlHQ||'').toLowerCase();
+    const vus=conns.filter(c=>(!fc||c.categorie===fc)&&(!fq||((c.nom||'')+' '+(c.detail||'')).toLowerCase().includes(fq)));
+    corps=`<div class="panel" style="margin-top:14px"><div class="phead" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">🕘 Historique des connexions</h3><span style="flex:1"></span>
+      <select id="tlHCat" style="font-size:13px"><option value="">Tous les types</option>${Object.keys(catLbl).map(k=>`<option value="${k}"${fc===k?' selected':''}>${catLbl[k]}</option>`).join('')}</select>
+      <input id="tlHQ" placeholder="Rechercher un nom…" value="${esc(window.__tlHQ||'')}" style="font-size:13px;min-width:180px"></div>
+      <p class="phnote">Chaque ouverture d'un lien personnel est notée ici (au plus une ligne par lien toutes les 10 minutes). L'historique commence à la mise en place de cette page ; le bouton « Ouvrir » de l'administration n'y est pas compté. ${conns.length>=1000?'Affichage limité aux 1 000 dernières connexions.':''}</p>
+      ${vus.length?`<div style="overflow:auto"><table><thead><tr><th>Date et heure</th><th>Type</th><th>Nom</th><th>Détail</th><th>Appareil</th></tr></thead><tbody>${vus.map(c=>`<tr><td>${dh(c.le)}</td><td>${catLbl[c.categorie]||esc(c.categorie)}</td><td><b>${esc(c.nom||'—')}</b></td><td>${esc(c.categorie==='voyageur'||c.categorie==='partenaire'||c.categorie==='proprietaire'?(c.detail||''):'')}</td><td>${app(c.appareil)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Aucune connexion enregistrée pour l\'instant.</div>'}</div>`;
+  }
   $("#content").innerHTML=`
     <div class="phead" style="padding:4px 2px 6px"><h3 style="margin:0">🔗 Tous les liens d'accès</h3></div>
-    <p class="muted" style="font-size:12.5px;margin:0 0 6px">Tous les liens personnels de l'application au même endroit, à envoyer par WhatsApp ou e-mail. Le bouton <b>« 👁 Visuel »</b> à droite de chaque bandeau ouvre l'application <b>à vide</b> de ce rôle (pour voir à quoi elle ressemble, sans être rattaché à une personne). Les liens ménage et intervenant sont <b>permanents</b> ; les liens voyageurs / partenaires / propriétaires se créent dans <b>Conciergerie › Liens d'accès séjour</b> et apparaissent ici une fois créés.</p>
-    ${section("🧹 Femmes de ménage","Lien permanent — ouvre l'espace ménage.",fmRows,'<th>Nom</th><th>Lien</th>',dir+'menage.html?demo=menage')}
-    ${section("👱‍♀️ Chefs d'équipe / Responsables qualité","Lien permanent — vue sur toute son équipe.",chefRows,'<th>Nom</th><th>Lien</th>',dir+'menage.html?demo=chef')}
-    ${section("🔧 Intervenants travaux","Lien permanent — ouvre l'espace intervenant.",travRows,'<th>Nom</th><th>Rôle</th><th>Lien</th>',dir+'intervenant.html?demo=1')}
-    ${section("🤝 Partenaires","",ppRows(parts,'partenaire'),'<th>Partenaire</th><th>Lien</th>',dir+'espace.html?demo=partenaire')}
-    ${section("🏠 Propriétaires","",ppRows(props,'proprietaire'),'<th>Propriétaire</th><th>Lien</th>',dir+'espace.html?demo=proprietaire')}
-    ${section("✈ Voyageurs (réservations en cours)","Aperçu « Visuel » = vue voyageur ; le lien réel ouvre l'app séjour dédiée.",voyRows,'<th>Voyageur</th><th>Bien</th><th>Séjour</th><th>Lien</th>',dir+'espace.html?demo=voyageur')}
-  `;
+    <p class="muted" style="font-size:12.5px;margin:0 0 6px">Tous les liens personnels de l'application au même endroit, à envoyer par WhatsApp ou e-mail, classés par type de personne. <b>« 🗄 Archiver »</b> range la ligne dans les archivés sans couper le lien (on peut la restaurer). <b>« 🗑 Supprimer »</b> supprime le lien : il cesse de fonctionner tout de suite, la personne ou la réservation n'est pas supprimée. Les liens voyageurs / partenaires / propriétaires se créent dans <b>Conciergerie › Liens d'accès séjour</b>.</p>
+    ${barre}${corps}`;
+  const recharger=()=>renderTousLiens();
+  document.querySelectorAll('.tlTab').forEach(b=>b.onclick=()=>{window.__tlTab=b.dataset.t;window.__tlArch=false;recharger();});
+  const va=$("#tlVoirArch");if(va)va.onclick=()=>{window.__tlArch=!voirArch;recharger();};
+  const hc=$("#tlHCat");if(hc)hc.onchange=()=>{window.__tlHCat=hc.value;recharger();};
+  const hq=$("#tlHQ");if(hq)hq.onchange=()=>{window.__tlHQ=hq.value;recharger();};
   document.querySelectorAll('.tlCop').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.u);toast('Lien copié');}catch(e){toast('Sélectionne le lien pour le copier');}});
+  const T={interv:['intervenant','lien_archive_le'],lien:['acces_lien','archive_le'],resa:['reservation','lien_archive_le']};
+  const errTl=m=>{const e=$("#tlErr");if(e)e.textContent=m;else toast(m);};
+  const maj=async(table,id,patch,msg)=>{const {data,error}=await sb.from(table).update(patch).eq("id",id).select("id");
+    if(error){errTl(error.message);return;}if(!data||!data.length){errTl("Modification refusée.");return;}toast(msg);recharger();};
+  document.querySelectorAll('.tlArch').forEach(b=>b.onclick=()=>{const [table,col]=T[b.dataset.k];const on=b.dataset.v==='1';maj(table,b.dataset.id,{[col]:on?new Date().toISOString():null},on?'Lien archivé':'Lien restauré');});
+  document.querySelectorAll('.tlSup').forEach(b=>b.onclick=async()=>{
+    if(!confirm("Supprimer ce lien ?\n\nIl cessera de fonctionner tout de suite et ne pourra pas être rétabli : il faudra en créer un nouveau et le renvoyer. La personne ou la réservation n'est pas supprimée."))return;
+    const k=b.dataset.k,id=b.dataset.id;
+    if(k==='interv')return maj('intervenant',id,{acces_jeton:null},'Lien supprimé');
+    if(k==='resa')return maj('reservation',id,{acces_voyageur:null},'Lien supprimé');
+    const {data,error}=await sb.from('acces_lien').delete().eq('id',id).select('id');
+    if(error){errTl(error.message);return;}if(!data||!data.length){errTl("Suppression refusée.");return;}toast('Lien supprimé');recharger();});
+  document.querySelectorAll('.tlNew').forEach(b=>b.onclick=()=>{const a=new Uint8Array(32);crypto.getRandomValues(a);const j=Array.from(a).map(x=>x.toString(16).padStart(2,'0')).join('');maj('intervenant',b.dataset.id,{acces_jeton:j},'Nouveau lien créé');});
 }
 
 /* Liens dédiés partenaires & propriétaires (table acces_lien + page espace.html) */
@@ -8600,7 +8643,7 @@ async function cgApercuEspace(role,fid){
       const {data:ls}=await sb.from('acces_lien').select('id,actif').eq('role','proprietaire').eq('cible_id',fid);
       const l=(ls||[]).find(x=>x.actif!==false);
       if(l){
-        const url=location.origin+location.pathname.replace(/[^\/]*$/,'')+'espace.html?t='+l.id;
+        const url=location.origin+location.pathname.replace(/[^\/]*$/,'')+'espace.html?t='+l.id+'&adm=1';
         const ov=document.createElement('div'); ov.id='apercuEsp';
         ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:stretch;justify-content:center;padding:14px';
         ov.innerHTML=`<div style="background:#FBFAF6;max-width:1280px;width:100%;border-radius:14px;overflow:hidden;box-shadow:0 12px 44px rgba(0,0,0,.35);display:flex;flex-direction:column">
