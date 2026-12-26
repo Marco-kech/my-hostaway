@@ -1061,7 +1061,7 @@ const MODULES = {
       const ph=voy.tel?`<br><span class="muted" style="font-size:11px">📱 ${esc(voy.tel)}</span>`:'';
       return`<a href="#" onclick="event.preventDefault();event.stopPropagation();ficheVoyageur('${v}')" style="color:var(--dpm-vert);font-weight:600;text-decoration:none" title="Voir la fiche voyageur">${nm}</a>${em}${ph}`;}],
       ["arrivee","Séjour",(v,r)=>{ const d=r&&r.depart; const n=(v&&d)?Math.max(1,Math.round((new Date(d+'T12:00:00Z')-new Date(v+'T12:00:00Z'))/86400000)):0; return '<span style="white-space:nowrap">'+fdate(v)+' → '+fdate(d)+(n?' <span class="muted" style="font-size:11px">· '+n+' nuit'+(n>1?'s':'')+'</span>':'')+'</span>'; }],["canal","Canal",v=>pill(v)],["unite_id","Unité",v=>v?refName("bien_unite",v):""],
-      ["statut","Statut",v=>pill(v)],["prix_total","Total",(v,r)=>{
+      ["statut","Statut",(v,r)=>pill(v)+(dpmResaEcart(r)?'<br><span class="pill red" title="Annulée dans My Hostaway, mais la plateforme la considère toujours comme active : le voyageur peut arriver.">⚠ encore active sur '+esc(r.canal||'la plateforme')+'</span>':'')],["prix_total","Total",(v,r)=>{
         const t=money(v);if(!v||!r)return t;
         const a=r.arrivee?new Date(r.arrivee):null,d=r.depart?new Date(r.depart):null;
         if(a&&d){const nuits=Math.max(1,Math.round((d-a)/(86400000)));const pn=Math.round(v/nuits);
@@ -2104,6 +2104,11 @@ async function renderSyncAuto(){
     toast('Réponse IA « '+sel.value+' » — '+(b.nom||'ce bien'));
   });
 }
+/* Écart de statut : réservation annulée dans My Hostaway alors que la plateforme (relevée par Beds24) la tient toujours pour active.
+   Ces réservations restent toujours visibles dans la liste, même archivées, avec une alerte. */
+function dpmResaEcart(r){return !!(r&&r.statut==='annulee'&&r.statut_plateforme==='active');}
+function dpmEcartBandeau(all){const L=(all||[]).filter(dpmResaEcart);if(!L.length)return '';
+  return `<div style="margin:10px 14px 0;padding:10px 12px;background:#f6e3df;border-left:4px solid #8e3022;border-radius:6px;font-size:13px;color:#5d1f16"><b>⚠ ${L.length} réservation(s) annulée(s) dans My Hostaway mais toujours active(s) sur la plateforme.</b> Le voyageur peut se présenter. Annuler ici ne prévient pas la plateforme : il faut faire annuler chez elle, ou remettre la réservation en « confirmée ».<br>${L.map(r=>'• '+esc(refName('bien',r.bien_id))+' — '+esc(refName('voyageur',r.voyageur_id))+' — '+fdate(r.arrivee)+' au '+fdate(r.depart)+' — '+esc(r.canal||'')+(r.reference_canal?' n° '+esc(r.reference_canal):'')).join('<br>')}</div>`;}
 /* Annulation d'une réservation, avec raison (ajoutée aux notes). Le voyageur n'est prévenu que s'il existe un modèle « annulation ». */
 async function annulerReservation(rid,apres){
   const {data:r}=await sb.from('reservation').select('id,canal,notes,statut').eq('id',rid).maybeSingle();
@@ -2112,7 +2117,7 @@ async function annulerReservation(rid,apres){
   const raisons=["Demande du voyageur","Paiement non reçu","Dates indisponibles","Double réservation","Problème dans le logement","Autre"];
   ouvrir(`<div class="h"><h3>Annuler la réservation ?</h3><button class="x" onclick="fermer()">×</button></div>
     <div class="b"><p class="muted">La réservation passera au statut « annulée » et le calendrier sera libéré.</p>
-      ${ota?`<p style="color:#c0392b;font-size:13px">Réservation ${esc(r.canal)} : l'annulation doit aussi être faite sur la plateforme, My Hostaway ne l'annule pas là-bas.</p>`:''}
+      ${ota?`<p style="color:#c0392b;font-size:13px;font-weight:600">⚠ Réservation ${esc(r.canal)} : My Hostaway ne l'annule PAS sur la plateforme. Tant qu'elle n'est pas annulée chez ${esc(r.canal)}, le voyageur est toujours attendu. Elle restera affichée ici avec une alerte jusqu'à ce que la plateforme l'annule.</p>`:''}
       <div class="field"><label>Raison</label><select id="cxRaison">${raisons.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div>
       <div class="field"><label>Précision (facultatif)</label><input id="cxDetail"></div>
       <p class="muted" style="font-size:12px">Le voyageur n'est prévenu que si un modèle de message « annulation » existe (un brouillon est alors préparé).</p>
@@ -3586,7 +3591,7 @@ function paintList(k){
   if(isResa&&!st.arch)st.arch='non';
   const extra=isResa&&!!(st.from||st.to||st.canal||st.bien||st.mois||st.arch!=='non');
   const _moisOk=r=>{ if(!st.mois)return true; const [yy,mm]=st.mois.split('-').map(Number); const deb=st.mois+'-01'; const fin=st.mois+'-'+String(new Date(yy,mm,0).getDate()).padStart(2,'0'); return !!r.arrivee&&!!r.depart&&r.arrivee<=fin&&r.depart>=deb; };
-  const _archOk=r=>st.arch==='tous'?true:(st.arch==='oui'?!!r.archivee:!r.archivee);
+  const _archOk=r=>(isResa&&dpmResaEcart(r))?true:(st.arch==='tous'?true:(st.arch==='oui'?!!r.archivee:!r.archivee));
   /* Filtre prestations par type */
   if(isPresta&&!st.typeFilter)st.typeFilter="all";
   if(isPresta&&!st.fournFilter)st.fournFilter="";
@@ -3641,7 +3646,7 @@ function paintList(k){
       <span class="muted">du</span><input type="date" id="lsFrom" value="${st.from||''}" title="Arrivée ou départ à partir du" style="max-width:135px">
       <span class="muted">au</span><input type="date" id="lsTo" value="${st.to||''}" title="Arrivée ou départ jusqu'au" style="max-width:135px">
       <span style="display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden">${[['non','En cours'],['oui','Archivées'],['tous','Toutes']].map(([v,l])=>`<button data-arch-f="${v}" style="border:0;padding:5px 9px;font-size:12px;cursor:pointer;background:${st.arch===v?'#14352A':'transparent'};color:${st.arch===v?'#fff':'inherit'};font-weight:${st.arch===v?'700':'400'}">${l}${v==='oui'?' ('+all.filter(r=>r.archivee).length+')':''}</button>`).join('')}</span>
-      ${extra?`<button class="btn o sm" id="lsReset">Réinitialiser</button>`:''}</div>`:''}
+      ${extra?`<button class="btn o sm" id="lsReset">Réinitialiser</button>`:''}</div>${dpmEcartBandeau(all)}`:''}
     ${isModeles?(()=>{const cnt=v=>v==='all'?all.length:all.filter(r=>(r.destinataire||'voyageur')===v).length;const fb=(v,l)=>`<button class="btn sm ${st.familleFilter===v?'':'o'}" data-famf="${v}">${l} (${cnt(v)})</button>`;return `<div style="display:flex;gap:6px;align-items:center;padding:10px 14px 0;flex-wrap:wrap;font-size:13px" id="familleFilters"><span class="muted" style="font-size:12px">Famille :</span>${fb('all','Toutes')} ${FAMILLES.map(([v,l])=>fb(v,l)).join(' ')}</div>`;})():''}
     <div style="display:flex;gap:8px;align-items:center;padding:10px 14px;flex-wrap:wrap">
       <input id="lsQ" placeholder="Rechercher…" value="${esc(st.q||'')}" style="flex:1;min-width:160px">
@@ -5867,7 +5872,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-22h50';
+const DPM_BUILD='2026-12-26-23h20';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
