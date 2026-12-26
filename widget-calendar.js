@@ -160,6 +160,9 @@
     const taux = Number(data.taux_eur) > 0 && devise !== 'EUR' ? Number(data.taux_eur) : 0;
     const eur = v => (taux ? money(Number(v) / taux, 'EUR') : '');
     const nuitsMin = Math.max(parseInt(data.nuits_min, 10) || 1, 1);
+    // Frais ajoutés au prix : ménage (une fois par séjour) et taxe de séjour (par personne et par nuit)
+    const menage = Number(data.frais_menage) || 0;
+    const taxeNuit = Number(data.taxe_sejour_nuit) || 0;
     const parJour = {};
     (data.days || []).forEach(j => { parJour[j.d] = j; });
     const dates = Object.keys(parJour).sort();
@@ -234,12 +237,16 @@
         return h;
       }
 
-      const n = nuitsEntre(arrivee, depart), t = totalSejour();
+      const n = nuitsEntre(arrivee, depart), heb = totalSejour(), t = heb + menage;
       h += '<div class="dpm-cal-recap"><span class="d">Du <strong>' + jourLong(arrivee) + '</strong> au <strong>' + jourLong(depart)
         + '</strong></span><span class="t">' + money(t, devise)
         + (taux ? '<small>soit ' + eur(t) + '</small>' : '') + '</span></div>'
-        + '<p class="dpm-cal-detail">' + n + ' nuit' + (n > 1 ? 's' : '') + ' · soit ' + money(t / n, devise)
-        + (taux ? ' (' + eur(t / n) + ')' : '') + ' la nuit en moyenne</p>';
+        + '<p class="dpm-cal-detail">' + n + ' nuit' + (n > 1 ? 's' : '') + ' · soit ' + money(heb / n, devise)
+        + (taux ? ' (' + eur(heb / n) + ')' : '') + ' la nuit en moyenne</p>'
+        + (menage ? '<p class="dpm-cal-detail">Hébergement ' + money(heb, devise) + ' + ménage ' + money(menage, devise)
+          + (taux ? ' (' + eur(menage) + ')' : '') + ', une fois par séjour</p>' : '')
+        + (taxeNuit ? '<p class="dpm-cal-detail">Taxe de séjour en plus : ' + money(taxeNuit, devise)
+          + (taux ? ' (' + eur(taxeNuit) + ')' : '') + ' par personne et par nuit, ajoutée selon le nombre de voyageurs</p>' : '');
 
       if (!demandeActive) {
         h += urlContact ? '<a class="dpm-cal-btn" href="' + echappe(urlContact) + '">Demander cette réservation</a>' : '';
@@ -319,7 +326,8 @@
             t: 'ok',
             m: 'Demande envoyée. Nous vérifions la disponibilité et nous vous répondons sous 24 h ouvrées'
               + (r.doublon ? '.' : ' — séjour du ' + jourLong(arrivee) + ' au ' + jourLong(depart) + ', '
-                + money(totalSejour(), devise) + (taux ? ' (' + eur(totalSejour()) + ')' : '') + '.')
+                + money(Number(r.total) || (totalSejour() + menage), devise) + (taux ? ' (' + eur(Number(r.total) || (totalSejour() + menage)) + ')' : '')
+                + ((Number(r.menage) || Number(r.taxe_sejour)) ? ', ménage et taxe de séjour compris' : '') + '.')
           };
           vueForm = false;
         } else {
