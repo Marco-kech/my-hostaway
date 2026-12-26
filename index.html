@@ -1590,7 +1590,7 @@ async function renderInbox(){
   await Promise.all(["bien","voyageur","reservation"].map(loadOpts));
   const [{data:msgs,error},{data:modeles}]=await Promise.all([
     sb.from('message').select('*').order('cree_le',{ascending:true}),
-    sb.from('modele_message').select('nom,corps').order('nom')
+    sb.from('modele_message').select('nom,corps,sujet,traductions,destinataire').order('nom')
   ]);
   if(error){$("#content").innerHTML='<div class="panel"><div class="empty">Erreur : '+esc(error.message)+'</div></div>';return;}
   const resas=state.opts.reservation||[], voys=state.opts.voyageur||[];
@@ -1766,7 +1766,12 @@ async function renderInbox(){
     document.querySelectorAll('.ibx-item').forEach(el=>{el.style.display=(!q||el.textContent.toLowerCase().includes(q))?'':'none';});
   };}
   const tpl=document.getElementById('ibxTpl');
-  if(tpl) tpl.onchange=()=>{if(tpl.value!==''&&modeles&&modeles[tpl.value]){document.getElementById('ibxMsg').value=modeles[tpl.value].corps||'';document.getElementById('ibxMsg').focus();}};
+  if(tpl) tpl.onchange=()=>{if(tpl.value!==''&&modeles&&modeles[tpl.value]){const mo=modeles[tpl.value];let lgV='fr';
+    /* Modèle voyageur : on insère la version dans la langue du voyageur de ce fil, si elle existe et est à jour */
+    if(sel.startsWith('r:')&&(mo.destinataire||'voyageur')==='voyageur'){const rr=findResa(sel.slice(2));if(rr)lgV=dpmLangueVoy(findVoy(rr.voyageur_id));}
+    const tr=dpmTrad(mo,lgV);state.ibxLg=tr.lg;
+    document.getElementById('ibxMsg').value=tr.corps||'';document.getElementById('ibxMsg').focus();
+    if(lgV!=='fr')toast(tr.lg===lgV?('Modèle inséré en '+DPM_LANGUES[lgV]+' (langue du voyageur)'):('Pas de traduction à jour en '+DPM_LANGUES[lgV]+' : modèle inséré en français'));}};
   const noteBtn=document.getElementById('ibxNote');
   if(noteBtn){noteBtn.style.fontWeight=state.inboxNote?'700':'';noteBtn.onclick=()=>{state.inboxNote=!state.inboxNote;state.inboxSched=false;noteBtn.style.fontWeight=state.inboxNote?'700':'';toast(state.inboxNote?'Mode note interne activé':'Mode note désactivé');const sd=document.getElementById('ibxSched');if(sd)sd.style.fontWeight='';};}
   const schedBtn=document.getElementById('ibxSched');
@@ -1895,7 +1900,7 @@ async function renderInbox(){
         '{wifi_nom}':p.wifi_nom||'','{wifi_mdp}':p.wifi_mdp||'','{code_wifi}':p.wifi_nom||p.code_wifi||'','{mdp_wifi}':p.wifi_mdp||'',
         '{code_acces}':p.code_acces||'','{code_porte}':p.code_porte||'','{instructions_arrivee}':p.instructions_arrivee||'',
         '{gps}':(b&&b.latitude!=null&&b.longitude!=null)?(Number(b.latitude).toFixed(6)+','+Number(b.longitude).toFixed(6)):'','{lien_carte}':(b&&b.latitude!=null&&b.longitude!=null)?('https://www.google.com/maps/search/?api=1&query='+Number(b.latitude).toFixed(6)+','+Number(b.longitude).toFixed(6)):'',
-        '{infos_arrivee}':dpmInfosArrivee(p),'{code_entree_rdc}':p.code_entree_rdc||'','{code_boite_appartement}':p.code_boite_appartement||'','{code_garage}':p.code_garage||'','{heure_arrivee_fin}':p.heure_arrivee_fin||'','{contact_urgence}':p.contact_urgence||'',
+        '{infos_arrivee}':dpmInfosArrivee(p,state.ibxLg||'fr'),'{code_entree_rdc}':p.code_entree_rdc||'','{code_boite_appartement}':p.code_boite_appartement||'','{code_garage}':p.code_garage||'','{heure_arrivee_fin}':p.heure_arrivee_fin||'','{contact_urgence}':p.contact_urgence||'',
         '{heure_checkin}':p.heure_arrivee||p.heure_checkin||'15:00','{heure_checkout}':p.heure_depart||p.heure_checkout||'11:00',
         '{prix_total}':money(r.prix_total),'{montant_paye}':money(r.montant_paye),'{reste_du}':money(reste_du),'{reste_a_payer}':money(reste_du),
         '{statut_paiement}':r.statut_paiement||'','{statut}':r.statut||'','{politique_annulation}':p.politique_annulation||r.politique_annulation||'',
@@ -1911,6 +1916,7 @@ async function renderInbox(){
     /* Pièces jointes */
     const attachments=state.ibxAttachments||[];
     if(attachments.length) corps+='\n\n'+attachments.map(a=>`📎 ${a.name}: ${a.url}`).join('\n');
+    state.ibxLg=null;
     state.ibxAttachments=[];const ap=document.getElementById('ibxAttachPrev');if(ap)ap.innerHTML='';
     const rec={tenant_id:state.tenant.id,corps,sens:'sortant',statut:state.inboxSched?'brouillon':'envoye',canal:state.inboxNote?'interne':'plateforme'};
     if(attachments.length) rec.pieces_jointes=attachments;
@@ -5861,7 +5867,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-22h10';
+const DPM_BUILD='2026-12-26-22h50';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -13978,22 +13984,41 @@ function openMsgRecForm(rules,idx,cfg){
 }
 
 /* Bloc complet d'arrivée d'un bien : uniquement les lignes renseignées dans la fiche (même contenu que la balise {infos_arrivee} côté serveur) */
-function dpmInfosArrivee(p){p=p||{};const L=[];
-  L.push('🕐 Arrivée : à partir de '+(p.heure_arrivee||'15:00')+(p.heure_arrivee_fin?' (jusqu\'à '+p.heure_arrivee_fin+')':''));
-  if(p.code_entree_rdc)L.push('🚪 Entrée de l\'immeuble (rez-de-chaussée) : code '+p.code_entree_rdc);
-  if(p.code_boite_appartement)L.push('🔑 Boîte à clés de l\'appartement : code '+p.code_boite_appartement);
-  if(p.code_porte)L.push('🔑 Code de porte : '+p.code_porte);
-  if(p.code_garage)L.push('🚗 Garage : code '+p.code_garage);
-  if(p.etage||p.ascenseur)L.push('🏢 '+[p.etage?'Étage : '+p.etage:'',p.ascenseur==='oui'?'avec ascenseur':(p.ascenseur==='non'?'sans ascenseur':'')].filter(Boolean).join(' — '));
-  if(p.stationnement)L.push('🅿️ Où se garer : '+p.stationnement);
-  if(p.parking_entree)L.push('🅿️ Entrée du parking : '+p.parking_entree);
-  if(p.parking_emplacement)L.push('🅿️ Emplacement de la place : '+p.parking_emplacement);
-  if(p.gardien_nom||p.gardien_tel||p.gardien_horaires)L.push('👤 Gardien : '+[p.gardien_nom,p.gardien_tel,p.gardien_horaires].filter(Boolean).join(' — '));
+/* Messages multilingues : libellés du bloc d'arrivée, langue du voyageur, traduction d'un modèle.
+   Même règle que côté serveur (message_langue / message_libelles / auto_message_composer). */
+const DPM_LANGUES={fr:'Français',en:'English',es:'Español',de:'Deutsch',ar:'العربية'};
+const DPM_LIB={
+ fr:{arr:'Arrivée : à partir de ',until:" (jusqu'à ",entree:"Entrée de l'immeuble (rez-de-chaussée) : code ",boite:"Boîte à clés de l'appartement : code ",porte:'Code de porte : ',garage:'Garage : code ',etage:'Étage : ',asc_oui:'avec ascenseur',asc_non:'sans ascenseur',garer:'Où se garer : ',pk_entree:'Entrée du parking : ',pk_place:'Emplacement de la place : ',gardien:'Gardien : ',wifi:'Wi-Fi : ',besoin:'En cas de besoin : ',photo:'Photo',parking:'Parking'},
+ en:{arr:'Check-in: from ',until:' (until ',entree:'Building entrance (ground floor): code ',boite:'Apartment key box: code ',porte:'Door code: ',garage:'Garage: code ',etage:'Floor: ',asc_oui:'with lift',asc_non:'no lift',garer:'Where to park: ',pk_entree:'Car park entrance: ',pk_place:'Parking space: ',gardien:'Caretaker: ',wifi:'Wi-Fi: ',besoin:'If you need anything: ',photo:'Photo',parking:'Parking'},
+ es:{arr:'Llegada: a partir de las ',until:' (hasta las ',entree:'Entrada del edificio (planta baja): código ',boite:'Caja de llaves del apartamento: código ',porte:'Código de la puerta: ',garage:'Garaje: código ',etage:'Planta: ',asc_oui:'con ascensor',asc_non:'sin ascensor',garer:'Dónde aparcar: ',pk_entree:'Entrada del aparcamiento: ',pk_place:'Plaza de aparcamiento: ',gardien:'Conserje: ',wifi:'Wi-Fi: ',besoin:'Si necesita algo: ',photo:'Foto',parking:'Aparcamiento'},
+ de:{arr:'Check-in: ab ',until:' (bis ',entree:'Hauseingang (Erdgeschoss): Code ',boite:'Schlüsselbox der Wohnung: Code ',porte:'Türcode: ',garage:'Garage: Code ',etage:'Etage: ',asc_oui:'mit Aufzug',asc_non:'ohne Aufzug',garer:'Parken: ',pk_entree:'Einfahrt zum Parkplatz: ',pk_place:'Stellplatz: ',gardien:'Hausmeister: ',wifi:'WLAN: ',besoin:'Bei Fragen: ',photo:'Foto',parking:'Parkplatz'},
+ ar:{arr:'الوصول: ابتداءً من ',until:' (حتى ',entree:'مدخل العمارة (الطابق الأرضي): الرمز ',boite:'صندوق مفاتيح الشقة: الرمز ',porte:'رمز الباب: ',garage:'المرآب: الرمز ',etage:'الطابق: ',asc_oui:'مع مصعد',asc_non:'بدون مصعد',garer:'أين تركن السيارة: ',pk_entree:'مدخل موقف السيارات: ',pk_place:'مكان الركن: ',gardien:'الحارس: ',wifi:'واي فاي: ',besoin:'عند الحاجة: ',photo:'صورة',parking:'موقف السيارات'}};
+function dpmLangueVoy(v){const l=String((v&&v.langue)||'').trim().toLowerCase().split('-')[0],p=String((v&&v.pays)||'').trim().toLowerCase();
+  if(['fr','français','francais','french'].includes(l))return 'fr';if(['en','anglais','english'].includes(l))return 'en';
+  if(['es','espagnol','español','spanish'].includes(l))return 'es';if(['de','allemand','deutsch','german'].includes(l))return 'de';
+  if(['ar','arabe','arabic'].includes(l))return 'ar';if(l)return 'en';
+  if(['fr','be','lu','mc','ch','ma','dz','tn','sn','ci'].includes(p))return 'fr';if(['es','mx','ar','co','cl','pe','uy','ec'].includes(p))return 'es';
+  if(['de','at'].includes(p))return 'de';if(p)return 'en';return 'fr';}
+/* Traduction d'un modèle : utilisée seulement si elle a été faite sur le texte français actuel (sinon français). */
+function dpmTrad(m,lg){const t=m&&m.traductions&&m.traductions[lg];
+  if(lg&&lg!=='fr'&&t&&t.corps&&t._fr===m.corps)return {corps:t.corps,sujet:t.sujet||m.sujet||'',lg};
+  return {corps:(m&&m.corps)||'',sujet:(m&&m.sujet)||'',lg:'fr'};}
+function dpmInfosArrivee(p,lg){p=p||{};const T=DPM_LIB[lg]||DPM_LIB.fr;const L=[];
+  L.push('🕐 '+T.arr+(p.heure_arrivee||'15:00')+(p.heure_arrivee_fin?T.until+p.heure_arrivee_fin+')':''));
+  if(p.code_entree_rdc)L.push('🚪 '+T.entree+p.code_entree_rdc);
+  if(p.code_boite_appartement)L.push('🔑 '+T.boite+p.code_boite_appartement);
+  if(p.code_porte)L.push('🔑 '+T.porte+p.code_porte);
+  if(p.code_garage)L.push('🚗 '+T.garage+p.code_garage);
+  if(p.etage||p.ascenseur)L.push('🏢 '+[p.etage?T.etage+p.etage:'',p.ascenseur==='oui'?T.asc_oui:(p.ascenseur==='non'?T.asc_non:'')].filter(Boolean).join(' — '));
+  if(p.stationnement)L.push('🅿️ '+T.garer+p.stationnement);
+  if(p.parking_entree)L.push('🅿️ '+T.pk_entree+p.parking_entree);
+  if(p.parking_emplacement)L.push('🅿️ '+T.pk_place+p.parking_emplacement);
+  if(p.gardien_nom||p.gardien_tel||p.gardien_horaires)L.push('👤 '+T.gardien+[p.gardien_nom,p.gardien_tel,p.gardien_horaires].filter(Boolean).join(' — '));
   if(p.instructions_arrivee)L.push('ℹ️ '+p.instructions_arrivee);
-  if(p.wifi_nom)L.push('📶 Wi-Fi : '+p.wifi_nom+(p.wifi_mdp?' / '+p.wifi_mdp:''));
-  if(p.contact_urgence)L.push('📱 En cas de besoin : '+p.contact_urgence);
-  [1,2,3].forEach(i=>{const u=p['photo_arrivee_'+i];if(u)L.push('📷 '+(p['photo_arrivee_'+i+'_legende']||('Photo '+i))+' : '+u);});
-  [1,2,3].forEach(i=>{const u=p['photo_parking_'+i];if(u)L.push('📷 Parking — '+(p['photo_parking_'+i+'_legende']||('photo '+i))+' : '+u);});
+  if(p.wifi_nom)L.push('📶 '+T.wifi+p.wifi_nom+(p.wifi_mdp?' / '+p.wifi_mdp:''));
+  if(p.contact_urgence)L.push('📱 '+T.besoin+p.contact_urgence);
+  [1,2,3].forEach(i=>{const u=p['photo_arrivee_'+i];if(u)L.push('📷 '+(p['photo_arrivee_'+i+'_legende']||(T.photo+' '+i))+' : '+u);});
+  [1,2,3].forEach(i=>{const u=p['photo_parking_'+i];if(u)L.push('📷 '+T.parking+' — '+(p['photo_parking_'+i+'_legende']||String(i))+' : '+u);});
   return L.join('\n');}
 function dpmLienCarte(b){return (b&&b.latitude!=null&&b.longitude!=null&&b.latitude!==''&&b.longitude!=='')?('https://www.google.com/maps/search/?api=1&query='+Number(b.latitude).toFixed(6)+','+Number(b.longitude).toFixed(6)):'';}
 /* ---------- BOÎTE DE RÉCEPTION — vue 2 zones (présentation maquette v8) ---------- */
@@ -14071,7 +14096,7 @@ async function renderMessagesBien(target){
   let mods=[],links=[],fiche={},kb=[],pv=null;
   try{
     const [rm,rl,rb,rk,rp]=await Promise.all([
-      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,sujet,delai_h,heure_envoi,actif_ota,actif_direct').order('nom'),
+      sb.from('modele_message').select('id,nom,evenement,canal,destinataire,corps,sujet,delai_h,heure_envoi,actif_ota,actif_direct,traductions').order('nom'),
       sb.from('modele_bien').select('*').eq('bien_id',bienId),
       sb.from('bien').select('nom,adresse,latitude,longitude,parametres').eq('id',bienId).maybeSingle(),
       sb.from('fait_connaissance').select('id,bien_id,categorie,texte').or('bien_id.eq.'+bienId+',bien_id.is.null'),
@@ -14082,7 +14107,7 @@ async function renderMessagesBien(target){
   const linkByMod={}; links.forEach(l=>linkByMod[l.modele_id]=l);
   const p=fiche.parametres||{};
   const E=v=>esc(String(v==null?'':v));
-  const subB=(txt)=>esc(txt||'')
+  const subB=(txt,lgB)=>esc(txt||'')
     .replace(/\{bien\}/g,E(fiche.nom)).replace(/\{adresse\}/g,E(fiche.adresse))
     .replace(/\{quartier\}/g,E(p.description_quartier||p.ville))
     .replace(/\{code_arrivee\}/g,E(p.code_porte)).replace(/\{code_porte\}/g,E(p.code_porte))
@@ -14092,7 +14117,7 @@ async function renderMessagesBien(target){
     .replace(/\{consignes_depart\}/g,E(p.consignes_depart||p.reglement_interieur))
     .replace(/\{numeros\}/g,E(p.contact_urgence||p.gardien_tel))
     .replace(/\{caution\}/g,E(p.caution!=null?p.caution:'')).replace(/\{instructions_arrivee\}/g,E(p.instructions_arrivee))
-    .replace(/\{infos_arrivee\}/g,E(dpmInfosArrivee(p))).replace(/\{lien_carte\}/g,E(dpmLienCarte(fiche))).replace(/\{gps\}/g,E(dpmLienCarte(fiche).split('query=')[1]||''))
+    .replace(/\{infos_arrivee\}/g,E(dpmInfosArrivee(p,lgB))).replace(/\{lien_carte\}/g,E(dpmLienCarte(fiche))).replace(/\{gps\}/g,E(dpmLienCarte(fiche).split('query=')[1]||''))
     .replace(/\{contact_urgence\}/g,E(p.contact_urgence)).replace(/\{ville\}/g,E(p.ville)).replace(/\{heure_arrivee_fin\}/g,E(p.heure_arrivee_fin))
     .replace(/\{code_entree_rdc\}/g,E(p.code_entree_rdc)).replace(/\{code_boite_appartement\}/g,E(p.code_boite_appartement)).replace(/\{code_garage\}/g,E(p.code_garage))
     .replace(/\{gardien_nom\}/g,E(p.gardien_nom)).replace(/\{gardien_tel\}/g,E(p.gardien_tel)).replace(/\{gardien_horaires\}/g,E(p.gardien_horaires)).replace(/\{reglement\}/g,E(p.reglement_interieur))
@@ -14193,19 +14218,37 @@ async function renderMessagesBien(target){
   body.querySelectorAll('.recRow').forEach(tr=>tr.onclick=()=>{
     const m=mods.find(x=>x.id===tr.dataset.mid); if(!m)return;
     const canM2={plateforme:'OTA (plateforme)',whatsapp:'WhatsApp',email:'E-mail',sms:'SMS',interne:'App',airbnb:'Airbnb',booking:'Booking'};
+    const voyM=(m.destinataire||'voyageur')==='voyageur';
+    const buf={fr:{sujet:m.sujet||'',corps:m.corps||''}};const touche={};
+    Object.keys(DPM_LANGUES).filter(k=>k!=='fr').forEach(k=>{const t=(m.traductions||{})[k]||{};buf[k]={sujet:t.sujet||'',corps:t.corps||''};});
+    let cur='fr';
     ouvrir(`<div class="h"><h3>${esc(m.nom||'Message')}</h3><button class="x" onclick="fermer()">×</button></div>`
       +`<div class="b"><p class="muted" style="margin-top:0">${esc(decl(m))} · ${esc(canM2[m.canal]||m.canal||'—')}</p>`
+      +(voyM?`<div style="margin:0 0 10px;font-size:13px">Langue : <select id="recLg" style="width:auto;display:inline-block;padding:4px 8px">${Object.keys(DPM_LANGUES).map(k=>`<option value="${k}">${DPM_LANGUES[k]}</option>`).join('')}</select> <span id="recLgNote" class="muted"></span></div>`:'')
       +`<label style="font-weight:600;font-size:12px">Sujet</label>`
       +`<input id="recSuj" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px;margin:4px 0 10px" value="${esc(m.sujet||'').replace(/"/g,'&quot;')}">`
       +`<label style="font-weight:600;font-size:12px">Message</label>`
       +`<textarea id="recCorps" style="width:100%;min-height:200px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;margin-top:4px">${esc(m.corps||'')}</textarea>`
-      +`<p class="muted" style="margin:8px 0 0">Balises possibles : {bien}, {prenom}, {code_porte}, {wifi}, {arrivee}, {depart}… Ce modèle s'applique à tous les biens qui l'utilisent.</p></div>`
+      +`<p class="muted" style="margin:8px 0 0">Balises possibles : {bien}, {prenom}, {code_porte}, {wifi}, {arrivee}, {depart}… Ce modèle s'applique à tous les biens qui l'utilisent.${voyM?' Le message part dans la langue du voyageur quand sa traduction est à jour, sinon en français. Si vous changez le texte français, repassez sur chaque langue pour la mettre à jour.':''}</p></div>`
       +`<div class="f"><button class="btn o" onclick="fermer()">Annuler</button><button class="btn g" id="recSave">Enregistrer</button></div>`);
+    const lire=()=>{const s=document.getElementById('recSuj').value,c=document.getElementById('recCorps').value;if(cur!=='fr'&&(s!==buf[cur].sujet||c!==buf[cur].corps))touche[cur]=true;buf[cur]={sujet:s,corps:c};};
+    const note=()=>{const n=document.getElementById('recLgNote');if(!n)return;
+      if(cur==='fr'){n.textContent='';return;}
+      const t=(m.traductions||{})[cur]||{};
+      if(!buf[cur].corps){n.textContent='Pas encore de traduction : ce message part en français.';return;}
+      const ajour=touche[cur]||(t._fr===buf.fr.corps);
+      n.innerHTML=ajour?'Traduction à jour.':'⚠ Le texte français a changé : cette traduction n\'est plus utilisée. <a href="#" id="recLgOk">Elle est toujours bonne</a>';
+      const ok=document.getElementById('recLgOk');if(ok)ok.onclick=ev=>{ev.preventDefault();touche[cur]=true;note();};};
+    if(document.getElementById('recLg'))document.getElementById('recLg').onchange=ev=>{lire();cur=ev.target.value;document.getElementById('recSuj').value=buf[cur].sujet;const ta=document.getElementById('recCorps');ta.value=buf[cur].corps;ta.dir=cur==='ar'?'rtl':'ltr';note();};
     document.getElementById('recSave').onclick=async()=>{
-      const corps=document.getElementById('recCorps').value, sujet=document.getElementById('recSuj').value;
-      const {error}=await sb.from('modele_message').update({corps,sujet}).eq('id',m.id);
-      if(error){toast('Erreur : '+error.message);return;}
-      m.corps=corps; m.sujet=sujet; fermer(); toast('Message enregistré'); renderMessagesBien();
+      lire();const corps=buf.fr.corps, sujet=buf.fr.sujet;
+      const trad=Object.assign({},m.traductions||{});
+      Object.keys(DPM_LANGUES).filter(k=>k!=='fr').forEach(k=>{if(!touche[k])return;
+        if(buf[k].corps.trim())trad[k]={sujet:buf[k].sujet,corps:buf[k].corps,_fr:corps};else delete trad[k];});
+      const maj=voyM?{corps,sujet,traductions:trad}:{corps,sujet};
+      const {data:upd,error}=await sb.from('modele_message').update(maj).eq('id',m.id).select('id');
+      if(error||!upd||!upd.length){toast('Erreur : '+(error?error.message:'modèle non modifié'));return;}
+      m.corps=corps; m.sujet=sujet; if(voyM)m.traductions=trad; fermer(); toast('Message enregistré'); renderMessagesBien();
     };
   });
   if(document.getElementById('mbPvOpen'))document.getElementById('mbPvOpen').onclick=()=>goRub('inbox','auto');
@@ -14214,7 +14257,13 @@ async function renderMessagesBien(target){
   body.querySelectorAll('[data-chan]').forEach(b=>b.onclick=async()=>{const id=b.getAttribute('data-chan'),ck=b.getAttribute('data-ck'),l=linkByMod[id];const canal=(l&&Array.isArray(l.canal))?[...l.canal]:[];const i=canal.indexOf(ck);if(i>=0)canal.splice(i,1);else canal.push(ck);await upsert(id,{canal});renderMessagesBien();});
   body.querySelectorAll('[data-resa]').forEach(b=>b.onclick=async()=>{const id=b.getAttribute('data-resa'),rk=b.getAttribute('data-rk'),l=linkByMod[id]||{};const cur=rk==='ota'?(l.resa_ota!==false):(l.resa_direct!==false);await upsert(id,rk==='ota'?{resa_ota:!cur}:{resa_direct:!cur});renderMessagesBien();});
   body.querySelectorAll('[data-mode]').forEach(b=>b.onclick=async()=>{await upsert(b.getAttribute('data-mode'),{mode:b.getAttribute('data-mv')});renderMessagesBien();});
-  body.querySelectorAll('[data-prev]').forEach(b=>b.onclick=()=>{const m=mods.find(x=>x.id===b.getAttribute('data-prev'))||{};const l=linkByMod[m.id]||{};const txt=(l.perso_texte&&String(l.perso_texte).trim())?l.perso_texte:m.corps;ouvrir(`<div class="h"><h3>Aperçu — ${esc(m.nom||'')}</h3><button class="x" onclick="fermer()">×</button></div><div class="b"><p class="muted">Rempli avec les infos de « ${esc(fiche.nom||'')} ». Les <span style="color:#2f6fb0">balises bleues</span> seront remplacées par les infos du voyageur à l'envoi.</p><div style="border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;font-size:13px">${subB(txt)}</div></div><div class="f"><button class="btn g" onclick="fermer()">Fermer</button></div>`);});
+  body.querySelectorAll('[data-prev]').forEach(b=>b.onclick=()=>{const m=mods.find(x=>x.id===b.getAttribute('data-prev'))||{};const l=linkByMod[m.id]||{};
+    const perso=(l.perso_texte&&String(l.perso_texte).trim())?l.perso_texte:'';
+    const voy=(m.destinataire||'voyageur')==='voyageur';
+    const lgOpts=Object.keys(DPM_LANGUES).map(k=>{const okT=k==='fr'||dpmTrad(m,k).lg===k;return `<option value="${k}">${DPM_LANGUES[k]}${okT?'':' — pas de traduction à jour'}</option>`;}).join('');
+    ouvrir(`<div class="h"><h3>Aperçu — ${esc(m.nom||'')}</h3><button class="x" onclick="fermer()">×</button></div><div class="b"><p class="muted">Rempli avec les infos de « ${esc(fiche.nom||'')} ». Les <span style="color:#2f6fb0">balises bleues</span> seront remplacées par les infos du voyageur à l'envoi.</p>${voy?`<div style="margin:0 0 10px;font-size:13px">Langue du voyageur : <select id="mbPvLg" style="width:auto;display:inline-block;padding:4px 8px">${lgOpts}</select> <span class="muted">Le message part tout seul dans la langue du voyageur.</span></div>`:''}<div id="mbPvTxt" style="border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;font-size:13px"></div>${perso?'<p class="muted" style="margin:8px 0 0">Ce bien a un texte personnalisé : il part en français, sans traduction.</p>':''}</div><div class="f"><button class="btn g" onclick="fermer()">Fermer</button></div>`);
+    const draw=()=>{const lg=(document.getElementById('mbPvLg')||{}).value||'fr';const tr=perso?{corps:perso,lg:'fr'}:dpmTrad(m,lg);const bx=document.getElementById('mbPvTxt');bx.innerHTML=subB(tr.corps,tr.lg);bx.dir=tr.lg==='ar'?'rtl':'ltr';};
+    draw();if(document.getElementById('mbPvLg'))document.getElementById('mbPvLg').onchange=draw;});
   body.querySelectorAll('[data-perso]').forEach(b=>b.onclick=()=>{const id=b.getAttribute('data-perso'),m=mods.find(x=>x.id===id)||{},l=linkByMod[id]||{};const cur=(l.perso_texte&&String(l.perso_texte).trim())?l.perso_texte:'';
     ouvrir(`<div class="h"><h3>Personnaliser — ${esc(m.nom||'')}</h3><button class="x" onclick="fermer()">×</button></div><div class="b"><p class="muted">Réécris le texte pour CE bien uniquement (balises possibles : {bien}, {code_porte}, {wifi}, {prenom}…). Laisse vide pour garder le modèle d'origine.</p><textarea id="mbPersoTxt" style="width:100%;min-height:150px;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px">${esc(cur||m.corps||'')}</textarea></div><div class="f"><button class="btn o" id="mbPersoClear">Revenir au modèle</button><button class="btn g" id="mbPersoSave">Enregistrer</button></div>`);
     document.getElementById('mbPersoSave').onclick=async()=>{await upsert(id,{perso_texte:document.getElementById('mbPersoTxt').value});fermer();toast('Texte personnalisé enregistré');renderMessagesBien();};
