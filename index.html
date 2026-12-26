@@ -1207,8 +1207,7 @@ const MODULES = {
       ["cout","Coût",{type:"number"}],["description","Description",{long:1}],
       ["__smsg","Message aux intervenants travaux (optionnel — envoyé quand la tâche se déclenche)",{section:1}],
       ["message_texte","Message (balises {bien}, {code_porte}, {heure_depart}, {wifi}… remplies depuis la fiche bien)",{long:1}],
-      ["message_destinataire","Envoyer à",{opts:[["","— personne —"],["intervenant","Intervenant travaux"],["superviseur","Superviseur"]],def:""}],
-      ["message_canal","Canal du message",{multi:1,opts:["whatsapp","app","email"]}],
+      ["message_destinataire","Envoyer à (WhatsApp)",{opts:[["","— personne —"],["intervenant","Intervenant travaux"],["superviseur","Superviseur"]],def:""}],
       ["__rel","Rappels à la femme de ménage & à la chef — envoyés en WhatsApp et affichés dans leur appli",{section:1}],
       ["inclure_chef","Prévenir aussi la chef d'équipe",{opts:["true","false"],def:"true"}],
       ["r_j3","Rappel 3 jours avant",{opts:["false","true"],def:"false"}],["r_j3_msg","Message — 3 jours avant",{long:1}],
@@ -12095,7 +12094,7 @@ async function envoyerNotifsTachesAuto(tasks, rules){
   const want=(dest,role)=>dest==='tous'||dest==='les_deux'||dest===role;
   const ids=new Set();
   // NB : la femme de ménage et la chef ne sont jamais notifiées ici — elles passent par les Rappels (WhatsApp + miroir appli), pour éviter tout doublon.
-  (tasks||[]).forEach(t=>{ const r=byRule[t.tache_auto_id]; if(!r||!r.message_texte||!r.message_destinataire||!(r.message_canal||[]).includes('whatsapp'))return;
+  (tasks||[]).forEach(t=>{ const r=byRule[t.tache_auto_id]; if(!r||!r.message_texte||!r.message_destinataire)return;
     if(want(r.message_destinataire,'intervenant')&&t.intervenant_id)ids.add(t.intervenant_id);
     if(want(r.message_destinataire,'superviseur')&&t.superviseur_id)ids.add(t.superviseur_id);
   });
@@ -12106,7 +12105,7 @@ async function envoyerNotifsTachesAuto(tasks, rules){
   const bienNom=id=>{const b=(state.opts.bien||[]).find(x=>x.id===id);return b?(b.nom||''):'';};
   let sent=0, fail=0;
   for(const t of (tasks||[])){
-    const r=byRule[t.tache_auto_id]; if(!r||!r.message_texte||!r.message_destinataire||!(r.message_canal||[]).includes('whatsapp'))continue;
+    const r=byRule[t.tache_auto_id]; if(!r||!r.message_texte||!r.message_destinataire)continue;
     const targets=[];
     if(want(r.message_destinataire,'intervenant')&&t.intervenant_id)targets.push(t.intervenant_id);
     if(want(r.message_destinataire,'superviseur')&&t.superviseur_id)targets.push(t.superviseur_id);
