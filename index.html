@@ -4924,6 +4924,10 @@ async function onPlateformes(bienId){
   const dj=Array.isArray(P.departs_jours)?P.departs_jours:[]; if(dj.length&&dj.length<7)lignes.push('- Jours de départ autorisés : '+dj.join(', '));
   const mc=(b.majoration_canaux&&Object.keys(b.majoration_canaux).some(k=>b.majoration_canaux[k]))?b.majoration_canaux:(P.majoration_canaux||{}); ['airbnb','booking','vrbo'].forEach(c=>{if(Number(mc[c]))lignes.push('- Majoration '+c+' : '+mc[c]+' %');});
   lignes.push('- Type de chambre Booking (champ « Room Type Name ») : '+(String(P.booking_type_chambre||'').trim()||b24TypeChambreBooking(b)));
+  /* Ménage et taxe de séjour : Beds24 ne les envoie pas seul à Booking (lignes « Personnalisé ») ni à Airbnb (rubrique « Règles de réservation »). */
+  { const _tx=0.09375, _fm=Number(b.frais_menage)||0, _ts=Number(b.taxe_sejour_nuit)||0;
+    if(_fm||_ts) lignes.push('- Frais et taxes Booking (Booking.com › Contenu de propriété spécifique › Personnalisé, puis envoi de la seule rubrique « Frais et taxes ») : '+[_fm?('CLEANINGFEE '+Math.round(_fm*_tx)+' — ménage '+_fm+' MAD par séjour'):'', _ts?('CITYTAXPERSONNIGHT '+(Math.round(_ts*_tx*2)/2)+' — taxe de séjour '+_ts+' MAD par personne et par nuit'):''].filter(Boolean).join(' ; '));
+    if(_fm) lignes.push('- Frais de ménage Airbnb : environ '+Math.floor(_fm*_tx)+' € par séjour ('+_fm+' MAD) — cocher « Règles de réservation » dans la mise à jour Airbnb, puis relire dans Airbnb › Calendrier › Tarification › Frais'); }
   const build=()=>{
     const cP=document.getElementById('plPhotos'), cR=document.getElementById('plRegl'), cC=document.getElementById('plCont');
     const parts=[`Claude, diffuse le bien « ${String(b.nom||'').trim()} » (My Hostaway bien_id ${b.id}, Supabase projet eztwwzzjzwmhfzmcafyu · Beds24 propriété ${propId||'?'}, chambre ${roomId||'?'}) avec le skill diffuser-bien-ota-dpm. Le bouton 1 a déjà poussé la fiche, les textes et les prix dans Beds24 (voyant vert) : ne touche ni aux prix ni aux dispos. Fais tout ce que Beds24 n'a pas reçu ou ne fait pas seul, sans t'arrêter : branche les plateformes pas encore reliées (Airbnb, Booking, VRBO), complète-les, contrôle chacune, pose les coches. Donne-moi seulement à la toute fin la liste de ce que tu n'as pas pu faire et où je dois agir.`];
@@ -5819,7 +5823,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-00h10';
+const DPM_BUILD='2026-12-26-02h20';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
