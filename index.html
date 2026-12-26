@@ -946,6 +946,12 @@ const MODULES = {
       ["ascenseur","Ascenseur",{opts:["oui","non"],p:1}],
       ["stationnement","Où se garer",{long:1,p:1,placeholder:"ex. places libres devant la résidence, parking gardé à 50 m…"}],
       ["instructions_arrivee","Instructions d'arrivée",{long:1,p:1}],
+      ["photo_arrivee_1","Photo d'arrivée 1 (façade, entrée, boîte à clés…) — jointe au message d'arrivée",{file:1,p:1}],
+      ["photo_arrivee_1_legende","Légende de la photo 1",{p:1,placeholder:"ex. Porte d'entrée de la résidence"}],
+      ["photo_arrivee_2","Photo d'arrivée 2",{file:1,p:1}],
+      ["photo_arrivee_2_legende","Légende de la photo 2",{p:1,placeholder:"ex. Emplacement de la boîte à clés"}],
+      ["photo_arrivee_3","Photo d'arrivée 3",{file:1,p:1}],
+      ["photo_arrivee_3_legende","Légende de la photo 3",{p:1,placeholder:"ex. Où se garer"}],
       ["consignes_depart","Consignes de départ (ce que le voyageur doit faire en partant)",{long:1,p:1}],
       ["contact_urgence","Contact d'urgence sur place",{p:1}],
       ["gardien_nom","Gardien — nom (côté voyageur)",{p:1,placeholder:"Transmis au voyageur, non envoyé aux OTA"}],
@@ -4404,8 +4410,8 @@ async function openForm(k,row,opts){
         if(file){const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const path=state.tenant.id+'/'+key+'_'+Date.now()+'_'+safe;
           const up=await sb.storage.from('uploads').upload(path,file,{upsert:true});
           if(up.error){$("#fErr").textContent='Upload : '+up.error.message;return;}
-          d[key]=sb.storage.from('uploads').getPublicUrl(path).data.publicUrl;
-        } else if(row[key]!=null){ d[key]=row[key]; }
+          const _fu=sb.storage.from('uploads').getPublicUrl(path).data.publicUrl; if(o.p)params[key]=_fu; else d[key]=_fu;
+        } else if(!o.p&&row[key]!=null){ d[key]=row[key]; }
         continue;}
       if(o.horaires){ d[key]=cgHorairesLire(key); continue; }
       if(o.interloc){ d[key]=cgInterLire(key); continue; }
@@ -5847,7 +5853,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-21h10';
+const DPM_BUILD='2026-12-26-21h30';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -13935,6 +13941,7 @@ function dpmInfosArrivee(p){p=p||{};const L=[];
   if(p.instructions_arrivee)L.push('ℹ️ '+p.instructions_arrivee);
   if(p.wifi_nom)L.push('📶 Wi-Fi : '+p.wifi_nom+(p.wifi_mdp?' / '+p.wifi_mdp:''));
   if(p.contact_urgence)L.push('📱 En cas de besoin : '+p.contact_urgence);
+  [1,2,3].forEach(i=>{const u=p['photo_arrivee_'+i];if(u)L.push('📷 '+(p['photo_arrivee_'+i+'_legende']||('Photo '+i))+' : '+u);});
   return L.join('\n');}
 function dpmLienCarte(b){return (b&&b.latitude!=null&&b.longitude!=null&&b.latitude!==''&&b.longitude!=='')?('https://www.google.com/maps/search/?api=1&query='+Number(b.latitude).toFixed(6)+','+Number(b.longitude).toFixed(6)):'';}
 /* ---------- BOÎTE DE RÉCEPTION — vue 2 zones (présentation maquette v8) ---------- */
