@@ -1583,7 +1583,7 @@ async function renderInbox(){
   try{const [fq,aq]=await Promise.all([sb.from('checkin_online').select('reservation_id,statut'),reglGet('inbox_archives')]);fichesCk=(fq&&fq.data)||[];arch=(aq&&typeof aq==='object')?aq:{};}catch(e){}
   const nights=(a,d)=>(a&&d)?Math.max(0,Math.round((new Date(d)-new Date(a))/86400000)):0;
   const groups={};
-  (msgs||[]).forEach(m=>{const key=m.reservation_id?('r:'+m.reservation_id):(m.voyageur_id?('v:'+m.voyageur_id):'autre');(groups[key]=groups[key]||[]).push(m);});
+  (msgs||[]).forEach(m=>{const key=m.reservation_id?('r:'+m.reservation_id):(m.voyageur_id?('v:'+m.voyageur_id):(m.expediteur_tel?('w:'+m.expediteur_tel):'autre'));(groups[key]=groups[key]||[]).push(m);});
   const keys=Object.keys(groups).sort((a,b)=>{const la=groups[a][groups[a].length-1].cree_le||'',lb=groups[b][groups[b].length-1].cree_le||'';return lb.localeCompare(la);});
   const lastInOf=key=>groups[key].filter(m=>m.sens==='entrant').pop();
   const lastOutOf=key=>groups[key].filter(m=>m.sens==='sortant').pop();
@@ -1596,7 +1596,7 @@ async function renderInbox(){
   const CANAL_TAG={airbnb:'Airbnb',booking:'Booking',vrbo:'VRBO',whatsapp:'WhatsApp',email:'E-mail',sms:'SMS',interne:'Note',direct:'Direct',plateforme:'OTA',autre:'Autre'};
   const keysVis=keys.filter(key=>(filIbx==='archive'?estArchive(key):(!estArchive(key)&&(filIbx!=='nonlu'||estNonLu(key))&&(filIbx!=='brouillon'||groups[key].some(m=>m.statut==='brouillon'))))&&(!filBien||bienOf(key)===filBien));
   if(!state.inboxSel||!keysVis.includes(state.inboxSel)) state.inboxSel=keysVis[0]||null;
-  const titleFor=key=>{if(key==='autre')return 'Sans réservation';if(key.startsWith('r:'))return refName('reservation',key.slice(2));if(key.startsWith('v:')){const v=findVoy(key.slice(2));return v?v.nom:'Voyageur';}return key;};
+  const titleFor=key=>{if(key==='autre')return 'Sans réservation';if(key.startsWith('r:'))return refName('reservation',key.slice(2));if(key.startsWith('v:')){const v=findVoy(key.slice(2));return v?v.nom:'Voyageur';}if(key.startsWith('w:')){const n=((groups[key]||[]).slice().reverse().find(m=>m.expediteur_nom)||{}).expediteur_nom;return '📱 '+(n?n+' · ':'')+'+'+key.slice(2);}return key;};
   /* Compteurs inbox enrichie */
   let totalNonLu=0, totalUrgent=0;
   const now=Date.now();
@@ -1700,6 +1700,7 @@ async function renderInbox(){
       <button class="btn o sm" id="ibxSched" title="Programmer / enregistrer en brouillon">📅 Programmer</button>
       <button class="btn o sm" id="ibxIA" title="Générer une réponse avec l'IA" style="background:var(--gold-soft);border-color:var(--gold)">✨ IA</button>
     </div>
+    ${(sel&&sel.startsWith('w:'))?`<div style="margin-bottom:6px;padding:8px 10px;border:1px solid #e6e2d6;border-radius:8px;background:#fbfaf6;font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">📱 Conversation WhatsApp sans réservation (+${esc(sel.slice(2))}). La réponse part par WhatsApp. <select id="ibxRatt" style="font-size:12.5px;max-width:320px"><option value="">Rattacher à une réservation…</option>${resas.filter(r=>r.statut!=='annulee').slice().sort((a,b)=>String(b.arrivee||'').localeCompare(String(a.arrivee||''))).slice(0,60).map(r=>`<option value="${r.id}">${esc(refName('reservation',r.id))}</option>`).join('')}</select><button class="btn o sm" id="ibxRattBtn">Rattacher</button></div>`:''}
     <div id="ibxRepA" style="margin-bottom:4px"></div>
     <div id="ibxAttachPrev" style="margin-bottom:4px"></div>
     <div style="display:flex;gap:8px">
@@ -1784,6 +1785,13 @@ async function renderInbox(){
     z.innerHTML=q?'<div style="display:flex;gap:8px;align-items:center;background:#fff8e1;border:1px solid #C9A227;border-radius:8px;padding:6px 10px;font-size:12px"><span style="flex:1">↩ Réponse à : « '+esc(String(q.corps||'').split('\n')[0].slice(0,110))+' »</span><button class="btn o sm" id="ibxRepX">✕</button></div>':'';
     const x=document.getElementById('ibxRepX'); if(x)x.onclick=()=>{state.ibxRepA=null;_ibMajRepA();}; };
   if(state.ibxRepA&&!(arr||[]).some(m=>m.id===state.ibxRepA)) state.ibxRepA=null;
+  /* Fil WhatsApp sans réservation : le rattacher à une réservation (et noter le numéro sur la fiche voyageur pour les prochains messages) */
+  const _rattB=document.getElementById('ibxRattBtn'); if(_rattB)_rattB.onclick=async()=>{const rid=(document.getElementById('ibxRatt')||{}).value;if(!rid){toast('Choisis une réservation');return;}
+    const r=findResa(rid),tel=sel.slice(2);
+    const {data:dm,error:em}=await sb.from('message').update({reservation_id:rid,voyageur_id:r?r.voyageur_id:null}).eq('expediteur_tel',tel).is('reservation_id',null).select('id');
+    if(em){toast(em.message);return;} if(!dm||!dm.length){toast('Rattachement refusé');return;}
+    if(r&&r.voyageur_id){try{const {data:v}=await sb.from('voyageur').select('id,whatsapp').eq('id',r.voyageur_id).maybeSingle();if(v&&!v.whatsapp)await sb.from('voyageur').update({whatsapp:'+'+tel}).eq('id',v.id);}catch(e){}}
+    toast('Conversation rattachée à la réservation');state.inboxSel='r:'+rid;renderInbox();};
   _ibMajRepA();
   document.querySelectorAll('[data-ibx-rep]').forEach(b=>b.onclick=()=>{ state.ibxRepA=b.dataset.ibxRep; _ibMajRepA(); const t=document.getElementById('ibxMsg'); if(t){t.focus();t.scrollIntoView({block:'nearest'});} });
   document.querySelectorAll('[data-ibx-sans]').forEach(b=>b.onclick=async()=>{ const {error}=await sb.from('message').update({sans_reponse:true}).eq('id',b.dataset.ibxSans); if(error){toast(error.message);return;} renderInbox(); });
@@ -1903,6 +1911,13 @@ async function renderInbox(){
         else{rec.statut='envoye';}
       }catch(e){toast('⚠️ Erreur envoi : '+e.message+' — message sauvé localement');rec.statut='echoue';}
     }
+    /* Fil WhatsApp sans réservation : la réponse part par WhatsApp au numéro du fil */
+    if(sel.startsWith('w:')){rec.expediteur_tel=sel.slice(2);
+      if(!state.inboxNote){rec.canal='whatsapp';
+        if(!state.inboxSched){try{sb2.textContent='Envoi…';const rw=await callGreenApi('sendMessage',{chatId:sel.slice(2)+'@c.us',message:corps});
+          if(rw&&rw.idMessage){rec.statut='envoye';rec.source_id='wa_out_'+rw.idMessage;rec.envoye_le=new Date().toISOString();}
+          else{rec.statut='echoue';toast('⚠️ Envoi WhatsApp échoué — message sauvé localement');}
+        }catch(e){rec.statut='echoue';toast('⚠️ Erreur WhatsApp : '+e.message+' — message sauvé localement');}}}}
     const {error}=await sb.from('message').insert(rec);sb2.disabled=false;sb2.textContent='Envoyer';
     if(error){toast(error.message);return;}
     document.getElementById('ibxMsg').value='';state.inboxNote=false;state.inboxSched=false;state.ibxRepA=null;
@@ -3756,6 +3771,7 @@ async function sendMessageEmail(k,id){
     if(voy)dest={nom:voy.nom||'Voyageur',email:voy.email||'',tel:voy.telephone||voy.tel||''};
   }
   const quoi = estProp?'propriétaire':'voyageur';
+  if(!dest.tel&&msg.expediteur_tel)dest.tel=msg.expediteur_tel; /* fil WhatsApp sans réservation */
   /* Dispatch par canal */
   if(msg.canal==='whatsapp'){
     const tel=dest.tel;
@@ -5703,7 +5719,7 @@ async function pollWhatsAppIncoming(){
           await sb.from("message").insert({
             tenant_id:state.tenant.id,canal:"whatsapp",sens:"entrant",corps:texte,
             reservation_id:resaId,voyageur_id:voyId,statut:"recu",cree_le:new Date().toISOString(),
-            source_id:'wa_'+msgId,destinataire:'voyageur'
+            source_id:'wa_'+msgId,destinataire:'voyageur',expediteur_tel:phone,expediteur_nom:nom
           });
           creerNotif('info','WhatsApp de '+nom,texte.substring(0,80),'messages');
           /* --- IA AUTO-REPONSE WHATSAPP --- */
@@ -5826,7 +5842,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-14h30';
+const DPM_BUILD='2026-12-26-19h00';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
