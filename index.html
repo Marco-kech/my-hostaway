@@ -939,12 +939,20 @@ const MODULES = {
       ["code_porte","Code de porte / boîte à clés",{p:1}],
       ["code_entree_rdc","Boîte à clés — entrée rez-de-chaussée (code)",{p:1,placeholder:"Code de la boîte à clés ou de la porte d'entrée de l'immeuble"}],
       ["code_boite_appartement","Boîte à clés — appartement (code)",{p:1}],
-      ["code_garage","Code garage",{p:1}],
+      ["code_garage","Code garage / parking",{p:1}],
+      ["stationnement","Parking — où se garer",{long:1,p:1,placeholder:"ex. places libres devant la résidence, parking gardé à 50 m…"}],
+      ["parking_entree","Parking — où se trouve l'entrée",{long:1,p:1,placeholder:"ex. portail gris à droite de l'immeuble, rampe vers le sous-sol"}],
+      ["parking_emplacement","Parking — emplacement de la place",{p:1,placeholder:"ex. niveau -1, place n° 14, au fond à gauche"}],
+      ["photo_parking_1","Parking — photo 1 (entrée, place…) — jointe au message d'arrivée",{file:1,p:1}],
+      ["photo_parking_1_legende","Légende de la photo parking 1",{p:1}],
+      ["photo_parking_2","Parking — photo 2 (entrée, place…) — jointe au message d'arrivée",{file:1,p:1}],
+      ["photo_parking_2_legende","Légende de la photo parking 2",{p:1}],
+      ["photo_parking_3","Parking — photo 3 (entrée, place…) — jointe au message d'arrivée",{file:1,p:1}],
+      ["photo_parking_3_legende","Légende de la photo parking 3",{p:1}],
       ["wifi_nom","Wifi — nom du réseau",{p:1}],
       ["wifi_mdp","Wifi — mot de passe",{p:1}],
       ["etage","Étage de l'appartement",{p:1,placeholder:"ex. 3e étage, porte de droite"}],
       ["ascenseur","Ascenseur",{opts:["oui","non"],p:1}],
-      ["stationnement","Où se garer",{long:1,p:1,placeholder:"ex. places libres devant la résidence, parking gardé à 50 m…"}],
       ["instructions_arrivee","Instructions d'arrivée",{long:1,p:1}],
       ["photo_arrivee_1","Photo d'arrivée 1 (façade, entrée, boîte à clés…) — jointe au message d'arrivée",{file:1,p:1}],
       ["photo_arrivee_1_legende","Légende de la photo 1",{p:1,placeholder:"ex. Porte d'entrée de la résidence"}],
@@ -5853,7 +5861,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-21h30';
+const DPM_BUILD='2026-12-26-21h50';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -13937,11 +13945,14 @@ function dpmInfosArrivee(p){p=p||{};const L=[];
   if(p.code_garage)L.push('🚗 Garage : code '+p.code_garage);
   if(p.etage||p.ascenseur)L.push('🏢 '+[p.etage?'Étage : '+p.etage:'',p.ascenseur==='oui'?'avec ascenseur':(p.ascenseur==='non'?'sans ascenseur':'')].filter(Boolean).join(' — '));
   if(p.stationnement)L.push('🅿️ Où se garer : '+p.stationnement);
+  if(p.parking_entree)L.push('🅿️ Entrée du parking : '+p.parking_entree);
+  if(p.parking_emplacement)L.push('🅿️ Emplacement de la place : '+p.parking_emplacement);
   if(p.gardien_nom||p.gardien_tel||p.gardien_horaires)L.push('👤 Gardien : '+[p.gardien_nom,p.gardien_tel,p.gardien_horaires].filter(Boolean).join(' — '));
   if(p.instructions_arrivee)L.push('ℹ️ '+p.instructions_arrivee);
   if(p.wifi_nom)L.push('📶 Wi-Fi : '+p.wifi_nom+(p.wifi_mdp?' / '+p.wifi_mdp:''));
   if(p.contact_urgence)L.push('📱 En cas de besoin : '+p.contact_urgence);
   [1,2,3].forEach(i=>{const u=p['photo_arrivee_'+i];if(u)L.push('📷 '+(p['photo_arrivee_'+i+'_legende']||('Photo '+i))+' : '+u);});
+  [1,2,3].forEach(i=>{const u=p['photo_parking_'+i];if(u)L.push('📷 Parking — '+(p['photo_parking_'+i+'_legende']||('photo '+i))+' : '+u);});
   return L.join('\n');}
 function dpmLienCarte(b){return (b&&b.latitude!=null&&b.longitude!=null&&b.latitude!==''&&b.longitude!=='')?('https://www.google.com/maps/search/?api=1&query='+Number(b.latitude).toFixed(6)+','+Number(b.longitude).toFixed(6)):'';}
 /* ---------- BOÎTE DE RÉCEPTION — vue 2 zones (présentation maquette v8) ---------- */
