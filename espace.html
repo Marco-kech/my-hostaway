@@ -698,7 +698,7 @@ function renderVoy(d,app){
   const geo=(b.latitude!=null&&b.longitude!=null&&String(b.latitude).trim()!==''&&String(b.longitude).trim()!=='')?(String(b.latitude).trim()+','+String(b.longitude).trim()):'';
   if(TAB===0){
     const photos=Array.isArray(b.photos)?b.photos:[];
-    if(photos.length) body+='<div class="card" style="padding:8px"><div style="display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch">'+photos.map(ph=>'<img src="'+esc(ph.url)+'" alt="'+esc(ph.legende||b.nom||'')+'" loading="lazy" style="height:190px;width:auto;border-radius:10px;flex:0 0 auto;object-fit:cover;scroll-snap-align:start">').join('')+'</div></div>';
+    if(photos.length) body+='<div class="card" style="padding:8px"><div style="display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch">'+photos.map((ph,i)=>'<img src="'+esc(ph.url)+'" alt="'+esc(ph.legende||b.nom||'')+'"'+(i<3?'':' loading="lazy"')+' style="height:190px;width:auto;border-radius:10px;flex:0 0 auto;object-fit:cover;scroll-snap-align:start">').join('')+'</div></div>';
     body+='<div class="card"><h3>'+esc(L('sejour'))+' — '+esc(b.nom||'')+'</h3><div style="display:flex;gap:16px;flex-wrap:wrap">'
       + infoRow(L('arrivee'), s.arrivee?(esc(s.arrivee)+(hArr?' · '+hArr:'')):'')
       + infoRow(L('depart'), s.depart?(esc(s.depart)+(hDep?' · '+hDep:'')):'')
