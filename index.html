@@ -8006,7 +8006,7 @@ async function renderCgOptions(){
     const porteur=p.type==="externe"?refName("partenaire",p.partenaire_id):p.type==="interne"?refName("proprietaire",p.proprietaire_id):"DPM Conciergerie";
     return `<tr><td>${esc(p.nom)}<br><span class="muted" style="font-size:11px">${esc(porteur||"")}</span></td><td>${esc(p.categorie||"—")}</td><td>${pill(p.type)}</td>
       <td><select class="cgD" data-p="${p.id}" data-def="${esc(p.diffusion||"application")}"><option value="">Non proposée</option>${CG_DIFF.map(d=>`<option ${val===d?"selected":""}>${d}</option>`).join("")}</select></td></tr>`;}).join("");
-  const ONG=[["monbien","Mon bien"],["surplace","Sur place"],["exterieur","À l'extérieur"],["demandes","Mes demandes"],["conversation","Conversation"]];
+  const ONG=[["monbien","Mon bien"],["surplace","Sur place"],["exterieur","À l'extérieur"],["demandes","Mes demandes"],["conversation","Conversation"],["reglement","Règlement"]];
   const ongSel=Array.isArray((b.parametres||{}).onglets_voyageur)?(b.parametres.onglets_voyageur||[]):[];
   const ongBlock=`<div style="padding:12px 16px;border-top:1px solid #eee"><b>Onglets affichés au voyageur pour ce bien</b>
     <p class="phnote" style="padding:4px 0 8px">Décochez les onglets inutiles pour ce bien (ex. aucun partenaire ni prestation interne → masquer « Sur place » et « À l'extérieur »). Rien de coché = tous les onglets s'affichent.</p>
