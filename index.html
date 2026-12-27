@@ -1627,10 +1627,24 @@ async function renderInbox(){
     /* Urgent = entrant sans réponse depuis >24h */
     const urgent=nonLu&&lastIn&&(now-new Date(lastIn.cree_le).getTime()>24*3600000);
     const badge=urgent?'<span style="background:#e74c3c;color:#fff;font-size:9px;padding:1px 5px;border-radius:8px;margin-left:4px">URGENT</span>':(nonLu?'<span style="background:var(--dpm-or,#C9A227);color:#fff;font-size:9px;padding:1px 5px;border-radius:8px;margin-left:4px">NEW</span>':'');
-    return `<div class="ibx-item" data-key="${esc(key)}" style="padding:10px 12px;border-bottom:1px solid var(--line,#eee);cursor:pointer;${on?'background:rgba(201,162,74,.12)':''}${urgent?';border-left:3px solid #e74c3c':''}">
-      <div style="display:flex;justify-content:space-between;gap:6px"><strong style="font-size:13px">${esc(titleFor(key))}${badge}</strong><span class="muted" style="font-size:11px">${fdate(last.cree_le)}</span></div>
-      <div style="display:flex;gap:3px;margin:3px 0;flex-wrap:wrap">${canaux.map(c=>`<span style="font-size:9px;padding:1px 6px;border-radius:8px;background:${c==='whatsapp'?'rgba(37,211,102,.14)':'var(--gold-soft,#FBFAF6)'};border:1px solid ${c==='whatsapp'?'#25D366':'var(--line,#ddd)'};color:#555">${esc(CANAL_TAG[c]||c)}</span>`).join('')}</div>
-      <div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((last.corps||'').slice(0,50))}</div></div>`;}).join("")||'<div class="empty" style="padding:16px">Aucune conversation.</div>';
+    /* Colonne de gauche : bien, dates du séjour, voyageur et plateforme, en petit */
+    let rI=null;
+    if(key.startsWith('r:'))rI=findResa(key.slice(2));
+    else if(key.startsWith('v:')){const vid=key.slice(2);rI=resas.filter(x=>x.voyageur_id===vid).sort((a,b)=>String(b.cree_le||'').localeCompare(String(a.cree_le||'')))[0]||null;}
+    const vI=rI?findVoy(rI.voyageur_id):(key.startsWith('v:')?findVoy(key.slice(2)):null);
+    const bienNom=rI?refName('bien',rI.bien_id):'';
+    const plat=rI&&rI.canal?(CANAL_TAG[rI.canal]||rI.canal):'';
+    const chip=(c,txt)=>`<span style="font-size:9px;padding:1px 6px;border-radius:8px;background:${c==='whatsapp'?'rgba(37,211,102,.14)':'var(--gold-soft,#FBFAF6)'};border:1px solid ${c==='whatsapp'?'#25D366':'var(--line,#ddd)'};color:#555">${esc(txt)}</span>`;
+    const autres=canaux.filter(c=>!(rI&&(c===rI.canal||c==='plateforme')));
+    const tete=rI
+      ?`<div style="display:flex;justify-content:space-between;gap:6px;align-items:baseline"><span style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(bienNom||'Bien inconnu')}${badge}</span><span class="muted" style="font-size:10px;flex:0 0 auto" title="Dernier message">${fdate(last.cree_le)}</span></div>
+      <div class="muted" style="font-size:11px;margin-top:1px">Arrivée ${fdate(rI.arrivee)} → départ ${fdate(rI.depart)}${rI.statut==='annulee'?' · <span style="color:#8e3022">annulée</span>':''}</div>
+      <div style="display:flex;gap:5px;align-items:center;margin:3px 0;flex-wrap:wrap"><span style="font-size:12px;font-weight:600">👤 ${esc((vI&&vI.nom)||'Voyageur inconnu')}</span>${plat?`<span style="font-size:9px;padding:1px 6px;border-radius:8px;background:#14352A;color:#fff">${esc(plat)}</span>`:''}${autres.map(c=>chip(c,CANAL_TAG[c]||c)).join('')}</div>`
+      :`<div style="display:flex;justify-content:space-between;gap:6px;align-items:baseline"><span style="font-size:12px;font-weight:700">${esc(titleFor(key))}${badge}</span><span class="muted" style="font-size:10px;flex:0 0 auto" title="Dernier message">${fdate(last.cree_le)}</span></div>
+      <div style="display:flex;gap:3px;margin:3px 0;flex-wrap:wrap">${canaux.map(c=>chip(c,CANAL_TAG[c]||c)).join('')}<span class="muted" style="font-size:10px">sans réservation rattachée</span></div>`;
+    return `<div class="ibx-item" data-key="${esc(key)}" style="padding:8px 12px;border-bottom:1px solid var(--line,#eee);cursor:pointer;${on?'background:rgba(201,162,74,.12)':''}${urgent?';border-left:3px solid #e74c3c':''}">
+      ${tete}
+      <div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((last.corps||'').slice(0,60))}</div></div>`;}).join("")||'<div class="empty" style="padding:16px">Aucune conversation.</div>';
   /* Badge dans le menu latéral */
   const inboxMenuEl=document.querySelector('#nav [data-rk="inbox"]');
   if(inboxMenuEl&&totalNonLu>0){const existing=inboxMenuEl.querySelector('.inbox-badge');if(existing)existing.remove();inboxMenuEl.insertAdjacentHTML('beforeend',`<span class="inbox-badge" style="background:${totalUrgent>0?'#e74c3c':'var(--dpm-or,#C9A227)'};color:#fff;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:auto">${totalNonLu}</span>`);}
@@ -5955,7 +5969,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-26-23h50';
+const DPM_BUILD='2026-12-27-16h50';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
