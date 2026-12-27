@@ -8330,7 +8330,7 @@ async function renderCgLiens(){
   const err=rr.error||rb.error||rv.error||rc.error;
   if(err){$("#content").innerHTML=`<div class="panel"><div class="empty">Erreur : ${esc(err.message)}</div></div>`;return;}
   const resas=rr.data||[],biens=rb.data||[],voys=rv.data||[],cmds=rc.data||[];
-  const base=location.origin+location.pathname.replace(/[^/]*$/,"")+"sejour/#/sejour/";
+  const base=location.origin+location.pathname.replace(/[^/]*$/,"")+"espace.html?v=";
   const nom=(l,id)=>{const x=l.find(y=>y.id===id);return x?(x.nom||"—"):"—";};
   const lignes=resas.map(r=>{
     const n=cmds.filter(c=>c.reservation_id===r.id&&c.statut!=="annule"&&c.statut!=="refuse").length;
@@ -8399,7 +8399,7 @@ async function renderTousLiens(){
   const ppRows=(arr,role)=>{let h='';arr.forEach(x=>{const ll=liens.filter(l=>l.role===role&&l.cible_id===x.id);
     ll.filter(l=>garde(l.archive_le)).forEach(l=>{h+=`<tr><td><b>${esc(x.nom||'—')}</b>${l.libelle?`<div class="muted" style="font-size:11px">${esc(l.libelle)}${l.niveau==='planning'?' · planning seul':''}</div>`:''}</td><td>${lienCell(dir+'espace.html?t='+l.id,l.actif)}</td><td>${derCell(l.id)}</td><td>${actCell('lien',l.id,!!l.archive_le,true)}</td></tr>`;});
     if(!ll.length&&!voirArch)h+=`<tr><td><b>${esc(x.nom||'—')}</b></td><td><span class="muted" style="font-size:12px">— à créer dans Conciergerie › Liens d'accès séjour</span></td><td></td><td></td></tr>`;});return h;};
-  const voyRows=resas.filter(r=>garde(r.lien_archive_le)).map(r=>{const url=r.acces_voyageur?dir+'sejour/#/sejour/'+r.acces_voyageur:'';const ouv=r.acces_voyageur?dir+'espace.html?v='+r.acces_voyageur:'';return `<tr><td>${esc(nomDe(voys,r.voyageur_id))}</td><td>${esc(nomDe(biens,r.bien_id))}</td><td>${fdate(r.arrivee)} → ${fdate(r.depart)}</td><td>${lienCell(url,true,ouv)}</td><td>${derCell(r.id)}</td><td>${actCell('resa',r.id,!!r.lien_archive_le,!!r.acces_voyageur)}</td></tr>`;}).join("");
+  const voyRows=resas.filter(r=>garde(r.lien_archive_le)).map(r=>{const url=r.acces_voyageur?dir+'espace.html?v='+r.acces_voyageur:'';return `<tr><td>${esc(nomDe(voys,r.voyageur_id))}</td><td>${esc(nomDe(biens,r.bien_id))}</td><td>${fdate(r.arrivee)} → ${fdate(r.depart)}</td><td>${lienCell(url,true)}</td><td>${derCell(r.id)}</td><td>${actCell('resa',r.id,!!r.lien_archive_le,!!r.acces_voyageur)}</td></tr>`;}).join("");
   const nArch={menage:fm.filter(i=>i.lien_archive_le).length,chef:chefs.filter(i=>i.lien_archive_le).length,travaux:trav.filter(i=>i.lien_archive_le).length,
     partenaire:liens.filter(l=>l.role==='partenaire'&&l.archive_le).length,proprietaire:liens.filter(l=>l.role==='proprietaire'&&l.archive_le).length,voyageur:resas.filter(r=>r.lien_archive_le).length};
   const nAct={menage:fm.length-nArch.menage,chef:chefs.length-nArch.chef,travaux:trav.length-nArch.travaux,
@@ -8413,7 +8413,7 @@ async function renderTousLiens(){
   else if(tab==='travaux')corps=section("🔧 Intervenants travaux","Lien permanent — ouvre l'espace intervenant.",intervRows(trav,'intervenant.html',true),'<th>Nom</th><th>Rôle</th><th>Lien</th>',dir+'intervenant.html?demo=1','travaux');
   else if(tab==='partenaire')corps=section("🤝 Partenaires","Une ligne par lien : un partenaire peut en avoir plusieurs (boss, employé).",ppRows(parts,'partenaire'),'<th>Partenaire</th><th>Lien</th>',dir+'espace.html?demo=partenaire','partenaire');
   else if(tab==='proprietaire')corps=section("🏠 Propriétaires","",ppRows(props,'proprietaire'),'<th>Propriétaire</th><th>Lien</th>',dir+'espace.html?demo=proprietaire','proprietaire');
-  else if(tab==='voyageur')corps=section("✈ Voyageurs (réservations en cours)","Aperçu « Visuel » = vue voyageur ; le lien réel ouvre l'espace séjour du voyageur.",voyRows,'<th>Voyageur</th><th>Bien</th><th>Séjour</th><th>Lien</th>',dir+'espace.html?demo=voyageur','voyageur');
+  else if(tab==='voyageur')corps=section("✈ Voyageurs (réservations en cours)","« 👁 Visuel » (en haut) = exemple à vide, pour démonstration. Le lien de chaque ligne ouvre le vrai espace du voyageur avec ses infos — c'est le même lien que dans Conciergerie › Liens d'accès séjour.",voyRows,'<th>Voyageur</th><th>Bien</th><th>Séjour</th><th>Lien</th>',dir+'espace.html?demo=voyageur','voyageur');
   else{
     const catLbl={menage:'🧹 Femme de ménage',chef_service:"👱‍♀️ Chef d'équipe",intervenant:'🔧 Intervenant travaux',partenaire:'🤝 Partenaire',proprietaire:'🏠 Propriétaire',voyageur:'✈ Voyageur'};
     const app=u=>{u=u||'';return /iPhone|iPad/.test(u)?'iPhone / iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'PC Windows':/Macintosh|Mac OS/.test(u)?'Mac':u?'Autre':'—';};
