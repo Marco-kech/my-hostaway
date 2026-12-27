@@ -3190,6 +3190,8 @@ async function cgParBienSave(bienId){
   try{
     if(toUpsert.length){ const {error}=await sb.from('bien_prestation').upsert(toUpsert,{onConflict:'bien_id,prestation_id'}); if(error)throw error; }
     if(toDelete.length){ const {error}=await sb.from('bien_prestation').delete().eq('bien_id',bienId).in('prestation_id',toDelete); if(error)throw error; }
+    /* Sélection explicite pour ce bien, même vide : décocher la dernière prestation ne ramène plus au réglage « tout proposer ». */
+    try{ await sb.rpc('bien_selection_prestations_poser',{p_bien:bienId,p_valeur:true}); }catch(e){}
     if(msg)msg.textContent='✓ Enregistré'; toast('Prestations du bien enregistrées');
   }catch(e){ if(msg)msg.textContent='Erreur : '+(e.message||e); toast('Erreur : '+(e.message||e)); }
   if(btn)btn.disabled=false;
@@ -5992,7 +5994,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-27-20h40';
+const DPM_BUILD='2026-12-27-23h10';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -8012,7 +8014,7 @@ async function renderCgOptions(){
   const b=biens.find(x=>x.id===state.cgBien);
   const applic=prestas.filter(p=>p.actif&&(p.type!=="interne"||p.proprietaire_id===b.proprietaire_id));
   const miens=liens.filter(l=>l.bien_id===b.id);
-  const restreint=miens.length>0;
+  const restreint=miens.length>0||((b.parametres||{}).prestations_selection===true);
   const lignes=applic.map(p=>{
     const l=miens.find(x=>x.prestation_id===p.id);
     const val=restreint?(l?(l.diffusion||"application"):""):(p.diffusion||"application");
@@ -8075,13 +8077,14 @@ async function renderCgOptions(){
   $("#cgSave").onclick=async()=>{
     const choix=[...document.querySelectorAll(".cgD")];
     const prop=choix.filter(c=>c.value);
-    if(!prop.length){$("#cgErr").textContent="Gardez au moins une prestation proposée. Pour ne rien proposer, désactivez les prestations.";return;}
-    const toutes=choix.every(c=>c.value===c.dataset.def);
+    /* Aucune prestation proposée est désormais un choix possible pour un bien (27 déc. 2026). */
+    const toutes=prop.length>0&&choix.every(c=>c.value===c.dataset.def);
     const rows=toutes?[]:prop.map(c=>({tenant_id:state.tenant.id,bien_id:b.id,prestation_id:c.dataset.p,diffusion:c.value}));
     $("#cgSave").disabled=true; const ok=await ecrire(rows); $("#cgSave").disabled=false;
-    if(ok){toast("Enregistré");logAction('modification','bien_prestation',b.id,'Options par bien');renderCgOptions();}
+    if(ok){try{await sb.rpc('bien_selection_prestations_poser',{p_bien:b.id,p_valeur:!toutes});}catch(e){}
+      toast(prop.length?"Enregistré":"Enregistré : aucune prestation proposée pour ce bien");logAction('modification','bien_prestation',b.id,'Options par bien');renderCgOptions();}
   };
-  $("#cgReset").onclick=async()=>{ if(await ecrire([])){toast("Réglage par défaut rétabli");renderCgOptions();} };
+  $("#cgReset").onclick=async()=>{ if(await ecrire([])){try{await sb.rpc('bien_selection_prestations_poser',{p_bien:b.id,p_valeur:false});}catch(e){} toast("Réglage par défaut rétabli");renderCgOptions();} };
 }
 
 /* ---------- Conciergerie : commandes et finances ---------- */
