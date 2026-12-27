@@ -3693,6 +3693,7 @@ function paintList(k){
   const isPresta=k==='prestations';
   const isModeles=k==='modeles';
   if(isModeles&&!st.familleFilter)st.familleFilter='all';
+  if(isModeles&&!st.sortKey){st.sortKey='delai_h';st.sortDir='asc';}
   const familleFilterFn=r=>{if(!isModeles||st.familleFilter==='all')return true;return (r.destinataire||'voyageur')===st.familleFilter;};
   const inRange=d=>d&&(!st.from||d>=st.from)&&(!st.to||d<=st.to);
   /* Réservations (25 déc. 2026) : filtres par bien, par mois, par canal, par dates, et archives (une réservation archivée n'est ni supprimée ni annulée). */
@@ -3712,6 +3713,16 @@ function paintList(k){
     return true;
   };
   const filtered=all.filter(r=>(!q||textOf(r).includes(q))&&prestaFilter(r)&&familleFilterFn(r)&&(!isResa||(((!st.from&&!st.to)||inRange(r.arrivee)||inRange(r.depart))&&(!st.canal||r.canal===st.canal)&&(!st.bien||r.bien_id===st.bien)&&_moisOk(r)&&_archOk(r))));
+  if(isModeles&&st.sortKey){
+    const dir=st.sortDir==='desc'?-1:1;
+    const famL=v=>{try{return familleLabel(v||'voyageur');}catch(e){return v||'';}};
+    const keyOf=r=>{
+      if(st.sortKey==='delai_h'){const n=r.delai_h;return (n==null||n==='')?Infinity:Number(n);}
+      if(st.sortKey==='destinataire')return famL(r.destinataire).toLowerCase();
+      return String(r[st.sortKey]||'').toLowerCase();
+    };
+    filtered.sort((a,b)=>{const ka=keyOf(a),kb=keyOf(b);if(ka<kb)return -1*dir;if(ka>kb)return 1*dir;return 0;});
+  }
   const total=filtered.length, size=st.size||20, pages=Math.max(1,Math.ceil(total/size));
   if(st.page>pages)st.page=pages; if(st.page<1)st.page=1;
   const start=(st.page-1)*size, pageRows=filtered.slice(start,start+size);
@@ -3764,7 +3775,7 @@ function paintList(k){
       <button class="btn o sm" id="lsNext" ${st.page>=pages?'disabled':''}>→</button>
       <button class="btn o sm" id="lsExport" title="Exporter en CSV">⬇ CSV</button>
     </div>
-    <div style="overflow:auto">${total?`<table><thead><tr>${m.cols.map(c=>`<th>${c[1]}</th>`).join("")}<th></th></tr></thead><tbody>${rows}</tbody></table>`:`<div class="empty">${q?'Aucun résultat pour « '+esc(st.q)+' ».':'Aucun élément.'+(m.add?' Cliquez sur « '+m.add+' ».':'')}</div>`}</div>
+    <div style="overflow:auto">${total?`<table><thead><tr>${m.cols.map(c=>{const sortable=isModeles&&['delai_h','destinataire','canal'].includes(c[0]);if(!sortable)return `<th>${c[1]}</th>`;const arrow=st.sortKey===c[0]?(st.sortDir==='desc'?' \u25bc':' \u25b2'):' \u2195';return `<th data-sortcol="${c[0]}" style="cursor:pointer;user-select:none" title="Trier">${c[1]}${arrow}</th>`;}).join("")}<th></th></tr></thead><tbody>${rows}</tbody></table>`:`<div class="empty">${q?'Aucun résultat pour « '+esc(st.q)+' ».':'Aucun élément.'+(m.add?' Cliquez sur « '+m.add+' ».':'')}</div>`}</div>
     ${isPresta&&total?'<p class="muted" style="font-size:11px;padding:4px 14px 8px;margin:0">Commission DPM = (prix facturé − net partenaire) × quantité, sur les prestations partenaires confirmées. Les prestations internes ont une commission fixée par bien.</p>':''}
   </div>`;
   const qEl=document.getElementById('lsQ');
@@ -3776,6 +3787,7 @@ function paintList(k){
   if(isPresta){document.querySelectorAll("[data-ptype]").forEach(b=>b.onclick=()=>{st.typeFilter=b.dataset.ptype;st.page=1;paintList(k);});
     const fEl=document.getElementById('lsFourn');if(fEl)fEl.onchange=()=>{st.fournFilter=fEl.value;st.page=1;paintList(k);};}
   if(isModeles){document.querySelectorAll("[data-famf]").forEach(b=>b.onclick=()=>{st.familleFilter=b.dataset.famf;st.page=1;paintList(k);});}
+  if(isModeles){document.querySelectorAll("[data-sortcol]").forEach(th=>th.onclick=()=>{const col=th.getAttribute("data-sortcol");if(st.sortKey===col){st.sortDir=st.sortDir==='asc'?'desc':'asc';}else{st.sortKey=col;st.sortDir='asc';}st.page=1;paintList(k);});}
   if(isResa){const f=document.getElementById('lsFrom'),t=document.getElementById('lsTo'),cn=document.getElementById('lsCanal'),rs=document.getElementById('lsReset');
     f.onchange=()=>{st.from=f.value;st.page=1;paintList(k);}; t.onchange=()=>{st.to=t.value;st.page=1;paintList(k);};
     cn.onchange=()=>{st.canal=cn.value;st.page=1;paintList(k);}; if(rs)rs.onclick=()=>{st.from="";st.to="";st.canal="";st.bien="";st.mois="";st.arch="non";st.page=1;paintList(k);};
