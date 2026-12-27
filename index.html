@@ -1859,7 +1859,7 @@ async function renderInbox(){
   /* Tags dynamiques */
   const tagsBtn=document.getElementById('ibxTags');
   if(tagsBtn) tagsBtn.onclick=()=>{
-    const tags=['{prenom}','{nom}','{voyageur}','{email}','{tel}','{bien}','{adresse}','{infos_arrivee}','{lien_arrivee}','{lien_carte}','{gps}','{code_entree_rdc}','{code_boite_appartement}','{code_garage}','{ville}','{arrivee}','{depart}','{nuits}','{nb_personnes}','{canal}','{ref_canal}','{prix_total}','{montant_paye}','{reste_du}','{statut_paiement}','{heure_checkin}','{heure_checkout}','{code_acces}','{code_porte}','{wifi_nom}','{wifi_mdp}','{instructions_arrivee}','{contact_urgence}','{politique_annulation}','{reglement}','{hote_nom}','{hote_tel}','{lien_checkin}','{lien_contrat}','{date_aujourdhui}'];
+    const tags=['{prenom}','{nom}','{voyageur}','{email}','{tel}','{bien}','{adresse}','{infos_arrivee}','{lien_arrivee}','{localisation}','{whatsapp_numero}','{code_whatsapp}','{lien_appli}','{lien_carte}','{gps}','{code_entree_rdc}','{code_boite_appartement}','{code_garage}','{ville}','{arrivee}','{depart}','{nuits}','{nb_personnes}','{canal}','{ref_canal}','{prix_total}','{montant_paye}','{reste_du}','{statut_paiement}','{heure_checkin}','{heure_checkout}','{code_acces}','{code_porte}','{wifi_nom}','{wifi_mdp}','{instructions_arrivee}','{contact_urgence}','{politique_annulation}','{reglement}','{hote_nom}','{hote_tel}','{lien_checkin}','{lien_contrat}','{date_aujourdhui}'];
     ouvrir(`<div class="h"><h3>Insérer un tag dynamique</h3><button class="x" onclick="fermer()">×</button></div>
       <div class="b"><p class="muted" style="margin-bottom:10px">Les tags sont remplacés automatiquement par les données du voyageur et du bien lors de l'envoi.</p>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${tags.map(t=>`<button class="btn o sm tag-ins" data-tag="${t}" style="font-family:monospace">${t}</button>`).join('')}</div></div>`);
@@ -1920,6 +1920,7 @@ async function renderInbox(){
         '{nb_personnes}':String(r.nb_personnes||''),'{canal}':r.canal||'','{ref_canal}':r.reference_canal||'',
         '{wifi_nom}':p.wifi_nom||'','{wifi_mdp}':p.wifi_mdp||'','{code_wifi}':p.wifi_nom||p.code_wifi||'','{mdp_wifi}':p.wifi_mdp||'',
         '{code_acces}':p.code_acces||'','{code_porte}':p.code_porte||'','{instructions_arrivee}':p.instructions_arrivee||'',
+        '{localisation}':dpmLocalisation(b),'{whatsapp_numero}':dpmWaNum(),'{code_whatsapp}':(r&&r.acces_voyageur)?('DPM-'+String(r.acces_voyageur).slice(0,6).toUpperCase()):'','{lien_appli}':(r&&r.acces_voyageur)?(new URL('espace.html?v='+r.acces_voyageur,location.href.split('#')[0].split('?')[0]).href):'',
         '{lien_arrivee}':(r&&r.acces_voyageur)?(new URL('arrivee.html?v='+r.acces_voyageur,location.href.split('#')[0].split('?')[0]).href):dpmLienCarte(b),'{gps}':(b&&b.latitude!=null&&b.longitude!=null)?(Number(b.latitude).toFixed(6)+','+Number(b.longitude).toFixed(6)):'','{lien_carte}':(b&&b.latitude!=null&&b.longitude!=null)?('https://www.google.com/maps/search/?api=1&query='+Number(b.latitude).toFixed(6)+','+Number(b.longitude).toFixed(6)):'',
         '{infos_arrivee}':dpmInfosArrivee(p,state.ibxLg||'fr'),'{code_entree_rdc}':p.code_entree_rdc||'','{code_boite_appartement}':p.code_boite_appartement||'','{code_garage}':p.code_garage||'','{heure_arrivee_fin}':p.heure_arrivee_fin||'','{contact_urgence}':p.contact_urgence||'',
         '{heure_checkin}':p.heure_arrivee||p.heure_checkin||'15:00','{heure_checkout}':p.heure_depart||p.heure_checkout||'11:00',
@@ -5979,7 +5980,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-27-19h10';
+const DPM_BUILD='2026-12-27-20h10';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -14115,6 +14116,10 @@ function dpmLangueVoy(v){const l=String((v&&v.langue)||'').trim().toLowerCase().
 function dpmTrad(m,lg){const t=m&&m.traductions&&m.traductions[lg];
   if(lg&&lg!=='fr'&&t&&t.corps&&t._fr===m.corps)return {corps:t.corps,sujet:t.sujet||m.sujet||'',lg};
   return {corps:(m&&m.corps)||'',sujet:(m&&m.sujet)||'',lg:'fr'};}
+/* Localisation en clair (point GPS + lien carte) et numéro WhatsApp de la conciergerie, pour les messages envoyés par les plateformes. */
+function dpmLocalisation(b){if(!b||b.latitude==null||b.longitude==null||String(b.latitude).trim()===''||String(b.longitude).trim()==='')return '';const c=Number(b.latitude).toFixed(6)+','+Number(b.longitude).toFixed(6);return '🧭 GPS : '+c+'\n🗺 https://www.google.com/maps/search/?api=1&query='+c;}
+function dpmWaNum(){if(!window.__dpmWaNum&&!window.__dpmWaNumEnCours&&typeof reglGet==='function'){window.__dpmWaNumEnCours=true;reglGet('whatsapp').then(v=>{if(v&&v.numero)window.__dpmWaNum=String(v.numero);}).catch(()=>{}).finally(()=>{window.__dpmWaNumEnCours=false;});}return window.__dpmWaNum||'';}
+document.addEventListener('click',()=>{try{if(typeof state!=='undefined'&&state.tenant)dpmWaNum();}catch(e){}});
 function dpmInfosArrivee(p,lg){p=p||{};const T=DPM_LIB[lg]||DPM_LIB.fr;const L=[];
   L.push('🕐 '+T.arr+(p.heure_arrivee||'15:00')+(p.heure_arrivee_fin?T.until+p.heure_arrivee_fin+')':''));
   if(p.code_entree_rdc)L.push('🚪 '+T.entree+p.code_entree_rdc);
@@ -14228,7 +14233,7 @@ async function renderMessagesBien(target){
     .replace(/\{consignes_depart\}/g,E(p.consignes_depart||p.reglement_interieur))
     .replace(/\{numeros\}/g,E(p.contact_urgence||p.gardien_tel))
     .replace(/\{caution\}/g,E(p.caution!=null?p.caution:'')).replace(/\{instructions_arrivee\}/g,E(p.instructions_arrivee))
-    .replace(/\{infos_arrivee\}/g,E(dpmInfosArrivee(p,lgB))).replace(/\{lien_arrivee\}/g,E(new URL('arrivee.html?apercu='+(state.msgBienId||'')+'&lg='+(lgB||'fr'),location.href.split('#')[0].split('?')[0]).href)).replace(/\{lien_carte\}/g,E(dpmLienCarte(fiche))).replace(/\{gps\}/g,E(dpmLienCarte(fiche).split('query=')[1]||''))
+    .replace(/\{infos_arrivee\}/g,E(dpmInfosArrivee(p,lgB))).replace(/\{localisation\}/g,E(dpmLocalisation(fiche))).replace(/\{whatsapp_numero\}/g,E(dpmWaNum())).replace(/\{code_whatsapp\}/g,'DPM-A1B2C3').replace(/\{lien_appli\}/g,E(new URL('espace.html',location.href.split('#')[0].split('?')[0]).href+'?v=…')).replace(/\{lien_arrivee\}/g,E(new URL('arrivee.html?apercu='+(state.msgBienId||'')+'&lg='+(lgB||'fr'),location.href.split('#')[0].split('?')[0]).href)).replace(/\{lien_carte\}/g,E(dpmLienCarte(fiche))).replace(/\{gps\}/g,E(dpmLienCarte(fiche).split('query=')[1]||''))
     .replace(/\{contact_urgence\}/g,E(p.contact_urgence)).replace(/\{ville\}/g,E(p.ville)).replace(/\{heure_arrivee_fin\}/g,E(p.heure_arrivee_fin))
     .replace(/\{code_entree_rdc\}/g,E(p.code_entree_rdc)).replace(/\{code_boite_appartement\}/g,E(p.code_boite_appartement)).replace(/\{code_garage\}/g,E(p.code_garage))
     .replace(/\{gardien_nom\}/g,E(p.gardien_nom)).replace(/\{gardien_tel\}/g,E(p.gardien_tel)).replace(/\{gardien_horaires\}/g,E(p.gardien_horaires)).replace(/\{reglement\}/g,E(p.reglement_interieur))

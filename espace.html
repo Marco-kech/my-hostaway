@@ -704,6 +704,8 @@ function renderVoy(d,app){
       + infoRow(L('depart'), s.depart?(esc(s.depart)+(hDep?' · '+hDep:'')):'')
       + infoRow(L('voyageurs'), pers?String(pers):'')
       +'</div>'+(presentation?'<p class="muted" style="margin-top:10px;font-size:14px">'+esc(presentation)+'</p>':'')+'</div>';
+    /* Guide d'arrivée : photos d'accès, parking, plan (page arrivee.html, même lien voyageur). Ajout additif. */
+    (function(){const qA=new URLSearchParams(location.search);const vjA=qA.get('v');if(!vjA)return;const lbA=/^en/i.test(lang)?'Arrival guide: access photos, parking, map':/^es/i.test(lang)?'Guía de llegada: fotos de acceso, parking, mapa':/^de/i.test(lang)?'Anreise: Zugangsfotos, Parkplatz, Karte':/^(ar|ال)/i.test(lang)?'دليل الوصول: صور الدخول، الموقف، الخريطة':"Guide d'arrivée : photos d'accès, parking, plan";body+='<div class="card" style="text-align:center">'+lnkBtn('arrivee.html?v='+encodeURIComponent(vjA)+(qA.has('adm')?'&adm=1':''),'📍 '+esc(lbA),false)+'</div>';})();
     body+='<div class="card"><h3>📶 '+esc(L('wifi'))+'</h3>'+infoRow(L('reseau'),wifiNom)+infoRow(L('code'),wifiCode)+'</div>';
     const acc=infoRow('🔢 '+L('portail'),codePortail)+infoRow('🗝 '+L('boite_apt'),codeBoiteApt)+infoRow('🚪 '+L('boite_rdc'),codeRdc)+infoRow('🚗 '+L('garage'),codeGarage)+infoRow(L('checkin'),checkin)+infoRow(L('checkout'),checkout);
     if(acc) body+='<div class="card"><h3>🔑 '+esc(L('acces'))+'</h3>'+acc+'</div>';
