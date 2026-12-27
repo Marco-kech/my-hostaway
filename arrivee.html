@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Votre arrivée — DPM Conciergerie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--vert:#14352A;--or:#C9A227;--creme:#FBFAF6;--ligne:#e6e1d3;--txt:#22302a;--gris:#6b756f}
+*{box-sizing:border-box}body{margin:0;background:var(--creme);color:var(--txt);font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5}
+header{background:var(--vert);color:#fff;padding:22px 18px 20px;text-align:center}
+header .m{font-size:11px;letter-spacing:.22em;color:var(--or);text-transform:uppercase}
+header h1{font-family:'Cormorant Garamond',Georgia,serif;font-weight:600;font-size:30px;margin:6px 0 2px;line-height:1.15}
+header p{margin:4px 0 0;font-size:13.5px;opacity:.9}
+main{max-width:640px;margin:0 auto;padding:14px 14px 40px}
+.c{background:#fff;border:1px solid var(--ligne);border-radius:14px;padding:14px 16px;margin:12px 0}
+.c h2{font-family:'Cormorant Garamond',Georgia,serif;font-size:22px;font-weight:600;color:var(--vert);margin:0 0 8px;display:flex;gap:8px;align-items:center}
+.l{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:7px 0;border-top:1px solid #f1ede2}
+.l:first-of-type{border-top:0}.l .k{color:var(--gris);font-size:13.5px}.l .v{font-weight:700;text-align:end;word-break:break-word}
+.code{font-size:20px;letter-spacing:.08em;color:var(--vert)}
+.t{margin:6px 0;white-space:pre-wrap}
+.btn{display:inline-block;background:var(--vert);color:#fff;text-decoration:none;border:0;border-radius:10px;padding:11px 16px;font-size:15px;font-weight:700;cursor:pointer}
+.btn.o{background:#fff;color:var(--vert);border:1px solid var(--vert);padding:5px 10px;font-size:12.5px;font-weight:600}
+.carte{width:100%;height:230px;border:0;border-radius:10px;margin-top:10px}
+.ph{margin:10px 0 0}.ph img{width:100%;border-radius:10px;display:block;border:1px solid var(--ligne)}.ph figcaption{font-size:13px;color:var(--gris);margin-top:4px}
+figure{margin:0}.note{background:#f6eccf;border-inline-start:4px solid var(--or);border-radius:8px;padding:9px 12px;font-size:13px;margin:12px 0}
+.vide{text-align:center;padding:50px 20px;color:var(--gris)}footer{text-align:center;color:var(--gris);font-size:12px;padding:10px}
+</style></head><body>
+<header><div class="m">DPM Conciergerie</div><h1 id="hT">…</h1><p id="hS"></p></header>
+<main id="app"><div class="vide">…</div></main>
+<footer>DPM Conciergerie · Marrakech</footer>
+<script>
+const SB_URL="https://eztwwzzjzwmhfzmcafyu.supabase.co";
+const SB_KEY="sb_publishable_v8lL0wuTAC7uHpuNuzE8WQ_O8vIOgg4";
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const U=new URL(location.href);
+/* Textes de la page, dans la langue du voyageur */
+const TX={
+ fr:{titre:"Votre arrivée",sejour:"Séjour du {a} au {d}",bonjour:"Bonjour {p},",adresse:"Adresse",itin:"Ouvrir l'itinéraire",horaires:"Horaires",arr:"Arrivée à partir de",jusqu:"jusqu'à",dep:"Départ avant",acces:"Accès au logement",entree:"Code d'entrée de l'immeuble",boite:"Code de la boîte à clés",porte:"Code de la porte",etage:"Étage",asc_oui:"avec ascenseur",asc_non:"sans ascenseur",parking:"Parking",garer:"Où se garer",pk_entree:"Entrée du parking",pk_place:"Votre place",garage:"Garage",wifi:"Wi-Fi",reseau:"Réseau",mdp:"Mot de passe",copier:"Copier",copie:"Copié",contact:"En cas de besoin",gardien:"Gardien",savoir:"À savoir",photos:"Photos d'accès",invalide:"Ce lien n'est plus valable. Écrivez-nous depuis votre réservation et nous vous renverrons vos informations d'arrivée.",apercu:"Aperçu pour l'équipe : c'est ce que verra le voyageur de ce bien."},
+ en:{titre:"Your arrival",sejour:"Stay from {a} to {d}",bonjour:"Hello {p},",adresse:"Address",itin:"Open directions",horaires:"Times",arr:"Check-in from",jusqu:"until",dep:"Check-out before",acces:"Getting in",entree:"Building entrance code",boite:"Key box code",porte:"Door code",etage:"Floor",asc_oui:"with lift",asc_non:"no lift",parking:"Parking",garer:"Where to park",pk_entree:"Car park entrance",pk_place:"Your space",garage:"Garage",wifi:"Wi-Fi",reseau:"Network",mdp:"Password",copier:"Copy",copie:"Copied",contact:"If you need anything",gardien:"Caretaker",savoir:"Good to know",photos:"Access photos",invalide:"This link is no longer valid. Message us from your booking and we will send your arrival information again.",apercu:"Team preview: this is what the guest of this property will see."},
+ es:{titre:"Su llegada",sejour:"Estancia del {a} al {d}",bonjour:"Hola {p}:",adresse:"Dirección",itin:"Abrir la ruta",horaires:"Horarios",arr:"Llegada a partir de las",jusqu:"hasta las",dep:"Salida antes de las",acces:"Acceso al alojamiento",entree:"Código de entrada del edificio",boite:"Código de la caja de llaves",porte:"Código de la puerta",etage:"Planta",asc_oui:"con ascensor",asc_non:"sin ascensor",parking:"Aparcamiento",garer:"Dónde aparcar",pk_entree:"Entrada del aparcamiento",pk_place:"Su plaza",garage:"Garaje",wifi:"Wi-Fi",reseau:"Red",mdp:"Contraseña",copier:"Copiar",copie:"Copiado",contact:"Si necesita algo",gardien:"Conserje",savoir:"A tener en cuenta",photos:"Fotos de acceso",invalide:"Este enlace ya no es válido. Escríbanos desde su reserva y le reenviaremos la información de llegada.",apercu:"Vista previa para el equipo."},
+ de:{titre:"Ihre Anreise",sejour:"Aufenthalt vom {a} bis {d}",bonjour:"Hallo {p},",adresse:"Adresse",itin:"Route öffnen",horaires:"Zeiten",arr:"Check-in ab",jusqu:"bis",dep:"Check-out bis",acces:"Zugang zur Unterkunft",entree:"Code am Hauseingang",boite:"Code der Schlüsselbox",porte:"Türcode",etage:"Etage",asc_oui:"mit Aufzug",asc_non:"ohne Aufzug",parking:"Parken",garer:"Wo parken",pk_entree:"Einfahrt zum Parkplatz",pk_place:"Ihr Stellplatz",garage:"Garage",wifi:"WLAN",reseau:"Netzwerk",mdp:"Passwort",copier:"Kopieren",copie:"Kopiert",contact:"Bei Fragen",gardien:"Hausmeister",savoir:"Gut zu wissen",photos:"Fotos zum Zugang",invalide:"Dieser Link ist nicht mehr gültig. Schreiben Sie uns über Ihre Buchung, wir senden Ihnen die Anreiseinformationen erneut.",apercu:"Vorschau für das Team."},
+ ar:{titre:"وصولكم",sejour:"الإقامة من {a} إلى {d}",bonjour:"مرحباً {p}،",adresse:"العنوان",itin:"فتح المسار",horaires:"الأوقات",arr:"الوصول ابتداءً من",jusqu:"حتى",dep:"المغادرة قبل",acces:"الدخول إلى السكن",entree:"رمز مدخل العمارة",boite:"رمز صندوق المفاتيح",porte:"رمز الباب",etage:"الطابق",asc_oui:"مع مصعد",asc_non:"بدون مصعد",parking:"موقف السيارات",garer:"أين تركن السيارة",pk_entree:"مدخل الموقف",pk_place:"مكانكم",garage:"المرآب",wifi:"واي فاي",reseau:"الشبكة",mdp:"كلمة السر",copier:"نسخ",copie:"تم النسخ",contact:"عند الحاجة",gardien:"الحارس",savoir:"معلومات مفيدة",photos:"صور الوصول",invalide:"هذا الرابط لم يعد صالحاً. راسلونا من حجزكم وسنعيد إرسال معلومات الوصول.",apercu:"معاينة للفريق."}};
+async function rpc(fn,args,jeton){
+  const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+(jeton||SB_KEY),'Content-Type':'application/json'},body:JSON.stringify(args)});
+  if(!r.ok)throw new Error('http '+r.status);return r.json();}
+function sessionEquipe(){try{const s=JSON.parse(localStorage.getItem('sb-eztwwzzjzwmhfzmcafyu-auth-token')||'null');return s&&(s.access_token||(s.currentSession&&s.currentSession.access_token))||null;}catch(e){return null;}}
+function fd(d,lg){try{return new Date(d+'T12:00:00').toLocaleDateString(lg==='ar'?'ar-MA':lg,{day:'numeric',month:'long',year:'numeric'});}catch(e){return d||'';}}
+function ligne(k,v,cls){return v?`<div class="l"><span class="k">${esc(k)}</span><span class="v ${cls||''}">${esc(v)}</span></div>`:'';}
+function photo(u,leg){return u?`<figure class="ph"><a href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u)}" alt="${esc(leg||'')}"></a>${leg?`<figcaption>${esc(leg)}</figcaption>`:''}</figure>`:'';}
+function carte(titre,ico,contenu){return contenu&&contenu.trim()?`<section class="c"><h2><span>${ico}</span>${esc(titre)}</h2>${contenu}</section>`:'';}
+function rendre(d){
+  const lg=TX[d.langue]?d.langue:'fr',T=TX[lg],p=d.infos||{};
+  document.documentElement.lang=lg;document.documentElement.dir=lg==='ar'?'rtl':'ltr';document.title=T.titre+' — '+(d.bien||'');
+  document.getElementById('hT').textContent=d.bien||T.titre;
+  document.getElementById('hS').textContent=(d.prenom?T.bonjour.replace('{p}',d.prenom)+' ':'')+T.sejour.replace('{a}',fd(d.arrivee,lg)).replace('{d}',fd(d.depart,lg));
+  const gps=(d.latitude!=null&&d.longitude!=null)?(Number(d.latitude).toFixed(6)+','+Number(d.longitude).toFixed(6)):'';
+  let h=d.apercu?`<div class="note">${esc(T.apercu)}</div>`:'';
+  h+=carte(T.adresse,'📍',`<div class="t">${esc(d.adresse||'')}</div>${gps?`<p style="margin:10px 0 0"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${gps}">🧭 ${esc(T.itin)}</a></p><iframe class="carte" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${gps}&z=17&output=embed"></iframe>`:''}`);
+  h+=carte(T.horaires,'🕐',ligne(T.arr,(p.heure_arrivee||'15:00')+(p.heure_arrivee_fin?' ('+T.jusqu+' '+p.heure_arrivee_fin+')':''))+ligne(T.dep,p.heure_depart));
+  h+=carte(T.acces,'🔑',ligne(T.entree,p.code_entree_rdc,'code')+ligne(T.boite,p.code_boite_appartement,'code')+ligne(T.porte,p.code_porte,'code')
+     +ligne(T.etage,[p.etage,p.ascenseur==='oui'?T.asc_oui:(p.ascenseur==='non'?T.asc_non:'')].filter(Boolean).join(' — '))
+     +(p.instructions_arrivee?`<div class="t">${esc(p.instructions_arrivee)}</div>`:'')
+     +[1,2,3].map(i=>photo(p['photo_arrivee_'+i],p['photo_arrivee_'+i+'_legende'])).join(''));
+  h+=carte(T.parking,'🅿️',ligne(T.garage,p.code_garage)+ligne(T.pk_place,p.parking_emplacement)
+     +(p.stationnement?`<div class="t"><b>${esc(T.garer)}</b><br>${esc(p.stationnement)}</div>`:'')
+     +(p.parking_entree?`<div class="t"><b>${esc(T.pk_entree)}</b><br>${esc(p.parking_entree)}</div>`:'')
+     +[1,2,3].map(i=>photo(p['photo_parking_'+i],p['photo_parking_'+i+'_legende'])).join(''));
+  const cp=(v)=>`<button class="btn o" data-copie="${esc(v)}">${esc(T.copier)}</button>`;
+  h+=carte(T.wifi,'📶',p.wifi_nom?`<div class="l"><span class="k">${esc(T.reseau)}</span><span class="v">${esc(p.wifi_nom)}</span></div>${p.wifi_mdp?`<div class="l"><span class="k">${esc(T.mdp)}</span><span class="v">${esc(p.wifi_mdp)} ${cp(p.wifi_mdp)}</span></div>`:''}`:'');
+  h+=carte(T.contact,'📱',(p.contact_urgence?`<div class="t"><b>${esc(p.contact_urgence)}</b></div>`:'')+ligne(T.gardien,[p.gardien_nom,p.gardien_tel,p.gardien_horaires].filter(Boolean).join(' — ')));
+  document.getElementById('app').innerHTML=h||`<div class="vide">${esc(T.invalide)}</div>`;
+  document.querySelectorAll('[data-copie]').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.copie).then(()=>{b.textContent=T.copie;setTimeout(()=>b.textContent=T.copier,1500);}).catch(()=>{}));
+}
+(async()=>{
+  const lgNav=((navigator.language||'fr').slice(0,2));const Tn=TX[lgNav]||TX.fr;
+  try{
+    let d=null;const v=U.searchParams.get('v'),ap=U.searchParams.get('apercu');
+    if(ap){const j=sessionEquipe();if(j)d=await rpc('arrivee_apercu',{p_bien:ap,p_langue:U.searchParams.get('lg')||'fr'},j);}
+    else if(v){d=await rpc('arrivee_par_jeton',{p_jeton:v});if(d&&d.ok&&!U.searchParams.get('adm'))rpc('lien_connexion',{p_type:'voyageur',p_cle:v,p_appareil:navigator.userAgent}).catch(()=>{});}
+    if(d&&d.ok)rendre(d);else{document.getElementById('hT').textContent=Tn.titre;document.getElementById('app').innerHTML=`<div class="vide">${esc(Tn.invalide)}</div>`;}
+  }catch(e){document.getElementById('hT').textContent=Tn.titre;document.getElementById('app').innerHTML=`<div class="vide">${esc(Tn.invalide)}</div>`;}
+})();
+</script></body></html>
