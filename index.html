@@ -1659,19 +1659,26 @@ async function renderInbox(){
   const _ibDest=m=>m.destinataire&&m.destinataire!=='voyageur'?'<span style="background:#14352A;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:700">Au '+esc(String(m.destinataire).replace(/_/g,' '))+' — le voyageur ne le voit pas</span> ':'';
   const _ibTxt=t=>esc(t||'').replace(/\n/g,'<br>');
   const _ibSortant=m=>`<div style="margin:6px 0 0 22px;padding:8px 11px;border-radius:10px;background:rgba(201,162,74,.18);font-size:13px;${m.statut==='brouillon'?'border:1px dashed #c0392b;':''}"><div>${_ibTxt(m.corps)}</div><div class="muted" style="font-size:10px;margin-top:4px">${_ibDest(m)}${_ibEtat(m)} · ${pill(m.canal)} · ${fdate(m.envoye_le||m.cree_le)}</div>${(m.statut==='brouillon'||m.statut==='echoue')?`<div data-ibx-zone="${m.id}" style="display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:6px;flex-wrap:wrap"><button class="btn g sm" data-ibx-envoi="${m.id}">📨 Envoyer</button></div>`:''}</div>`;
-  const _ibCartes=_ibIn.map(m=>{ const reps=_ibRep[m.id]||[]; const envoyees=reps.filter(x=>x.statut==='envoye').length;
+  const _ibCarteDe=(m,montrerReps)=>{ const reps=_ibRep[m.id]||[]; const envoyees=reps.filter(x=>x.statut==='envoye').length;
     const etat=envoyees?'<span style="color:#1e8449;font-weight:700">✅ Répondu</span>':m.sans_reponse?'<span class="muted" style="font-weight:700">Aucune réponse requise</span>':'<span style="color:#c0392b;font-weight:700">⏳ À répondre</span>';
     return `<div style="border:1px solid var(--line);border-left:4px solid ${envoyees?'#1e8449':m.sans_reponse?'#95a5a6':'#c0392b'};border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--surface)">
       <div style="font-size:11px;margin-bottom:4px" class="muted">Question du voyageur · ${pill(m.canal)} · ${fdate(m.cree_le)}</div>
       <div style="font-size:13.5px">${_ibTxt(m.corps)}</div>
-      ${reps.map(_ibSortant).join('')}
+      ${montrerReps?reps.map(_ibSortant).join(''):''}
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px">${etat}<span class="sp"></span>
         ${envoyees||m.sans_reponse?'':`<button class="btn o sm" data-ibx-sans="${m.id}" title="Classer cette question : rien à répondre">Aucune réponse requise</button>`}
         ${m.sans_reponse&&!envoyees?`<button class="btn o sm" data-ibx-rouvrir="${m.id}">Rouvrir</button>`:''}
-        <button class="btn g sm" data-ibx-rep="${m.id}">↩ Répondre</button></div></div>`; }).join('');
+        <button class="btn g sm" data-ibx-rep="${m.id}">↩ Répondre</button></div></div>`; };
+  const _ibCartes=_ibIn.map(m=>_ibCarteDe(m,true)).join('');
+  /* Deux affichages du fil : par question (réponses rangées sous chaque question) ou par date (tout dans l'ordre réel) */
+  let _ibOrdre=state.ibxOrdre; if(!_ibOrdre){try{_ibOrdre=localStorage.getItem('dpm_ibx_ordre')}catch(e){} _ibOrdre=_ibOrdre||'question'; state.ibxOrdre=_ibOrdre;}
+  const _ibQuand=m=>String((m.sens==='sortant'?(m.envoye_le||m.cree_le):m.cree_le)||'');
+  const _ibChrono=_ibM.filter(m=>m.canal!=='interne').slice().sort((a,b)=>_ibQuand(a).localeCompare(_ibQuand(b))).map(m=>m.sens==='entrant'?_ibCarteDe(m,false):_ibSortant(m).replace('margin:6px 0 0 22px','margin:6px 0')).join('');
+  const _ibBascule=`<div style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:6px"><span class="muted">Affichage :</span><span style="display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden">${[['question','Par question'],['date','Par date']].map(([v,l])=>`<button data-ibx-ordre="${v}" style="border:0;padding:4px 10px;font-size:12px;cursor:pointer;background:${_ibOrdre===v?'#14352A':'transparent'};color:${_ibOrdre===v?'#fff':'inherit'};font-weight:${_ibOrdre===v?'700':'400'}">${l}</button>`).join('')}</span><span class="muted">${_ibOrdre==='date'?'Tous les messages dans l\'ordre où ils ont été écrits.':'Chaque question du voyageur avec ses réponses dessous, puis nos autres messages.'}</span></div>`;
   const _ibNotes=_ibM.filter(m=>m.canal==='interne');
   const thread=!_ibM.length?'<div class="muted" style="padding:20px;text-align:center">Sélectionnez une conversation</div>':
-    (_ibCartes||'<div class="muted" style="padding:10px 0">Le voyageur n\'a pas encore écrit.</div>')
+    _ibOrdre==='date'?(_ibBascule+(_ibChrono||'<div class="muted" style="padding:10px 0">Aucun message.</div>')):
+    _ibBascule+(_ibCartes||'<div class="muted" style="padding:10px 0">Le voyageur n\'a pas encore écrit.</div>')
     +(_ibLibres.length?`<div class="fsec" style="margin-top:14px">Messages de DPM hors question (automatiques, préparés, avis)</div>${_ibLibres.map(m=>_ibSortant(m).replace('margin:6px 0 0 22px','margin:6px 0')).join('')}`:'');
   let resume='<div class="muted" style="padding:16px">—</div>';
   if(sel&&sel.startsWith('r:')){const r=findResa(sel.slice(2));
@@ -2192,6 +2199,9 @@ async function dpmAnnulationPlateforme(rid,apres){
     } else toast('Annulation notée : à finir sur '+P);
     fin();};
 }
+/* Bascule d'affichage du fil de la boîte de réception */
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-ibx-ordre]');if(!b)return;
+  state.ibxOrdre=b.getAttribute('data-ibx-ordre');try{localStorage.setItem('dpm_ibx_ordre',state.ibxOrdre)}catch(e){} renderInbox();});
 /* Boutons des bandeaux d'alerte de la liste des réservations */
 document.addEventListener('click',async ev=>{
   const g=ev.target.closest&&ev.target.closest('[data-annul-guide]');
@@ -5969,7 +5979,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-27-16h50';
+const DPM_BUILD='2026-12-27-17h10';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
