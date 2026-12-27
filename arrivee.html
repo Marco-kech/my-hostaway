@@ -55,6 +55,11 @@ function rendre(d){
   document.getElementById('hS').textContent=(d.prenom?T.bonjour.replace('{p}',d.prenom)+' ':'')+T.sejour.replace('{a}',fd(d.arrivee,lg)).replace('{d}',fd(d.depart,lg));
   const gps=(d.latitude!=null&&d.longitude!=null)?(Number(d.latitude).toFixed(6)+','+Number(d.longitude).toFixed(6)):'';
   let h=d.apercu?`<div class="note">${esc(T.apercu)}</div>`:'';
+  /* Retour vers l'espace voyageur (même lien), en haut et en bas de la page. */
+  const qR=new URLSearchParams(location.search),vR=qR.get('v');
+  const RET={fr:"← Retour à mon espace voyageur",en:"← Back to my guest space",es:"← Volver a mi espacio",de:"← Zurück zu meinem Gästebereich",ar:"العودة إلى فضائي ←"};
+  const retour=(vR&&!d.apercu)?`<div style="margin:0 0 14px"><a href="espace.html?v=${encodeURIComponent(vR)}${qR.has('adm')?'&adm=1':''}" style="display:inline-block;background:#fff;border:1px solid #C9A227;border-radius:10px;padding:9px 14px;color:#14352A;text-decoration:none;font-weight:bold;font-size:14px">${esc(RET[lg]||RET.fr)}</a></div>`:'';
+  h+=retour;
   h+=carte(T.adresse,'📍',`<div class="t">${esc(d.adresse||'')}</div>${gps?`<p style="margin:10px 0 0"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${gps}">🧭 ${esc(T.itin)}</a></p><iframe class="carte" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${gps}&z=17&output=embed"></iframe>`:''}`);
   h+=carte(T.horaires,'🕐',ligne(T.arr,(p.heure_arrivee||'15:00')+(p.heure_arrivee_fin?' ('+T.jusqu+' '+p.heure_arrivee_fin+')':''))+ligne(T.dep,p.heure_depart));
   h+=carte(T.acces,'🔑',ligne(T.entree,p.code_entree_rdc,'code')+ligne(T.boite,p.code_boite_appartement,'code')+ligne(T.porte,p.code_porte,'code')
@@ -68,6 +73,7 @@ function rendre(d){
   const cp=(v)=>`<button class="btn o" data-copie="${esc(v)}">${esc(T.copier)}</button>`;
   h+=carte(T.wifi,'📶',p.wifi_nom?`<div class="l"><span class="k">${esc(T.reseau)}</span><span class="v">${esc(p.wifi_nom)}</span></div>${p.wifi_mdp?`<div class="l"><span class="k">${esc(T.mdp)}</span><span class="v">${esc(p.wifi_mdp)} ${cp(p.wifi_mdp)}</span></div>`:''}`:'');
   h+=carte(T.contact,'📱',(p.contact_urgence?`<div class="t"><b>${esc(p.contact_urgence)}</b></div>`:'')+ligne(T.gardien,[p.gardien_nom,p.gardien_tel,p.gardien_horaires].filter(Boolean).join(' — ')));
+  if(h&&retour)h+=retour;
   document.getElementById('app').innerHTML=h||`<div class="vide">${esc(T.invalide)}</div>`;
   document.querySelectorAll('[data-copie]').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.copie).then(()=>{b.textContent=T.copie;setTimeout(()=>b.textContent=T.copier,1500);}).catch(()=>{}));
 }
