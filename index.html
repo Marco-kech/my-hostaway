@@ -8065,13 +8065,17 @@ async function renderCgOptions(){
     <div style="padding:14px 16px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="cgSave">Enregistrer</button><button class="btn o" id="cgReset">Revenir au réglage par défaut</button><span class="err" id="cgErr"></span></div>`
     :`<div class="empty">Aucune prestation active applicable à ce bien. Créez-en dans Partenaires → Leurs prestations ou Propriétaires → Prestations internes.</div>`}</div>`;
   $("#cgBienSel").onchange=e=>{state.cgBien=e.target.value;renderCgOptions();};
-  { const sv=$("#cgOngSave"); if(sv) sv.onclick=async()=>{
+  { const saveOng=async()=>{
       const checked=[...document.querySelectorAll(".cgOng:checked")].map(c=>c.value);
       const params=Object.assign({},b.parametres||{},{onglets_voyageur:checked});
-      sv.disabled=true; const up=await sb.from("bien").update({parametres:params}).eq("id",b.id); sv.disabled=false;
-      if(up.error){$("#cgOngErr").textContent=up.error.message;return;}
-      b.parametres=params; toast("Onglets enregistrés"); logAction('modification','bien',b.id,'Onglets voyageur');
-  }; }
+      const up=await sb.from("bien").update({parametres:params}).eq("id",b.id);
+      if(up.error){$("#cgOngErr").textContent=up.error.message;return false;}
+      $("#cgOngErr").textContent=""; b.parametres=params; toast("Onglets enregistrés"); logAction('modification','bien',b.id,'Onglets voyageur'); return true;
+    };
+    // Enregistrement automatique dès qu'on coche/décoche un onglet : la case reste cochée et c'est écrit tout de suite.
+    document.querySelectorAll(".cgOng").forEach(c=>c.addEventListener("change",saveOng));
+    const sv=$("#cgOngSave"); if(sv) sv.onclick=async()=>{ sv.disabled=true; await saveOng(); sv.disabled=false; };
+  }
   { const av=$("#cgVoyApercu"); if(av) av.onclick=()=>{
       const P=b.parametres||{}; const g=k=>P[k]||'';
       const nomC=g('gardien_nom')||g('contact_nom'); const telC=g('gardien_tel')||g('contact_tel');
