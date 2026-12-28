@@ -1764,7 +1764,7 @@ async function renderInbox(){
       </div>
       <div style="display:flex;flex-direction:column;max-height:70vh">${sel?`<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line,#eee)"><strong style="font-size:13px">${esc(titleFor(sel))}</strong><button class="btn o sm" id="ibxArch" style="margin-left:auto">${estArchive(sel)?'Désarchiver':'🗄 Archiver'}</button></div>`:''}<div style="flex:1;overflow:auto;padding:12px">${thread}</div>${composer}</div>
       <div style="border-left:1px solid var(--line,#eee);overflow:auto;max-height:70vh">${resume}</div></div></div>`;
-  document.querySelectorAll('.ibx-item').forEach(el=>el.onclick=()=>{state.inboxSel=el.dataset.key;renderInbox();});
+  document.querySelectorAll('.ibx-item').forEach(el=>el.onclick=()=>{state.ibxCanalForce=null;state.inboxSel=el.dataset.key;renderInbox();});
   document.querySelectorAll('.ibx-fil').forEach(b=>{if(b.classList.contains('on')){b.style.fontWeight='700';b.style.borderColor='var(--gold)';}b.onclick=()=>{state.ibxFil=b.dataset.fil||'';renderInbox();};});
   const ibxBF=document.getElementById('ibxBienFil'); if(ibxBF) ibxBF.onchange=()=>{state.ibxBienFil=ibxBF.value;state.inboxSel=null;renderInbox();};
   document.querySelectorAll('.ibx-tab').forEach(b=>b.onclick=()=>{state.ibxTab=b.dataset.tab;renderInbox();});
@@ -1792,7 +1792,7 @@ async function renderInbox(){
   if(tpl) tpl.onchange=()=>{if(tpl.value!==''&&modeles&&modeles[tpl.value]){const mo=modeles[tpl.value];let lgV='fr';
     /* Modèle voyageur : on insère la version dans la langue du voyageur de ce fil, si elle existe et est à jour */
     if(sel.startsWith('r:')&&(mo.destinataire||'voyageur')==='voyageur'){const rr=findResa(sel.slice(2));if(rr)lgV=dpmLangueVoy(findVoy(rr.voyageur_id));}
-    const tr=dpmTrad(mo,lgV);state.ibxLg=tr.lg;
+    const tr=dpmTrad(mo,lgV);state.ibxLg=tr.lg;state.ibxCanalForce=(mo.canal||'').toLowerCase();
     document.getElementById('ibxMsg').value=tr.corps||'';document.getElementById('ibxMsg').focus();
     if(lgV!=='fr')toast(tr.lg===lgV?('Modèle inséré en '+DPM_LANGUES[lgV]+' (langue du voyageur)'):('Pas de traduction à jour en '+DPM_LANGUES[lgV]+' : modèle inséré en français'));}};
   const noteBtn=document.getElementById('ibxNote');
@@ -1802,7 +1802,7 @@ async function renderInbox(){
      Voyageur d'une réservation Airbnb/Booking/VRBO → Beds24 (postMessage) ; propriétaire ou voyageur en direct → e-mail.
      Le statut ne passe à « envoyé » que si l'envoi a réussi ; sinon « échoué » avec la raison affichée. */
   const _ibDestInfo=async m=>{ const r=m.reservation_id?findResa(m.reservation_id):null; const dest=m.destinataire||'voyageur';
-    if(dest==='voyageur'){ const ota=r&&['airbnb','booking','vrbo'].includes(String(r.canal||'').toLowerCase());
+    if(dest==='voyageur'){ const cn=String(m.canal||'').toLowerCase(); const _v0=r?findVoy(r.voyageur_id):(m.voyageur_id?findVoy(m.voyageur_id):null); const _num0=_v0?String(_v0.whatsapp||_v0.tel||_v0.telephone||'').replace(/[^0-9]/g,''):''; if(cn==='whatsapp'){ return _num0?{mode:'whatsapp',num:_num0,lib:'au voyageur '+((_v0&&_v0.nom)||'')+' par WhatsApp'}:{mode:null,err:'pas de numéro WhatsApp pour ce voyageur — le message ne part pas par Booking'}; } if(cn==='interne'||cn==='app'){ return {mode:null,err:"message interne à l'application (aucun envoi externe)"}; } if(cn==='email'){ return (_v0&&_v0.email&&!/guest\.booking\.com|airbnb\.com$/i.test(_v0.email))?{mode:'email',to:_v0.email,lib:'au voyageur '+(_v0.nom||'')+' par e-mail ('+_v0.email+')'}:{mode:null,err:"pas d'e-mail utilisable pour ce voyageur"}; } const ota=r&&['airbnb','booking','vrbo'].includes(String(r.canal||'').toLowerCase());
       const bid=r?(r.source_platform==='beds24'&&r.source_id?r.source_id:(r.source_id&&String(r.source_id).startsWith('ht_')?String(r.source_id).slice(3):null)):null;
       const v=r?findVoy(r.voyageur_id):(m.voyageur_id?findVoy(m.voyageur_id):null);
       if(ota&&bid) return {mode:'ota',bid,lib:'au voyageur '+((v&&v.nom)||'')+' sur '+r.canal};
@@ -1819,6 +1819,7 @@ async function renderInbox(){
     document.getElementById('ibxNon').onclick=()=>renderInbox();
     document.getElementById('ibxOui').onclick=async()=>{ const o=document.getElementById('ibxOui'); o.disabled=true; o.textContent='Envoi…'; let ok=false,err='';
       try{ if(d.mode==='ota'){ const res=await channelBridge('postMessage',{bookingId:d.bid,message:m.corps}); ok=!!(res&&res.ok); if(!ok)err=(res&&(res.error||res.message))||'refusé par Beds24'; }
+        else if(d.mode==='whatsapp'){ const rw=await callGreenApi('sendMessage',{chatId:d.num+'@c.us',message:m.corps}); ok=!!(rw&&rw.idMessage); if(!ok)err=(rw&&(rw.error||rw.message))||'WhatsApp non envoyé (numéro ou connexion)'; }
         else { const res=await envoyerEmail(d.to,d.sujet||'Message de DPM Conciergerie','<div style="font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap">'+esc(m.corps||'')+'</div>'); ok=!!(res&&!res.error); if(!ok)err=(res&&res.error)||'e-mail refusé'; }
       }catch(e){ err=String(e&&e.message||e); }
       const {error}=await sb.from('message').update(ok?{statut:'envoye',envoye_le:new Date().toISOString()}:{statut:'echoue'}).eq('id',m.id);
@@ -1911,7 +1912,7 @@ async function renderInbox(){
     };fi.click();
   };
   const sb2=document.getElementById('ibxSend');
-  if(sb2) sb2.onclick=async()=>{let corps=document.getElementById('ibxMsg').value.trim();if(!corps)return;sb2.disabled=true;
+  if(sb2) sb2.onclick=async()=>{let corps=document.getElementById('ibxMsg').value.trim();if(!corps)return;sb2.disabled=true; const _force=(state.ibxCanalForce||'').toLowerCase(); state.ibxCanalForce=null;
     /* Résoudre les tags dynamiques */
     if(sel.startsWith('r:')){const r=findResa(sel.slice(2));if(r){const v=findVoy(r.voyageur_id),b=(state.opts.bien||[]).find(x=>x.id===r.bien_id);
       const p=b?.parametres||{};const nomComplet=v?.nom||'';const parts=nomComplet.split(' ');
@@ -1952,6 +1953,7 @@ async function renderInbox(){
       else if(r.source_id&&r.source_id.startsWith('ht_'))bedsBookingId=r.source_id.slice(3);}}
     else if(sel.startsWith('v:'))rec.voyageur_id=sel.slice(2);
     /* Envoi vers la plateforme (Airbnb/Booking/VRBO via Beds24) : sortant réel + ID dispo + canal OTA */
+    if(!state.inboxNote&&!state.inboxSched&&_force==='whatsapp'&&sel.startsWith('r:')){ const _rF=findResa(sel.slice(2)); const _vF=_rF?findVoy(_rF.voyageur_id):null; const _numF=_vF?String(_vF.whatsapp||_vF.tel||_vF.telephone||'').replace(/[^0-9]/g,''):''; rec.canal='whatsapp'; if(_numF){ try{sb2.textContent='Envoi…'; const rwF=await callGreenApi('sendMessage',{chatId:_numF+'@c.us',message:corps}); if(rwF&&rwF.idMessage){rec.statut='envoye';rec.source_id='wa_out_'+rwF.idMessage;rec.envoye_le=new Date().toISOString();} else {rec.statut='echoue';toast('⚠️ WhatsApp non envoyé — message sauvé localement');} }catch(e){rec.statut='echoue';toast('⚠️ Erreur WhatsApp : '+e.message);} } else { rec.statut='echoue'; toast("⚠️ Pas de numéro WhatsApp pour ce voyageur — rien n'est parti (et surtout pas sur Booking)"); } }
     const _estOTA=['airbnb','booking','vrbo','plateforme'].includes(rec.canal);
     if(!state.inboxNote&&!state.inboxSched&&bedsBookingId&&_estOTA){
       try{sb2.textContent='Envoi…';
