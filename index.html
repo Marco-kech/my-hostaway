@@ -1817,12 +1817,12 @@ async function renderInbox(){
     if(!d.mode){ z.innerHTML='<span style="color:#c0392b;font-weight:700;font-size:12px">Envoi impossible : '+esc(d.err)+'</span>'; return; }
     z.innerHTML='<span style="font-size:12px;font-weight:700">Envoyer ce message '+esc(d.lib)+' ?</span><button class="btn g sm" id="ibxOui">📨 Oui, envoyer</button><button class="btn o sm" id="ibxNon">Annuler</button>';
     document.getElementById('ibxNon').onclick=()=>renderInbox();
-    document.getElementById('ibxOui').onclick=async()=>{ const o=document.getElementById('ibxOui'); o.disabled=true; o.textContent='Envoi…'; let ok=false,err='';
-      try{ if(d.mode==='ota'){ const res=await channelBridge('postMessage',{bookingId:d.bid,message:m.corps}); ok=!!(res&&res.ok); if(!ok)err=(res&&(res.error||res.message))||'refusé par Beds24'; }
-        else if(d.mode==='whatsapp'){ const rw=await callGreenApi('sendMessage',{chatId:d.num+'@c.us',message:m.corps}); ok=!!(rw&&rw.idMessage); if(!ok)err=(rw&&(rw.error||rw.message))||'WhatsApp non envoyé (numéro ou connexion)'; }
-        else { const res=await envoyerEmail(d.to,d.sujet||'Message de DPM Conciergerie','<div style="font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap">'+esc(m.corps||'')+'</div>'); ok=!!(res&&!res.error); if(!ok)err=(res&&res.error)||'e-mail refusé'; }
+    document.getElementById('ibxOui').onclick=async()=>{ const o=document.getElementById('ibxOui'); o.disabled=true; o.textContent='Envoi…'; let ok=false,err=''; let _env=m.corps; try{ const _rr=m.reservation_id?findResa(m.reservation_id):null; const _vv=_rr?findVoy(_rr.voyageur_id):(m.voyageur_id?findVoy(m.voyageur_id):null); const _ln=((m.destinataire||'voyageur')==='voyageur')?dpmLangueCibleNom(_vv):null; if(_ln){ o.textContent='Traduction…'; const _tr=await dpmTradAuto(m.corps,_ln); if(_tr)_env=_tr; } }catch(e){}
+      try{ if(d.mode==='ota'){ const res=await channelBridge('postMessage',{bookingId:d.bid,message:_env}); ok=!!(res&&res.ok); if(!ok)err=(res&&(res.error||res.message))||'refusé par Beds24'; }
+        else if(d.mode==='whatsapp'){ const rw=await callGreenApi('sendMessage',{chatId:d.num+'@c.us',message:_env}); ok=!!(rw&&rw.idMessage); if(!ok)err=(rw&&(rw.error||rw.message))||'WhatsApp non envoyé (numéro ou connexion)'; }
+        else { const res=await envoyerEmail(d.to,d.sujet||'Message de DPM Conciergerie','<div style="font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap">'+esc(_env||'')+'</div>'); ok=!!(res&&!res.error); if(!ok)err=(res&&res.error)||'e-mail refusé'; }
       }catch(e){ err=String(e&&e.message||e); }
-      const {error}=await sb.from('message').update(ok?{statut:'envoye',envoye_le:new Date().toISOString()}:{statut:'echoue'}).eq('id',m.id);
+      const {error}=await sb.from('message').update(ok?{statut:'envoye',envoye_le:new Date().toISOString(),corps:_env}:{statut:'echoue'}).eq('id',m.id);
       if(error) err=(err?err+' ; ':'')+error.message;
       if(ok&&!error){ toast('✅ Message envoyé '+d.lib); renderInbox(); }
       else { z.innerHTML='<span style="color:#c0392b;font-weight:700;font-size:12px">Envoi échoué : '+esc(err)+'</span><button class="btn o sm" id="ibxRe">Fermer</button>'; document.getElementById('ibxRe').onclick=()=>renderInbox(); } }; });
@@ -14163,6 +14163,21 @@ function dpmLangueVoy(v){const l=String((v&&v.langue)||'').trim().toLowerCase().
   if(['ar','arabe','arabic'].includes(l))return 'ar';if(l)return 'en';
   if(['fr','be','lu','mc','ch','ma','dz','tn','sn','ci'].includes(p))return 'fr';if(['es','mx','ar','co','cl','pe','uy','ec'].includes(p))return 'es';
   if(['de','at'].includes(p))return 'de';if(p)return 'en';return 'fr';}
+const DPM_PAYS_LANGUE={cz:'tchèque',sk:'slovaque',pl:'polonais',it:'italien',pt:'portugais',br:'portugais',nl:'néerlandais',be:'néerlandais',ru:'russe',ua:'ukrainien',cn:'chinois',jp:'japonais',kr:'coréen',gb:'anglais',us:'anglais',ie:'anglais',au:'anglais',se:'suédois',no:'norvégien',dk:'danois',fi:'finnois',gr:'grec',tr:'turc',ro:'roumain',hu:'hongrois',il:'hébreu',in:'anglais',es:'espagnol',mx:'espagnol',de:'allemand',at:'allemand',ma:'arabe'};
+const DPM_CODE_LANGUE={en:'anglais',es:'espagnol',de:'allemand',ar:'arabe',it:'italien',pt:'portugais',nl:'néerlandais',pl:'polonais',cs:'tchèque',sk:'slovaque',ru:'russe',uk:'ukrainien',zh:'chinois',ja:'japonais',ko:'coréen',sv:'suédois',no:'norvégien',da:'danois',fi:'finnois',el:'grec',tr:'turc',ro:'roumain',hu:'hongrois',he:'hébreu'};
+/* Langue cible d'envoi au voyageur : nom de langue à traduire, ou null si français / inconnu */
+function dpmLangueCibleNom(v){ if(!v) return null;
+  const l=String(v.langue||'').trim().toLowerCase().split('-')[0];
+  if(l){ if(['fr','francais','français','french'].includes(l)) return null; return DPM_CODE_LANGUE[l]||l; }
+  const p=String(v.pays||'').trim().toLowerCase();
+  if(p){ if(['fr','mc','mq','gp','re'].includes(p)) return null; if(DPM_PAYS_LANGUE[p]) return DPM_PAYS_LANGUE[p]; return 'la langue principale du pays dont le code ISO est '+p.toUpperCase(); }
+  return null; }
+/* Traduction automatique en direct via l'IA (clé Anthropic de Marc). Renvoie le texte traduit, ou null si échec. */
+async function dpmTradAuto(texte, langueNom){ try{
+  const iaCfg=await reglGet('ia'); const apiKey=(iaCfg&&(iaCfg.anthropic_key||iaCfg.api_key))||''; if(!apiKey||!texte||!langueNom) return null;
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-4-5-20241022',max_tokens:1500,messages:[{role:'user',content:'Traduis le message suivant en '+langueNom+'. Garde identiques les liens (URL), les codes, les noms propres et les emojis. Renvoie UNIQUEMENT la traduction, sans aucun commentaire :\n\n'+texte}]})});
+  const j=await res.json(); const t=j&&j.content&&j.content[0]&&j.content[0].text; return (t&&String(t).trim())||null;
+}catch(e){ return null; } }
 /* Traduction d'un modèle : utilisée seulement si elle a été faite sur le texte français actuel (sinon français). */
 function dpmTrad(m,lg){const t=m&&m.traductions&&m.traductions[lg];
   if(lg&&lg!=='fr'&&t&&t.corps&&t._fr===m.corps)return {corps:t.corps,sujet:t.sujet||m.sujet||'',lg};
