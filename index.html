@@ -1506,6 +1506,7 @@ const RUBRIQUES=[
     ["lang","Langues",{paramlangues:1}],
     ["integ","Intégrations",{emailcfg:1}],
     ["whatsapp","WhatsApp Business",{whatsappcfg:1}],
+    ["paiementligne","Paiement en ligne",{paiementcfg:1}],
     ["mandats","Passerelle Mandats",{mandatscfg:1}],
     ["sms","SMS",{smscfg:1}],
     ["webhook","Webhooks",{webhooks:1}],
@@ -2537,6 +2538,7 @@ function goRub(rk,sk){
   if(t.rapportmensuel)return renderRapportMensuel();
   if(t.importtarifs)return renderImportTarifs();
   if(t.whatsappcfg)return renderWhatsappConfig();
+  if(t.paiementcfg)return renderPaiementConfig();
   if(t.mandatscfg)return renderMandatsConfig();
   if(t.smscfg)return renderSmsConfig();
   if(t.aboutapp)return renderAbout();
@@ -5456,6 +5458,33 @@ async function renderImportTarifs(){
   };
 }
 
+/* ---------- PAIEMENT EN LIGNE (PayZone) — 28 déc. 2026 ----------
+   Réglage 'payzone' : {mode:'inactif'|'simulation'|'actif', merchant_id, cle_secrete}. Les clés sont saisies ici par le gérant, jamais par l'assistant.
+   Le voyageur ne voit le bouton « Payer en ligne » que si la fiche du bien a « paiement_mode = ligne ». */
+async function renderPaiementConfig(){
+  const v=await reglGet("payzone")||{}; const mode=v.mode||'inactif';
+  const {data:derniers}=await sb.from('paiement_en_ligne').select('cree_le,montant,devise,fournisseur,statut,reference,type').order('cree_le',{ascending:false}).limit(15);
+  const lignes=(derniers||[]).map(x=>`<tr><td>${esc(fdate(x.cree_le))}</td><td>${esc(x.type)}</td><td>${esc(String(x.montant))} ${esc(x.devise||'MAD')}</td><td>${esc(x.fournisseur)}</td><td>${pill(x.statut)}</td><td>${esc(x.reference||'')}</td></tr>`).join('');
+  $("#content").innerHTML=`<div class="panel"><div class="phead"><h3>Paiement en ligne — PayZone</h3></div>
+    <div style="padding:16px">
+      <div class="phnote" style="margin-bottom:12px">Le voyageur paie ses prestations confirmées depuis son espace. Tant que le compte marchand PayZone n'est pas ouvert, laissez « Inactif » : le voyageur voit « disponible prochainement ». Le mode « Simulation » sert aux essais : aucun argent n'est débité, la demande est seulement marquée payée.</div>
+      <div class="field"><label>État</label><select id="pzMode">
+        <option value="inactif" ${mode==='inactif'?'selected':''}>Inactif</option>
+        <option value="simulation" ${mode==='simulation'?'selected':''}>Simulation (essais, aucun débit)</option>
+        <option value="actif" ${mode==='actif'?'selected':''}>Actif (PayZone) — branchement à finir à réception des clés</option></select></div>
+      <div class="field"><label>Identifiant marchand PayZone</label><input id="pzMid" value="${esc(v.merchant_id||'')}" autocomplete="off"></div>
+      <div class="field"><label>Clé secrète PayZone</label><input id="pzKey" type="password" value="${esc(v.cle_secrete||'')}" autocomplete="new-password"></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px"><button class="btn g" id="pzSave">Enregistrer</button><span class="ok" id="pzOk"></span></div>
+    </div></div>
+    <div class="panel" style="margin-top:14px"><div class="phead"><h3>Derniers paiements en ligne</h3></div>
+      ${lignes?`<table class="tbl"><thead><tr><th>Date</th><th>Type</th><th>Montant</th><th>Fournisseur</th><th>État</th><th>Référence</th></tr></thead><tbody>${lignes}</tbody></table>`:'<div class="empty">Aucun paiement en ligne pour l\'instant.</div>'}</div>`;
+  document.getElementById("pzSave").onclick=async()=>{
+    const val={mode:$("#pzMode").value,merchant_id:$("#pzMid").value.trim(),cle_secrete:$("#pzKey").value.trim()};
+    const e=await reglSet("payzone",val); if(e){$("#pzOk").innerHTML='<span class="err">'+esc(e.message)+'</span>';return;}
+    $("#pzOk").textContent="Enregistré ✓"; toast("Réglage du paiement en ligne enregistré"); renderPaiementConfig();
+  };
+}
+
 /* ---------- CONFIG WHATSAPP (Green API) ---------- */
 async function renderWhatsappConfig(){
   const v=await reglGet("whatsapp")||{};
@@ -5994,7 +6023,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-27-23h10';
+const DPM_BUILD='2026-12-28-02h40';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';

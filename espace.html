@@ -664,7 +664,20 @@ const ghostBtn=(onclick,txt)=>'<button onclick="'+onclick+'" style="background:n
 function voyTabs(pairs){return '<div class="tabs">'+pairs.map(p=>'<button class="tab'+(p.i===TAB?' on':'')+'" onclick="TAB='+p.i+';VCAT=\'\';render()">'+esc(p.label)+'</button>').join('')+'</div>';}
 function langVoy(){return (DATA&&DATA.sejour&&DATA.sejour.langue)||(DATA&&DATA.langue)||'Français';}
 async function annulerVoy(id){try{const r=await rpc('espace_annuler',{p_token:TOKEN,p_commande_id:id});if(r&&r.error){toast(r.error,true);}else{toast(tr(langVoy(),'st_annule'));await reload();}}catch(e){toast('Erreur ('+e.message+')',true);}}
-function payerVoy(id){toast(tr(langVoy(),'ligne_avenir'));}
+/* Paiement en ligne d'une demande confirmée (28 déc. 2026). Tant que PayZone n'est pas branché, le serveur répond « indisponible »
+   et le message « disponible prochainement » reste affiché ; en mode simulation (réglage My Hostaway), la demande passe à « payé ». */
+async function payerVoy(id){
+  const bientot=()=>toast(tr(langVoy(),'ligne_avenir'));
+  try{
+    const vjP=new URLSearchParams(location.search).get('v'); if(!vjP){bientot();return;}
+    const r=await rpc('espace_payer',{p_jeton:vjP,p_commande_id:id});
+    if(r&&r.ok&&r.url){location.href=r.url;return;}
+    if(r&&r.ok){toast(tr(langVoy(),'paiement_ok'));await reload();return;}
+    if(r&&r.deja_paye){toast(tr(langVoy(),'deja_paye'));await reload();return;}
+    if(r&&r.error){toast(r.error,true);return;}
+    bientot();
+  }catch(e){bientot();}
+}
 
 function renderVoy(d,app){
   const b=d.bien||{}, s=d.sejour||{};
