@@ -5939,6 +5939,39 @@ async function pollWhatsAppIncoming(){
           }catch(iaErr){console.warn('[IA-WA] Erreur auto-réponse:',iaErr);}
         }
       }
+      else if(notif.body&&(notif.body.typeWebhook==='outgoingMessageReceived'||notif.body.typeWebhook==='outgoingAPIMessageReceived')){
+        const bd=notif.body;
+        const phone=(bd.senderData?.chatId||'').replace(/@c\.us|@g\.us/g,'');
+        const md=bd.messageData||{};
+        let texte='';
+        if(md.typeMessage==='textMessage')texte=md.textMessageData?.textMessage||'';
+        else if(md.typeMessage==='extendedTextMessage')texte=md.extendedTextMessageData?.text||'';
+        else if(md.typeMessage==='imageMessage')texte='[Image] '+(md.imageMessageData?.caption||'');
+        else if(md.typeMessage==='documentMessage')texte='[Document] '+(md.documentMessageData?.fileName||'');
+        else if(md.typeMessage==='audioMessage')texte='[Audio]';
+        else if(md.typeMessage==='videoMessage')texte='[Vidéo] '+(md.videoMessageData?.caption||'');
+        else texte='['+(md.typeMessage||'message')+']';
+        const msgId=bd.idMessage;
+        if(phone&&state.tenant&&msgId){
+          const {data:exist}=await sb.from("message").select("id").eq("tenant_id",state.tenant.id).eq("source_id",'wa_out_'+msgId).limit(1);
+          if(!exist?.length){
+            let resaId=null, voyId=null;
+            const last9=phone.slice(-9);
+            const {data:voys}=await sb.from("voyageur").select("id,tel,whatsapp").eq("tenant_id",state.tenant.id);
+            const _nm=x=>(x||'').replace(/[\s+\-()]/g,'');
+            const match=(voys||[]).find(v=>_nm(v.tel).endsWith(last9)||_nm(v.whatsapp).endsWith(last9));
+            if(match){voyId=match.id;
+              const {data:resas}=await sb.from("reservation").select("id").eq("voyageur_id",match.id).order("cree_le",{ascending:false}).limit(1);
+              if(resas?.length)resaId=resas[0].id;
+            }
+            await sb.from("message").insert({
+              tenant_id:state.tenant.id,canal:"whatsapp",sens:"sortant",corps:texte,
+              reservation_id:resaId,voyageur_id:voyId,statut:"envoye",cree_le:new Date().toISOString(),
+              envoye_le:new Date().toISOString(),source_id:'wa_out_'+msgId,destinataire:'voyageur',expediteur_tel:phone
+            });
+          }
+        }
+      }
       /* Supprimer la notification de la file Green API */
       const delUrl=`${baseUrl}/waInstance${v.idInstance}/deleteNotification/${v.apiTokenInstance}/${notif.receiptId}`;
       await fetch(delUrl,{method:'DELETE'});
