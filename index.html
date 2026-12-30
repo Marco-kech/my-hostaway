@@ -1166,6 +1166,8 @@ const MODULES = {
       ["cout","Coût unitaire (DH)",{type:"number",def:0,whenType:["interne","dpm"]}],
       ["validation","Validation",{opts:[["auto","Automatique"],["manuelle","Manuelle"]],def:"manuelle"}],
       ["description","Description",{long:1}],
+      ["__sch","Choix proposés au voyageur (facultatif) — ex. Petit déjeuner : oriental, occidental, américain",{section:1}],
+      ["choix","",{type:"json_array",label_add:"+ Ajouter un choix",fields:[["nom","Nom du choix"],["prix","Prix (DH) — vide = prix de la prestation",{type:"number"}],["description","Description (facultatif)"]]}],
       ["__sh","Horaires",{section:1}],
       ["horaires","Horaires (jours et heures d'ouverture, ou heures de départ)",{horaires:1}],
       ["__slv","Lieux & tarifs — Au logement (villa)",{section:1}],
@@ -3219,7 +3221,7 @@ async function renderResaPartenaires(){
   const filtered=(cmds||[]).filter(c=>{const p=prestas.find(x=>x.id===c.prestation_id);return p&&p.type==='externe'&&(!sel||p.partenaire_id===sel)&&(!statF||c.statut===statF);});
   const aConf=filtered.filter(c=>c.statut==='attente').length;
   const rows=filtered.map(c=>{const p=prestas.find(x=>x.id===c.prestation_id);const part=p?refName('partenaire',p.partenaire_id):'?';
-    return `<tr><td>${fdate(c.date)}</td><td>${esc(c.heure||'')}</td><td><b>${esc(p?p.nom:'?')}</b></td>${sel?'':`<td>${esc(part)}</td>`}<td>${esc(refName('bien',c.bien_id))}</td>
+    return `<tr><td>${fdate(c.date)}</td><td>${esc(c.heure||'')}</td><td><b>${esc(p?p.nom:'?')}</b>${c.choix?` — ${esc(c.choix)}`:''}</td>${sel?'':`<td>${esc(part)}</td>`}<td>${esc(refName('bien',c.bien_id))}</td>
       <td>${esc(refName('voyageur',((state.opts.reservation||[]).find(r=>r.id===c.reservation_id)||{}).voyageur_id))}</td><td style="text-align:center">${c.quantite||1}</td>
       <td style="text-align:right">${money(c.montant)}</td><td>${pill(c.statut)}</td>
       <td>${c.statut==='attente'?`<button class="btn g sm" onclick="cgConfirmCmd('${c.id}','confirme')">✓ Confirmer</button> <button class="btn d sm" onclick="cgConfirmCmd('${c.id}','refuse')">✗ Refuser</button>`:(c.statut==='confirme'?`<button class="btn o sm" onclick="cgConfirmCmd('${c.id}','fait')">✅ Fait</button>`:'')}
@@ -6074,7 +6076,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-30-23h20';
+const DPM_BUILD='2026-12-31-00h30';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -8201,7 +8203,7 @@ async function renderCgCommandes(){
     const tl=typeLib[p.type]||["—","gray"], sl=CG_ST[c.statut]||[c.statut,"gray"];
     const act=c.statut==="attente"?`<button class="btn sm cgcSt" data-id="${c.id}" data-s="confirme">Confirmer</button> <button class="btn o sm cgcSt" data-id="${c.id}" data-s="refuse">Refuser</button>`
       :c.statut==="confirme"?`<button class="btn o sm cgcSt" data-id="${c.id}" data-s="fait">Marquer réalisée</button> <button class="btn o sm cgcSt" data-id="${c.id}" data-s="annule">Annuler</button>`:"";
-    return `<tr><td>${esc(p.icone||"")} <b>${esc(p.nom||"—")}</b> <span class="pill ${tl[1]}">${tl[0]}</span>${fournisseur?`<br><span class="muted" style="font-size:11px">${esc(fournisseur)}</span>`:""}${c.note?`<br><span class="muted" style="font-size:11px">📝 ${esc(c.note)}</span>`:""}${c.source==="manuel"?`<br><span class="muted" style="font-size:11px">saisie par l'équipe</span>`:""}</td>
+    return `<tr><td>${esc(p.icone||"")} <b>${esc(p.nom||"—")}</b>${c.choix?` — <b style="color:#8a6d00">${esc(c.choix)}</b>`:""} <span class="pill ${tl[1]}">${tl[0]}</span>${fournisseur?`<br><span class="muted" style="font-size:11px">${esc(fournisseur)}</span>`:""}${c.note?`<br><span class="muted" style="font-size:11px">📝 ${esc(c.note)}</span>`:""}${c.source==="manuel"?`<br><span class="muted" style="font-size:11px">saisie par l'équipe</span>`:""}</td>
       <td>${esc(b?b.nom:"—")}${v?`<br><span class="muted" style="font-size:11px">${esc(v.nom||"")}</span>`:""}</td>
       <td style="white-space:nowrap">${fdate(c.date)}${c.heure?" · "+esc(c.heure):""}</td><td style="text-align:right">${c.quantite}</td>
       <td style="text-align:right">${money(c.montant)}</td><td style="text-align:right">${money(c.part_conciergerie)}</td><td style="text-align:right">${money(c.reversement)}</td><td style="text-align:right">${money(c.part_proprietaire)}</td>
