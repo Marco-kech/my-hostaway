@@ -1808,7 +1808,7 @@ async function renderInbox(){
      Voyageur d'une réservation Airbnb/Booking/VRBO → Beds24 (postMessage) ; propriétaire ou voyageur en direct → e-mail.
      Le statut ne passe à « envoyé » que si l'envoi a réussi ; sinon « échoué » avec la raison affichée. */
   const _ibDestInfo=async m=>{ const r=m.reservation_id?findResa(m.reservation_id):null; const dest=m.destinataire||'voyageur';
-    if(dest==='voyageur'){ const cn=String(m.canal||'').toLowerCase(); const _v0=r?findVoy(r.voyageur_id):(m.voyageur_id?findVoy(m.voyageur_id):null); const _num0=_v0?String(_v0.whatsapp||_v0.tel||_v0.telephone||'').replace(/[^0-9]/g,''):''; if(cn==='whatsapp'){ return _num0?{mode:'whatsapp',num:_num0,lib:'au voyageur '+((_v0&&_v0.nom)||'')+' par WhatsApp'}:{mode:null,err:'pas de numéro WhatsApp pour ce voyageur — le message ne part pas par Booking'}; } if(cn==='interne'||cn==='app'){ return {mode:null,err:"message interne à l'application (aucun envoi externe)"}; } if(cn==='email'){ return (_v0&&_v0.email&&!/guest\.booking\.com|airbnb\.com$/i.test(_v0.email))?{mode:'email',to:_v0.email,lib:'au voyageur '+(_v0.nom||'')+' par e-mail ('+_v0.email+')'}:{mode:null,err:"pas d'e-mail utilisable pour ce voyageur"}; } const ota=r&&['airbnb','booking','vrbo'].includes(String(r.canal||'').toLowerCase());
+    if(dest==='voyageur'){ const cn=String(m.canal||'').toLowerCase(); const _v0=r?findVoy(r.voyageur_id):(m.voyageur_id?findVoy(m.voyageur_id):null); let _num0=''; let _errNum0=''; try{ _num0=_v0?dpmWaNumero(_v0.whatsapp||_v0.tel||_v0.telephone||'', _v0.tel||_v0.telephone||''):''; }catch(eN0){ _errNum0=eN0.message; } if(cn==='whatsapp'&&_errNum0){ return {mode:null,err:_errNum0}; } if(cn==='whatsapp'){ return _num0?{mode:'whatsapp',num:_num0,lib:'au voyageur '+((_v0&&_v0.nom)||'')+' par WhatsApp'}:{mode:null,err:'pas de numéro WhatsApp pour ce voyageur — le message ne part pas par Booking'}; } if(cn==='interne'||cn==='app'){ return {mode:null,err:"message interne à l'application (aucun envoi externe)"}; } if(cn==='email'){ return (_v0&&_v0.email&&!/guest\.booking\.com|airbnb\.com$/i.test(_v0.email))?{mode:'email',to:_v0.email,lib:'au voyageur '+(_v0.nom||'')+' par e-mail ('+_v0.email+')'}:{mode:null,err:"pas d'e-mail utilisable pour ce voyageur"}; } const ota=r&&['airbnb','booking','vrbo'].includes(String(r.canal||'').toLowerCase());
       const bid=r?(r.source_platform==='beds24'&&r.source_id?r.source_id:(r.source_id&&String(r.source_id).startsWith('ht_')?String(r.source_id).slice(3):null)):null;
       const v=r?findVoy(r.voyageur_id):(m.voyageur_id?findVoy(m.voyageur_id):null);
       if(ota&&bid) return {mode:'ota',bid,lib:'au voyageur '+((v&&v.nom)||'')+' sur '+r.canal};
@@ -1959,7 +1959,7 @@ async function renderInbox(){
       else if(r.source_id&&r.source_id.startsWith('ht_'))bedsBookingId=r.source_id.slice(3);}}
     else if(sel.startsWith('v:'))rec.voyageur_id=sel.slice(2);
     /* Envoi vers la plateforme (Airbnb/Booking/VRBO via Beds24) : sortant réel + ID dispo + canal OTA */
-    if(!state.inboxNote&&!state.inboxSched&&_force==='whatsapp'&&sel.startsWith('r:')){ const _rF=findResa(sel.slice(2)); const _vF=_rF?findVoy(_rF.voyageur_id):null; const _numF=_vF?String(_vF.whatsapp||_vF.tel||_vF.telephone||'').replace(/[^0-9]/g,''):''; rec.canal='whatsapp'; if(_numF){ try{sb2.textContent='Envoi…'; const rwF=await callGreenApi('sendMessage',{chatId:_numF+'@c.us',message:corps}); if(rwF&&rwF.idMessage){rec.statut='envoye';rec.source_id='wa_out_'+rwF.idMessage;rec.envoye_le=new Date().toISOString();} else {rec.statut='echoue';toast('⚠️ WhatsApp non envoyé — message sauvé localement');} }catch(e){rec.statut='echoue';toast('⚠️ Erreur WhatsApp : '+e.message);} } else { rec.statut='echoue'; toast("⚠️ Pas de numéro WhatsApp pour ce voyageur — rien n'est parti (et surtout pas sur Booking)"); } }
+    if(!state.inboxNote&&!state.inboxSched&&_force==='whatsapp'&&sel.startsWith('r:')){ const _rF=findResa(sel.slice(2)); const _vF=_rF?findVoy(_rF.voyageur_id):null; let _numF=''; try{ _numF=_vF?dpmWaNumero(_vF.whatsapp||_vF.tel||_vF.telephone||'', _vF.tel||_vF.telephone||''):''; }catch(eN){ rec.canal='whatsapp'; rec.statut='echoue'; toast('⚠️ Rien n\'est parti : '+eN.message); _numF='__ko__'; } rec.canal='whatsapp'; if(_numF==='__ko__'){ /* numéro inutilisable : déjà signalé */ } else if(_numF){ try{sb2.textContent='Envoi…'; const rwF=await callGreenApi('sendMessage',{chatId:_numF+'@c.us',message:corps}); if(rwF&&rwF.idMessage){rec.statut='envoye';rec.source_id='wa_out_'+rwF.idMessage;rec.envoye_le=new Date().toISOString();} else {rec.statut='echoue';toast('⚠️ WhatsApp non envoyé — message sauvé localement');} }catch(e){rec.statut='echoue';toast('⚠️ Erreur WhatsApp : '+e.message);} } else { rec.statut='echoue'; toast("⚠️ Pas de numéro WhatsApp pour ce voyageur — rien n'est parti (et surtout pas sur Booking)"); } }
     const _estOTA=['airbnb','booking','vrbo','plateforme'].includes(rec.canal);
     if(!state.inboxNote&&!state.inboxSched&&bedsBookingId&&_estOTA){
       try{sb2.textContent='Envoi…';
@@ -5829,6 +5829,15 @@ async function applyMandat(m, bienIndex){
 }
 
 /* ---------- FONCTIONS WHATSAPP GREEN API ---------- */
+/* Numéro WhatsApp prêt pour l'envoi : chiffres seuls, avec l'indicatif du pays.
+   Un numéro saisi « à la française » (0…) est remplacé par le téléphone international du voyageur s'il finit par les mêmes chiffres. */
+function dpmWaNumero(wa, tel){
+  const ch=x=>{let v=String(x||'').replace(/[^0-9+]/g,'');if(v.startsWith('00'))v=v.slice(2);return v.replace(/\+/g,'');};
+  const brut=String(wa||'').trim(); let n=ch(wa); const t=ch(tel);
+  const national=n.startsWith('0')&&!brut.replace(/\s/g,'').startsWith('00');
+  if(national){ const telIntl=t&&!String(tel||'').trim().startsWith('0'); if(telIntl&&t.slice(-9)===n.slice(-9))n=t; else throw new Error("numéro WhatsApp sans indicatif du pays ("+brut+"). Corrigez-le dans la fiche du voyageur, par exemple +33 6 12 34 56 78."); }
+  return n;
+}
 async function callGreenApi(action, params){
   const v=await reglGet("whatsapp");
   if(!v||!v.idInstance||!v.apiTokenInstance) throw new Error("WhatsApp non configuré — allez dans Paramètres > WhatsApp");
@@ -5837,13 +5846,13 @@ async function callGreenApi(action, params){
   const method=(action==="getStateInstance")?"GET":"POST";
   const opts=method==="GET"?{method}:{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(params)};
   const res=await fetch(url,opts);
-  if(!res.ok) throw new Error(`Green API ${action} : ${res.status} ${res.statusText}`);
+  if(!res.ok) throw new Error(res.status===400&&action==='sendMessage' ? "WhatsApp a refusé le numéro ("+String((params&&params.chatId)||'').replace('@c.us','')+"). Vérifiez qu'il est complet, avec l'indicatif du pays." : `Green API ${action} : ${res.status} ${res.statusText}`);
   return res.json();
 }
 
 async function envoyerWhatsApp(phone, message, opts={}){
   /* Normalise le numéro : retire +, espaces, tirets */
-  const num=phone.replace(/[\s+\-()]/g,"");
+  const num=dpmWaNumero(phone, "");
   const chatId=num+"@c.us";
   const r=await callGreenApi("sendMessage",{chatId, message});
   /* Log dans la table message si tenantId dispo */
@@ -5855,7 +5864,7 @@ async function envoyerWhatsApp(phone, message, opts={}){
 }
 
 async function envoyerFichierWhatsApp(phone, fileUrl, fileName, caption){
-  const num=phone.replace(/[\s+\-()]/g,"");
+  const num=dpmWaNumero(phone, "");
   const chatId=num+"@c.us";
   return callGreenApi("sendFileByUrl",{chatId, urlFile:fileUrl, fileName:fileName||"fichier", caption:caption||""});
 }
@@ -6065,7 +6074,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-30-23h10';
+const DPM_BUILD='2026-12-30-23h20';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
