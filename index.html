@@ -6076,7 +6076,7 @@ ${nbAvis?`<h2>Avis reçus</h2>${(avis||[]).map(a=>`<p>★ ${a.note_globale} — 
 let calMonth=new Date();calMonth.setDate(1);
 /* Version de l'appli : si GitHub Pages sert une version plus récente que celle affichée, un bandeau propose de recharger
    (constaté le 25 déc. 2026 : Marc travaillait sur une page restée ouverte, sans les corrections). */
-const DPM_BUILD='2026-12-31-00h30';
+const DPM_BUILD='2026-12-31-00h45';
 async function dpmVerifVersion(){ try{ const t=await fetch('index.html?x='+Date.now(),{cache:'no-store'}).then(r=>r.text()); const m=t.match(/const DPM_BUILD='([^']+)'/);
   if(m&&m[1]!==DPM_BUILD&&!document.getElementById('dpmMajBar')){ const d=document.createElement('div'); d.id='dpmMajBar';
     d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#C9A227;color:#14352A;font-weight:700;text-align:center;padding:8px;font-size:13px';
@@ -8052,7 +8052,16 @@ function cgHorGridHtml(key,h){ const sel=h._sel; let head='<div class="hor-ligne
     const res=j.ouvert?((sel&&sel.d===d)?'<span class="muted">fin ?</span>':(cgHlab(j.de)+'–'+cgHlab(j.a)+' <a href="#" title="Appliquer à tous les jours" onclick="return cgHorCopy(\''+key+'\','+d+')">⤵</a>')):'<span class="muted">fermé</span>';
     rows+='<div class="hor-ligne'+(j.ouvert?'':' ferme')+'"><div class="hor-jour"><label style="margin:0;font-size:12px"><input type="checkbox" '+(j.ouvert?'checked':'')+' onchange="cgHorJour(\''+key+'\','+d+')"> '+lab.slice(0,3)+'</label></div>'+cells+'<div class="hor-res">'+res+'</div></div>';});
   const foot='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o sm" onclick="cgHorPreset(\''+key+'\')">24h/24, 7j/7</button><span class="muted" style="font-size:12px">Créneaux proposés toutes les</span><input type="number" min="5" step="5" value="'+(h.pas||30)+'" style="width:72px" onchange="cgHorPas(\''+key+'\',this.value)"><span class="muted" style="font-size:12px">min</span></div>';
-  return '<div class="muted" style="font-size:12px;margin-bottom:6px">Pour chaque jour : cliquez l\'heure de <b>début</b>, puis l\'heure de <b>fin</b>. Décochez un jour pour le fermer.</div><div class="hor-grille">'+head+rows+'</div>'+foot; }
+  /* Mêmes horaires pour plusieurs jours d'un coup */
+  const j0=h.jours[1]||{de:8,a:20}; let oDe='',oA='';
+  for(let i=0;i<24;i++)oDe+='<option value="'+i+'"'+(i===(j0.de!=null?j0.de:8)?' selected':'')+'>'+cgHlab(i)+'</option>';
+  for(let i=1;i<=24;i++)oA+='<option value="'+i+'"'+(i===(j0.a!=null?j0.a:20)?' selected':'')+'>'+cgHlab(i)+'</option>';
+  const tous='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;background:#F4F1E6;border-radius:8px"><b style="font-size:13px">Mêmes horaires :</b><span class="muted" style="font-size:12px">de</span><select id="hta_de_'+key+'" style="width:auto;padding:4px 6px">'+oDe+'</select><span class="muted" style="font-size:12px">à</span><select id="hta_a_'+key+'" style="width:auto;padding:4px 6px">'+oA+'</select><button type="button" class="btn sm" onclick="cgHorTous(\''+key+'\',\'semaine\')">Toute la semaine</button><button type="button" class="btn o sm" onclick="cgHorTous(\''+key+'\',\'ouvres\')">Lundi au vendredi</button><button type="button" class="btn o sm" onclick="cgHorTous(\''+key+'\',\'weekend\')">Samedi et dimanche</button></div>';
+  return tous+'<div class="muted" style="font-size:12px;margin-bottom:6px">Ou jour par jour : cliquez l\'heure de <b>début</b>, puis l\'heure de <b>fin</b>. Décochez un jour pour le fermer.</div><div class="hor-grille">'+head+rows+'</div>'+foot; }
+function cgHorTous(key,quoi){const h=_hor[key];if(!h)return;const de=Number((document.getElementById('hta_de_'+key)||{}).value),a=Number((document.getElementById('hta_a_'+key)||{}).value);
+  if(!(a>de)){toast("L'heure de fin doit être après l'heure de début");return;}
+  const jours=quoi==='ouvres'?[1,2,3,4,5]:quoi==='weekend'?[6,0]:[1,2,3,4,5,6,0];
+  jours.forEach(d=>{const anc=h.jours[d]||{};h.jours[d]=Object.assign({},anc,{ouvert:true,de:de,a:a});});delete h._sel;cgHorR(key);}
 function cgHorDepHtml(key,h){
   const rows=CG_JOURS.map(([d,lab])=>{ const j=h.jours[d]||{ouvert:false,departs:[]}; const deps=j.departs||[];
     const chips=j.ouvert?(deps.length?deps.map((x,idx)=>'<span class="hor-chip">'+esc(x.h)+(x.duree?' · '+cgDuree(x.duree):'')+' <a href="#" onclick="return cgHorDelDep(\''+key+'\','+d+','+idx+')">×</a></span>').join(' '):'<span class="muted" style="font-size:11px">aucun départ</span>'):'';
